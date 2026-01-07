@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.27)
 
 include("cmake/defaults/Version.cmake")
 project(
-    usd
+    openusd
     VERSION ${PXR_VERSION_YEAR}.${PXR_VERSION_MONTH}.${PXR_VERSION_PATCH}
     DESCRIPTION "OpenUSD - Universal Scene Description"
     HOMEPAGE_URL "https://openusd.org"
@@ -25,9 +25,11 @@ list(APPEND CMAKE_MODULE_PATH
     ${PROJECT_SOURCE_DIR}/cmake/modules
     ${PROJECT_SOURCE_DIR}/cmake/macros)
 
+include(GNUInstallDirs)
 include(Options)
 include(ProjectDefaults)
 include(Packages)
+include(CMakePackageConfigHelpers)
 
 # This has to be defined after Packages is included, because it relies on the
 # discovered path to the python executable.
