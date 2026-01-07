@@ -1,0 +1,124 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# If Python support was enabled for this USD build, find the import
+# targets by invoking the appropriate FindPython module. Use the same
+# LIBRARY and INCLUDE_DIR settings from the original build if they
+# were set. This can be overridden by specifying different values when
+# running cmake.
+if(@PXR_ENABLE_PYTHON_SUPPORT@)
+    if (NOT DEFINED Python3_EXECUTABLE)
+        if (NOT [[@Python3_EXECUTABLE@]] STREQUAL "")
+            set(Python3_EXECUTABLE [[@Python3_EXECUTABLE@]])
+        endif()
+    endif()
+
+    if (NOT DEFINED Python3_LIBRARY)
+        if (NOT [[@Python3_LIBRARY@]] STREQUAL "")
+            set(Python3_LIBRARY [[@Python3_LIBRARY@]])
+        endif()
+    endif()
+
+    if (NOT DEFINED Python3_INCLUDE_DIR)
+        if (NOT [[@Python3_INCLUDE_DIR@]] STREQUAL "")
+            set(Python3_INCLUDE_DIR [[@Python3_INCLUDE_DIR@]])
+        endif()
+    endif()
+
+    if (NOT DEFINED Python3_VERSION)
+        find_dependency(Python3 "@Python3_VERSION_MAJOR@.@Python3_VERSION_MINOR@" EXACT COMPONENTS Development)
+    else()
+        find_dependency(Python3 COMPONENTS Development)
+    endif()
+endif()
+
+if (NOT DEFINED PXR_FIND_TBB_IN_CONFIG)
+    set(PXR_FIND_TBB_IN_CONFIG "@PXR_FIND_TBB_IN_CONFIG@")
+endif()
+if (PXR_FIND_TBB_IN_CONFIG)
+    find_dependency(TBB @TBB_VERSION@ CONFIG)
+else()
+    add_library(TBB::tbb SHARED IMPORTED)
+
+    macro(_add_property name value)
+        if (NOT "${value}" STREQUAL "")
+            set_target_properties(TBB::tbb PROPERTIES ${name} "${value}")
+        endif()
+    endmacro()
+
+    _add_property(INTERFACE_INCLUDE_DIRECTORIES "@tbb_INTERFACE_INCLUDE_DIRECTORIES@")
+    _add_property(INTERFACE_COMPILE_DEFINITIONS "@tbb_INTERFACE_COMPILE_DEFINITIONS@")
+    _add_property(INTERFACE_LINK_DIRECTORIES "@tbb_INTERFACE_LINK_DIRECTORIES@")
+    _add_property(IMPORTED_IMPLIB "@tbb_IMPORTED_IMPLIB@")
+    _add_property(IMPORTED_LOCATION "@tbb_IMPORTED_LOCATION@")
+endif()
+
+if (@PXR_BUILD_IMAGING@) # if (PXR_BUILD_IMAGING)
+
+    find_dependency(OpenSubdiv @OpenSubdiv_VERSION@ CONFIG)
+    if (@PXR_BUILD_OPENCOLORIO_PLUGIN@) # if (PXR_BUILD_OPENCOLORIO_PLUGIN)
+        find_dependency(OpenColorIO @OpenColorIO_VERSION@ CONFIG)
+    endif()
+endif()
+
+# If MaterialX support was enabled for this USD build, try to find the
+# associated import targets by invoking the same FindMaterialX.cmake
+# module that was used for that build. This can be overridden by
+# specifying a different MaterialX_DIR when running cmake.
+if(@PXR_ENABLE_MATERIALX_SUPPORT@)
+    if (NOT DEFINED MaterialX_DIR)
+        if (NOT [[@MaterialX_DIR@]] STREQUAL "")
+            set(MaterialX_DIR [[@MaterialX_DIR@]])
+        endif()
+    endif()
+    find_dependency(MaterialX)
+endif()
+
+# hdSt links the imported target Ptex::Ptex_dynamic, so consumers must find
+# Ptex's own cmake package config to resolve it.
+if(@PXR_BUILD_IMAGING@ AND @PXR_ENABLE_PTEX_SUPPORT@) # if(PXR_BUILD_IMAGING AND PXR_ENABLE_PTEX_SUPPORT)
+    find_dependency(PTex CONFIG)
+endif()
+
+# Similar to MaterialX above, we are using Imath's cmake package config, so set
+# the Imath_DIR accordingly to find the associated import targets which were
+# used for this USD build.
+# Note that we only need to do this, when it is determined by Imath is being
+# used instead of OpenExr (refer Packages.cmake)
+if(@Imath_FOUND@)
+    if (NOT DEFINED Imath_DIR)
+        if (NOT [[@Imath_DIR@]] STREQUAL "")
+            set(Imath_DIR [[@Imath_DIR@]])
+        endif()
+    endif()
+    find_dependency(Imath)
+endif()
+
+# OpenUSD's cmake setup has no notion of `PRIVATE` libraries. When plugins are
+# folded into a monolithic or static build, the transitive targets come along as well
+# and must be located via `CONFIG`.
+if (@PXR_BUILD_MONOLITHIC@ OR NOT @BUILD_SHARED_LIBS@)
+    if (@PXR_BUILD_ALEMBIC_PLUGIN@)
+        find_dependency(Alembic @Alembic_VERSION@ CONFIG)
+    endif()
+    if (@PXR_BUILD_DRACO_PLUGIN@)
+        find_dependency(Draco @Draco_VERSION@ CONFIG)
+    endif()
+endif()
+
+# If this build is using a custom work implementation, find the package
+# providing that implementation.
+if(NOT "@PXR_WORK_IMPL_PACKAGE@" STREQUAL "")
+    if (NOT DEFINED @PXR_WORK_IMPL_CONFIG_DIR_VAR@)
+        if (NOT [[@PXR_WORK_IMPL_CONFIG_DIR@]] STREQUAL "")
+            set(@PXR_WORK_IMPL_CONFIG_DIR_VAR@ [[@PXR_WORK_IMPL_CONFIG_DIR@]])
+        endif()
+    endif()
+    find_dependency(@PXR_WORK_IMPL_PACKAGE@)
+endif()
+
+# TODO: rename pxrTargets to openusd-targets.
+include("${CMAKE_CURRENT_LIST_DIR}/pxrTargets.cmake")
+
+set(openusd_FOUND TRUE)
