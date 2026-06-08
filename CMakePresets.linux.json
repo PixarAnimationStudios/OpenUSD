@@ -1,0 +1,63 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {"major": 3, "minor": 28, "patch": 0},
+    "include" : [
+        "CMakePresets.deps.json",
+        "CMakePresets.flavors.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-release",
+            "inherits": ["linux", "minimal", "dylib", "base", "with-tbb"],
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        }
+    ],
+    "buildPresets" : [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-release",
+            "configurePreset": "minimal-dylib-linux-release",
+            "inherits": ["linux", "base"]
+        }
+    ],
+    "testPresets" : [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-release-stable",
+            "configurePreset": "minimal-dylib-linux-release",
+            "inherits": ["linux", "stable", "base"]
+        },
+        {
+            "name": "minimal-dylib-linux-release-flaky",
+            "configurePreset": "minimal-dylib-linux-release",
+            "inherits": ["linux", "flaky", "base"]
+        }
+    ]
+}

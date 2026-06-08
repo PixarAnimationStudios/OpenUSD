@@ -1,0 +1,16 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {"major": 3, "minor": 28, "patch": 0},
+    "configurePresets": [
+        {
+            "name": "with-tbb",
+            "hidden": true,
+            "cacheVariables": {
+                "TBB_STRICT": false,
+                "TBB_TEST": false,
+                "TBB_FIND_PACKAGE": false,
+                "FETCHCONTENT_TRY_FIND_PACKAGE_MODE": "NEVER"
+            }
+        }
+    ]
+}
