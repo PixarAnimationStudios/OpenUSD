@@ -1752,6 +1752,7 @@ def InstallUSD(context, force, buildArgs):
         extraArgs.append('-DPXR_PREFER_SAFETY_OVER_SPEED={}'
                          .format('ON' if context.safetyFirst else 'OFF'))
         extraArgs.append(f"-DPXR_ENABLE_COMPILER_CACHE={'ON' if context.useCompilerCache else 'OFF'}")
+        extraArgs.append('-DPXR_ALLOW_FETCH_CONTENT=OFF')
 
         if context.buildOneTBB:
             extraArgs.append('-DPXR_FIND_TBB_IN_CONFIG=ON')
