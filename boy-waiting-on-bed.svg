@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dff1f2"/>
+      <stop offset="1" stop-color="#f7e9d7"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff8bd" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffd9a8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="768" fill="url(#wall)"/>
+  <path d="M0 0h420l170 610H0z" fill="url(#sun)" opacity="0.75"/>
+  <rect y="620" width="1024" height="148" fill="#d6ad82"/>
+  <path d="M0 620h1024M0 682h1024M0 744h1024" stroke="#c79a70" stroke-width="3" opacity="0.45"/>
+
+  <rect x="70" y="92" width="240" height="220" rx="8" fill="#f8fbfa" stroke="#93aeb0" stroke-width="8"/>
+  <rect x="84" y="106" width="212" height="192" fill="#aed8e6"/>
+  <circle cx="210" cy="170" r="48" fill="#ffe39b"/>
+  <path d="M84 239c38-30 72-26 107-5 37-32 69-31 105 5v59H84z" fill="#79ad98"/>
+  <path d="M84 269c48-20 86-12 116 29H84z" fill="#5f947f"/>
+  <path d="M84 106h212v192H84z" fill="none" stroke="#fff" stroke-width="5" opacity="0.35"/>
+
+  <g transform="translate(786 112)">
+    <rect x="0" y="0" width="118" height="154" rx="12" fill="#b66f61"/>
+    <rect x="12" y="12" width="94" height="130" rx="8" fill="#f3e1b7"/>
+    <path d="M28 48c12-22 30-32 54-26M26 78c18-15 36-13 57 5M25 108c15-10 35-9 59 4" fill="none" stroke="#b66f61" stroke-width="7" stroke-linecap="round"/>
+  </g>
+
+  <g>
+    <rect x="128" y="378" width="788" height="285" rx="38" fill="#7d5c50"/>
+    <rect x="92" y="478" width="860" height="228" rx="34" fill="#b98b67"/>
+    <rect x="92" y="478" width="860" height="118" rx="34" fill="#fff4df"/>
+    <path d="M92 596h860v110H92z" fill="#e4b98d"/>
+    <path d="M92 596c170-24 316-24 430 0 154-25 300-25 430 0v110H92z" fill="#f0d3ad"/>
+
+    <rect x="148" y="406" width="286" height="148" rx="64" fill="#fffaf0" transform="rotate(-2 148 406)"/>
+    <path d="M178 510c52-34 103-43 151-27" fill="none" stroke="#dbaaa0" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+
+    <rect x="128" y="684" width="34" height="54" rx="7" fill="#5c4540"/>
+    <rect x="882" y="684" width="34" height="54" rx="7" fill="#5c4540"/>
+  </g>
+
+  <g>
+    <ellipse cx="530" cy="624" rx="105" ry="28" fill="#b08b70" opacity="0.35"/>
+
+    <path d="M444 562c-24 34-30 82-15 113h74c12-24 15-58 3-94z" fill="#6d83a8"/>
+    <path d="M503 581c-8 34-5 66 12 94h77c4-39-9-79-38-112z" fill="#596f9c"/>
+
+    <path d="M433 674h79c8 0 14 6 14 14v10h-118v-10c0-8 7-14 25-14z" fill="#6a4c43"/>
+    <path d="M511 674h80c10 0 18 8 18 18v6H499v-10c0-8 5-14 12-14z" fill="#5f463f"/>
+
+    <path d="M445 493c-18 15-32 44-29 78l5 35c8 9 54 15 83 3l42-4c33-2 53-23 58-48l-13-64z" fill="#8d5f52"/>
+
+    <path d="M441 518c-20 15-34 35-44 60l24 17c19-22 36-38 52-50z" fill="#bd806d"/>
+    <circle cx="409" cy="588" r="17" fill="#e4ad91"/>
+
+    <path d="M555 516c25 16 43 38 55 65l-23 14c-19-23-35-38-51-46z" fill="#bd806d"/>
+    <circle cx="606" cy="588" r="17" fill="#e4ad91"/>
+
+    <ellipse cx="503" cy="442" rx="76" ry="86" fill="#d9a98c"/>
+
+    <path d="M432 430c1-59 31-91 74-91 52 0 80 37 75 94-20-8-34-23-43-44-20 29-55 44-106 41z" fill="#5a3e34"/>
+    <path d="M449 405c-19 5-28 20-25 39 3 20 18 31 35 27" fill="#d9a98c"/>
+    <path d="M566 406c19 5 29 19 26 38-3 20-17 31-34 28" fill="#d9a98c"/>
+
+    <ellipse cx="474" cy="449" rx="6" ry="8" fill="#503e38"/>
+    <ellipse cx="535" cy="449" rx="6" ry="8" fill="#503e38"/>
+
+    <path d="M485 487c10 8 22 8 33 0" fill="none" stroke="#9d5f54" stroke-width="5" stroke-linecap="round"/>
+
+    <path d="M475 478c-3 9-4 17-2 23h30c2-7 1-15-2-23" fill="#e8bd9f"/>
+
+    <path d="M453 513c24 21 75 22 103-2l8 37c-31 24-87 24-119-1z" fill="#d8d3b6"/>
+    <path d="M453 513c25 16 75 18 103-2l8 17c-29 19-78 22-112 4z" fill="#bfc89f"/>
+  </g>
+
+  <g opacity="0.9">
+    <circle cx="811" cy="515" r="30" fill="#f4ca62"/>
+    <path d="M811 545v58" stroke="#5d8b73" stroke-width="8" stroke-linecap="round"/>
+    <path d="M811 563c-21-24-43-21-53-7 5 25 26 36 53 25M811 575c20-23 42-20 52-6-5 24-25 34-52 24" fill="#7ea88d"/>
+  </g>
+
+  <text x="512" y="734" text-anchor="middle" font-family="Georgia, serif" font-size="24" fill="#6a5548" letter-spacing="2">TAKING HIS TIME</text>
+</svg>
