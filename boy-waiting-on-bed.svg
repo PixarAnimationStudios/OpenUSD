@@ -44,6 +44,7 @@
 
   <g>
     <ellipse cx="530" cy="624" rx="105" ry="28" fill="#b08b70" opacity="0.35"/>
+    <animateTransform attributeName="transform" type="translate" values="0 0; 0 -2; 0 0" dur="3.2s" repeatCount="indefinite"/>
 
     <path d="M444 562c-24 34-30 82-15 113h74c12-24 15-58 3-94z" fill="#6d83a8"/>
     <path d="M503 581c-8 34-5 66 12 94h77c4-39-9-79-38-112z" fill="#596f9c"/>
@@ -59,18 +60,25 @@
     <path d="M555 516c25 16 43 38 55 65l-23 14c-19-23-35-38-51-46z" fill="#bd806d"/>
     <circle cx="606" cy="588" r="17" fill="#e4ad91"/>
 
-    <ellipse cx="503" cy="442" rx="76" ry="86" fill="#d9a98c"/>
+    <g>
+      <ellipse cx="503" cy="442" rx="76" ry="86" fill="#d9a98c"/>
 
-    <path d="M432 430c1-59 31-91 74-91 52 0 80 37 75 94-20-8-34-23-43-44-20 29-55 44-106 41z" fill="#5a3e34"/>
-    <path d="M449 405c-19 5-28 20-25 39 3 20 18 31 35 27" fill="#d9a98c"/>
-    <path d="M566 406c19 5 29 19 26 38-3 20-17 31-34 28" fill="#d9a98c"/>
+      <path d="M432 430c1-59 31-91 74-91 52 0 80 37 75 94-20-8-34-23-43-44-20 29-55 44-106 41z" fill="#5a3e34"/>
+      <path d="M449 405c-19 5-28 20-25 39 3 20 18 31 35 27" fill="#d9a98c"/>
+      <path d="M566 406c19 5 29 19 26 38-3 20-17 31-34 28" fill="#d9a98c"/>
 
-    <ellipse cx="474" cy="449" rx="6" ry="8" fill="#503e38"/>
-    <ellipse cx="535" cy="449" rx="6" ry="8" fill="#503e38"/>
+      <ellipse cx="474" cy="449" rx="6" ry="8" fill="#503e38">
+        <animate attributeName="ry" values="8;0.5;8;8" keyTimes="0;0.025;0.05;1" dur="4.8s" repeatCount="indefinite"/>
+      </ellipse>
+      <ellipse cx="535" cy="449" rx="6" ry="8" fill="#503e38">
+        <animate attributeName="ry" values="8;0.5;8;8" keyTimes="0;0.025;0.05;1" dur="4.8s" repeatCount="indefinite"/>
+      </ellipse>
 
-    <path d="M485 487c10 8 22 8 33 0" fill="none" stroke="#9d5f54" stroke-width="5" stroke-linecap="round"/>
+      <path d="M485 487c10 8 22 8 33 0" fill="none" stroke="#9d5f54" stroke-width="5" stroke-linecap="round"/>
 
-    <path d="M475 478c-3 9-4 17-2 23h30c2-7 1-15-2-23" fill="#e8bd9f"/>
+      <path d="M475 478c-3 9-4 17-2 23h30c2-7 1-15-2-23" fill="#e8bd9f"/>
+      <animateTransform attributeName="transform" type="rotate" values="0 503 500; 1.2 503 500; 0 503 500; -0.8 503 500; 0 503 500" dur="6s" repeatCount="indefinite"/>
+    </g>
 
     <path d="M453 513c24 21 75 22 103-2l8 37c-31 24-87 24-119-1z" fill="#d8d3b6"/>
     <path d="M453 513c25 16 75 18 103-2l8 17c-29 19-78 22-112 4z" fill="#bfc89f"/>
