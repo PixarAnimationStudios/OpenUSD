@@ -288,5 +288,14 @@ class TestFileFormat(unittest.TestCase):
             actualResult = fileInput.Get().path
             self.assertEqual(actualResult, expectedResult)
 
+    def test_ColorSpace(self):
+        """
+        Test a USD layer with Rec2020 color space, referencing a mtlx file with 
+        the ACESCg color space defined at the mtlx document level. The final 
+        color attributes should show up with a ACESCg color space. 
+        """
+        stage = Usd.Stage.Open('colorspace.usda')
+        stage.Export('FlatColorspace.usda')
+
 if __name__ == '__main__':
     unittest.main()
