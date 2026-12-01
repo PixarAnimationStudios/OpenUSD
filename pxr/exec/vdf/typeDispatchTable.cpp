@@ -22,7 +22,7 @@ Vdf_TypeDispatchTableBase::~Vdf_TypeDispatchTableBase() = default;
 bool
 Vdf_TypeDispatchTableBase::IsTypeRegistered(const TfType t) const
 {
-    tbb::spin_rw_mutex::scoped_lock lock(_mutex, /* write = */ false);
+    TfSpinRWMutex::ScopedLock lock(_mutex, /* write = */ false);
     return _map.count(t);
 }
 
@@ -39,7 +39,7 @@ Vdf_TypeDispatchTableBase::_RegisterType(
     const TfType t = TfType::Find(ti);
     if (TF_VERIFY(!t.IsUnknown(),
                   "Unknown TfType: %s", ArchGetDemangled(ti).c_str())) {
-        tbb::spin_rw_mutex::scoped_lock lock(_mutex, /* write = */ true);
+        TfSpinRWMutex::ScopedLock lock(_mutex, /* write = */ true);
         return _map.insert({ t, f }).second;
     }
     
@@ -50,7 +50,7 @@ void *
 Vdf_TypeDispatchTableBase::_FindOrFatalError(
     const TfType t) const
 {
-    tbb::spin_rw_mutex::scoped_lock lock(_mutex, /* write = */ false);
+    TfSpinRWMutex::ScopedLock lock(_mutex, /* write = */ false);
     _MapType::const_iterator i = _map.find(t);
     if (ARCH_UNLIKELY(i == _map.end())) {
         // Abort the program if not found.

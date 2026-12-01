@@ -18,9 +18,8 @@
 #include "pxr/base/tf/anyUniquePtr.h"
 #include "pxr/base/tf/mallocTag.h"
 #include "pxr/base/tf/singleton.h"
+#include "pxr/base/tf/spinRWMutex.h"
 #include "pxr/base/tf/type.h"
-
-#include <tbb/spin_rw_mutex.h>
 
 #include <map>
 #include <utility>
@@ -163,7 +162,7 @@ private:
     // Writes occur once per type definition but reads occur many times during
     // various phases of execution.
     std::map<TfType, _Value> _fallbackMap;
-    mutable tbb::spin_rw_mutex _fallbackMapMutex;
+    mutable TfSpinRWMutex _fallbackMapMutex;
 
     VdfTypeDispatchTable<_CreateEmptyVector> _createEmptyVectorTable;
     VdfTypeDispatchTable<_FillVector> _fillVectorDispatchTable;
