@@ -83,7 +83,7 @@ Required:
 
 Required:
  - Python bindings
- - [PySide6](http://wiki.qt.io/PySide6) or [PySide2](http://wiki.qt.io/PySide2)
+ - [PySide6](http://wiki.qt.io/PySide6)
  - [PyOpenGL](https://pypi.python.org/pypi/PyOpenGL/)
 
 Getting and Building the Code
@@ -112,7 +112,7 @@ additional documentation for running cmake directly.
 - Optional (Can be ignored by passing `--no-python` as an argument to `build_usd.py`)
     - Python (required for [bindings and tests](BUILDING.md#python)) 
     - PyOpenGL (required for [usdview](BUILDING.md#usd-imaging))
-    - PySide6 or PySide2 (required for [usdview](BUILDING.md#usd-imaging))
+    - PySide6 (required for [usdview](BUILDING.md#usd-imaging))
 
 #### 2. Download the USD source code
 

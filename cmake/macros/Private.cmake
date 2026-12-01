@@ -391,9 +391,7 @@ function(_install_pyside_ui_files LIBRARY_NAME)
         set(outFilePath "${CMAKE_CURRENT_BINARY_DIR}/${outFileName}.py")
         get_filename_component(pysideUicBinName ${PYSIDEUICBINARY} NAME_WLE)
         if("${pysideUicBinName}" STREQUAL "uic")
-            # Newer versions of Qt have deprecated pyside2-uic. It
-            # has been replaced by "uic" which needs extra arg for
-            # generating python output (instead of default C++ ).
+            # The "uic" command requires additional arguments to generate Python code.
             set(PYSIDEUIC_EXTRA_ARGS -g python)
         endif()
         add_custom_command(
