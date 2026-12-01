@@ -403,6 +403,82 @@ Test_TfSpinRWMutex(int argc, char *argv[])
         msg("UpgradeToWriter atomic path: ok");
     }
 
+    // UpgradeToWriter: non-atomic path (another writer is pending)
+    //
+    // Hold a read lock, then start a writer, which sets WriterFlag and waits
+    // for our read lock to release.  Upgrading must release the read lock, let
+    // the writer go first, then acquire the write lock and return false.  A
+    // deadlock is surfaced by the test harness as a hang.
+    {
+        TfSpinRWMutex m;
+        m.AcquireRead();
+        std::atomic<int> seq(0);
+        int writerSeq = 0;
+        std::thread writer([&] {
+            m.AcquireWrite();
+            writerSeq = ++seq;
+            m.ReleaseWrite();
+        });
+        // Wait until the writer's flag is visible: TryAcquireRead fails.
+        std::thread observer([&] {
+            while (m.TryAcquireRead()) {
+                m.ReleaseRead();
+                std::this_thread::yield();
+            }
+        });
+        observer.join();
+        bool wasAtomic = m.UpgradeToWriter();
+        const int upgraderSeq = ++seq;
+        m.ReleaseWrite();
+        writer.join();
+        TF_AXIOM(!wasAtomic);
+        TF_AXIOM(writerSeq == 1);
+        TF_AXIOM(upgraderSeq == 2);
+        msg("UpgradeToWriter with pending writer: ok");
+    }
+
+    // ScopedLock::UpgradeToWriter: concurrent upgraders
+    //
+    // All threads hold read locks before any upgrades.  The first to set
+    // WriterFlag upgrades atomically and waits for the others' read locks to
+    // release; each of the others must release and reacquire, so exactly one
+    // upgrade is atomic.  Non-atomic read-modify-write under the write lock
+    // checks mutual exclusion.  A deadlock is surfaced as a hang.
+    {
+        static constexpr int NumThreads = 8;
+        TfSpinRWMutex m;
+        std::atomic<int> insideCount(0);
+        std::atomic<int> atomicCount(0);
+        int counter = 0;
+
+        std::vector<std::thread> threads;
+        threads.reserve(NumThreads);
+        for (int i = 0; i < NumThreads; ++i) {
+            threads.emplace_back([&] {
+                TfSpinRWMutex::ScopedLock lock(m, /*write=*/false);
+                ++insideCount;
+                while (insideCount.load() < NumThreads) {
+                    std::this_thread::yield();
+                }
+                if (lock.UpgradeToWriter()) {
+                    ++atomicCount;
+                }
+                const int c = counter;
+                std::this_thread::yield();
+                counter = c + 1;
+            });
+        }
+        for (auto &t : threads) {
+            t.join();
+        }
+        TF_AXIOM(atomicCount.load() == 1);
+        TF_AXIOM(counter == NumThreads);
+        // All locks released; mutex must be fully free.
+        TF_AXIOM(m.TryAcquireWriteIfReleased());
+        m.ReleaseWrite();
+        msg("ScopedLock concurrent UpgradeToWriter: ok");
+    }
+
     // DowngradeToReader: write -> read, readers can join, writers cannot
     {
         TfSpinRWMutex m;
