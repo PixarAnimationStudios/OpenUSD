@@ -29,7 +29,7 @@ elseif(NOT EXISTS ${HEADBIN})
 else()
     pxr_register_test(testUsdEditFilePermissions1
         PYTHON
-        PRE_COMMAND "${CHMODBIN} -w write_protected.usda"
+        PRE_COMMAND "${CHMODBIN} a-w write_protected.usda"
         COMMAND "${CMAKE_INSTALL_PREFIX}/bin/usdedit write_protected.usda"
         TESTENV testenv/testUsdEditFilePermissions
         EXPECTED_RETURN_CODE 1 
@@ -41,7 +41,7 @@ else()
 
     pxr_register_test(testUsdEditFilePermissions2
         PYTHON
-        PRE_COMMAND "${CHMODBIN} -w write_protected.usda"
+        PRE_COMMAND "${CHMODBIN} a-w write_protected.usda"
         COMMAND "${CMAKE_INSTALL_PREFIX}/bin/usdedit -n write_protected.usda"
         TESTENV testenv/testUsdEditFilePermissions
         EXPECTED_RETURN_CODE 0
@@ -53,7 +53,7 @@ else()
 
     pxr_register_test(testUsdEditFilePermissions3
         PYTHON
-        PRE_COMMAND "${CHMODBIN} -w write_protected.usda"
+        PRE_COMMAND "${CHMODBIN} a-w write_protected.usda"
         COMMAND "${CMAKE_INSTALL_PREFIX}/bin/usdedit -f write_protected.usda"
         TESTENV testenv/testUsdEditFilePermissions
         EXPECTED_RETURN_CODE 0
