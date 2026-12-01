@@ -83,7 +83,7 @@ UsdImaging_DataSourceRelocatingSceneIndex::_PrimsDirtied(
     // activate) never touch the source locator, so they hit this path.
     bool anyMatch = false;
     for (const HdSceneIndexObserver::DirtiedPrimEntry& entry : entries) {
-        if (entry.dirtyLocators.Contains(_srcLocator)) {
+        if (entry.dirtyLocators.Intersects(_srcLocator)) {
             anyMatch = true;
             break;
         }
@@ -95,7 +95,7 @@ UsdImaging_DataSourceRelocatingSceneIndex::_PrimsDirtied(
 
     HdSceneIndexObserver::DirtiedPrimEntries newDirtiedEntries;
     for (const HdSceneIndexObserver::DirtiedPrimEntry& entry : entries) {
-        if (entry.dirtyLocators.Contains(_srcLocator)) {
+        if (entry.dirtyLocators.Intersects(_srcLocator)) {
             newDirtiedEntries.push_back({entry.primPath, _dirtyDstLocators});
         }
         else {
