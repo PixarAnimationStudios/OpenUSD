@@ -1,3 +1,4 @@
+
 //
 // Copyright 2026 Pixar
 //
@@ -11,10 +12,13 @@
 #include "pxr/imaging/hd/filteringSceneIndex.h"
 #include "pxr/imaging/hdsi/api.h"
 
+#include "pxr/usd/sdf/path.h"
+
 #include "pxr/base/tf/token.h"
 #include "pxr/base/vt/array.h"
 
 #include <optional>
+#include <unordered_map>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -26,37 +30,58 @@ TF_DECLARE_PUBLIC_TOKENS(HdsiPurposeFilteringSceneIndexTokens, HDSI_API,
 
 TF_DECLARE_WEAK_AND_REF_PTRS(HdsiPurposeFilteringSceneIndex);
 
-/// Scene index that prunes prims whose resolved (flattened) purpose is not
-/// in the configured set of accepted purposes.
+/// Scene index that provides "prune-on-add" semantics for filtering 
+/// prims based on their resolved (flattened) purpose.
+/// Pruning decisions are made exactly once, at admission time (when an added
+/// notice arrives).
+/// The goal of this scene index is to minimize unnecessary work for renderers
+/// by pruning prims early based on their purpose. Once a prim is admitted,
+/// it will not be retroactively pruned.
+/// Renderers are expected to perform render-time purpose filtering to ensure
+/// that only prims with an accepted purpose are rendered.
+/// 
+/// See \ref sec_Admission_Semantics below for what this means for
+/// \c SetPurposes() callers.
 ///
 /// Pruned prims are not removed from the scene index; instead, they are given
 /// an empty primType. This preserves hierarchy and allows children of pruned
 /// prims to still exist, which is important because they may have a different
 /// resolved purpose.
 ///
-/// \section Operating modes
+/// \section sec_Admission_Semantics Admission semantics
+///
+/// The operating mode of the scene index determines which purposes are
+/// considered for pruning when processing added prim notices.
+/// See \ref sec_Operating_Modes.
+///
+/// Once a prim is admitted (forwarded with a non-empty primType) it is
+/// \em never retroactively pruned by a subsequent SetPurposes()
+/// call. This avoids expensive renderer resyncs when users interactively
+/// toggle purpose visibility; this choice in turn means that renderers are
+/// responsible for render-time purpose filtering.
+///
+/// SetPurposes() only \em un-prunes: it re-adds prims that were previously
+/// pruned but whose purpose is now accepted. Restricting the purpose set
+/// (excluding more purposes) has no effect on prims that were already admitted.
+///
+/// \section sec_Operating_Modes Operating modes
 ///
 /// This scene index operates in one of two modes:
 ///
 /// **Hint mode** (the initial mode): The \p inputArgs container passed to
 /// New() is queried via HdSceneIndexCreateArgsSchema for the
 /// \c excludedPurposesHint field. If the field is present, prims whose
-/// resolved purpose appears in the hint are pruned. If the field is absent,
-/// no prims are pruned. This allows a renderer to declare which purposes it
-/// does not consume (e.g. proxy, guide) and have the scene index honor that
-/// automatically, without requiring an explicit call to SetPurposes() which
-/// can be expensive because it may require a full traversal of the input scene.
-/// This is because this scene index is currently stateless.
+/// resolved purpose appears in the hint are pruned at admission time. If the
+/// field is absent, no prims are pruned.
 ///
 /// **Explicit mode**: Calling SetPurposes() exits hint mode and switches to
-/// an accept-list: only prims whose resolved purpose is in the provided array
-/// are kept; an empty array disables filtering entirely. The \p inputArgs
-/// container may also seed this mode directly by supplying the
-/// \c purposes key (HdsiPurposeFilteringSceneIndexTokens->purposes), in which
-/// case the scene index starts in explicit mode at construction time. This may
-/// be useful for non-interactive (aka batch) rendering scenarios where the
-/// renderable set of purposes is known and fixed.
-///
+/// an accept-list: added notices for prims whose resolved purpose is in the
+/// provided array are unaffected, while those not in the array are pruned.
+/// An empty array disables filtering entirely (all purposes are accepted).
+/// The \p inputArgs container may also seed this mode directly by supplying
+/// the \c purposes key (HdsiPurposeFilteringSceneIndexTokens->purposes), in
+/// which case the scene index starts in explicit mode at construction time.
+/// 
 /// \note
 /// This scene index should be placed after an HdFlatteningSceneIndex instance
 /// with a HdFlattenedPurposeDataSourceProvider so that purpose has already
@@ -104,10 +129,14 @@ public:
     New(HdSceneIndexBaseRefPtr const &inputSceneIndex,
         HdContainerDataSourceHandle const &inputArgs);
 
-    /// Switch to explicit (accept-list) mode and set the accepted purposes.
-    /// Prims whose resolved purpose is not in this array will be pruned
-    /// (primType set to empty). An empty array disables purpose filtering
-    /// (no prims are pruned). Once called, hint mode is no longer active.
+    /// Switch to explicit (accept-list) mode and update the set of accepted
+    /// purposes.  Any currently-pruned prim whose purpose is now accepted is
+    /// \em un-pruned: it is re-emitted as a \c _PrimsAdded notice with its
+    /// actual primType restored.  An empty array accepts all purposes (no
+    /// prims are pruned).  Once called, hint mode is no longer active.
+    ///
+    /// \note Per the admission semantics described above, this call can only
+    /// \em un-prune.
     HDSI_API
     void SetPurposes(VtArray<TfToken> const &purposes);
 
@@ -145,12 +174,6 @@ protected:
 private:
     bool _IsFilteringActive() const;
 
-    // Returns true if the prim should be pruned based on the current state
-    // (_purposes or _excludedPurposesHint). Instancer prims are never pruned;
-    // instead, the prototype descendants are considered for pruning.
-    bool _ShouldPrune(const HdContainerDataSourceHandle &dataSource,
-                      const TfToken &primType) const;
-
     // nullopt = hint mode (purposes not provided at c'tor time and SetPurposes
     // has not been called).
     // [] = explicit empty = no filtering.
@@ -159,6 +182,22 @@ private:
 
     // Purposes that should be pruned while in hint mode (nullopt _purposes).
     VtArray<TfToken> _excludedPurposesHint;
+
+    // Bimap tracking currently-pruned prims.
+    //
+    // Forward map: purpose -> set of pruned prim paths.  Used by SetPurposes
+    // to avoid scene index traversal to un-prune prims whose purpose is newly
+    /// accepted.
+    using _PrunedPathsByPurpose =
+        std::unordered_map<TfToken, SdfPathSet, TfToken::HashFunctor>;
+    _PrunedPathsByPurpose _prunedByPurpose;
+
+    // Inverse map: path -> purpose. Used by GetPrim to avoid a data source
+    // query for the is-pruned check and by _PrimsDirtied to determine whether
+    // the prim should be re-added.
+    using _PrunedPathToPurpose =
+        std::unordered_map<SdfPath, TfToken, SdfPath::Hash>;
+    _PrunedPathToPurpose _prunedPathToPurpose;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

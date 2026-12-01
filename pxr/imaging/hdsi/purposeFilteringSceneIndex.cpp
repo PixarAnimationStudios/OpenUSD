@@ -9,7 +9,6 @@
 #include "pxr/imaging/hd/purposeSchema.h"
 #include "pxr/imaging/hd/retainedDataSource.h"
 #include "pxr/imaging/hd/sceneIndexCreateArgsSchema.h"
-#include "pxr/imaging/hd/sceneIndexPrimView.h"
 #include "pxr/imaging/hd/tokens.h"
 
 #include "pxr/base/tf/debug.h"
@@ -88,11 +87,11 @@ _ComputeShouldPrune(
     const std::optional<VtArray<TfToken>> &purposesToKeep,
     const VtArray<TfToken> &excludedPurposesHint)
 {
-    if (!primPurpose) {
+    if (!primPurpose || primPurpose->IsEmpty()) {
         return false;
     }
 
-    if (purposesToKeep.has_value()) {
+if (purposesToKeep) {
         if (purposesToKeep->empty()) {
             return false;
         }
@@ -136,33 +135,11 @@ HdsiPurposeFilteringSceneIndex::
 void
 HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
 {
-    // No-op if the explicit value is already set to the same array.
-    if (_purposes.has_value() && *_purposes == purposes) {
+    // No-op if already in explicit mode with the same array.
+    if (_purposes == purposes) {
         return;
     }
 
-    // Optimization: transitioning from hint mode to explicit purposes where
-    // the new purposes still excludes every hint token.  In that case no prim
-    // pruning state changes, so we skip the expensive full-scene traversal.
-    if (!_purposes.has_value() && !_excludedPurposesHint.empty()) {
-        bool anyHintIncluded = false;
-        for (const TfToken &h : _excludedPurposesHint) {
-            if (std::find(
-                purposes.begin(), purposes.end(), h) != purposes.end()) {
-                anyHintIncluded = true;
-                break;
-            }
-        }
-        if (!anyHintIncluded) {
-            TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-                "Transitioning from hint mode to explicit purposes. "
-                "Don't need full scene traversal.\n");
-            _purposes = purposes;
-            return;
-        }
-    }
-
-    const std::optional<VtArray<TfToken>> oldPurposes = _purposes;
     _purposes = purposes;
 
     if (!_IsObserved()) {
@@ -171,55 +148,36 @@ HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
 
     TRACE_FUNCTION();
 
-    TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-        "Starting full scene traversal to update pruning state.\n");
-
-    // Step 1 (serial): HdSceneIndexPrimView is a tree walk; collect paths.
-    SdfPathVector primPaths;
-    for (const SdfPath &primPath :
-             HdSceneIndexPrimView(_GetInputSceneIndex())) {
-        primPaths.push_back(primPath);
-    }
-    if (primPaths.empty()) {
-        return;
-    }
-
-    // Step 2 (parallel): Each slot i is written by exactly one thread.
-    struct _Result { bool changed = false; TfToken primType; };
-    // XXX Typically expect most entries to not change pruning state, so this
-    // allocation is likely over-provisioned.
-    std::vector<_Result> results(primPaths.size());
-
-    WorkParallelForN(primPaths.size(), [&](size_t begin, size_t end) {
-        for (size_t i = begin; i < end; ++i) {
-            const HdSceneIndexPrim prim =
-                _GetInputSceneIndex()->GetPrim(primPaths[i]);
-            const std::optional<TfToken> purpose =
-                _GetPurpose(prim.dataSource);
-            const bool isInstancer =
-                prim.primType == HdPrimTypeTokens->instancer;
-            const bool wasPruned = !isInstancer && _ComputeShouldPrune(
-                purpose, oldPurposes, _excludedPurposesHint);
-            const bool isPruned = !isInstancer && _ComputeShouldPrune(
-                purpose, _purposes, _excludedPurposesHint);
-            if (wasPruned != isPruned) {
-                results[i].changed = true;
-                results[i].primType = isPruned ? TfToken() : prim.primType;
-            }
-        }
-    });
-
-    // Step 3 (serial): Collect changed entries preserving traversal order.
+    // Un-prune all currently-pruned paths whose purpose is now accepted.
+    // Admitted paths are never retroactively pruned — that is the core
+    // semantic of this scene index.
     HdSceneIndexObserver::AddedPrimEntries addedEntries;
-    for (size_t i = 0; i < primPaths.size(); ++i) {
-        if (results[i].changed) {
-            addedEntries.emplace_back(primPaths[i], results[i].primType);
+
+    for (auto it = _prunedByPurpose.begin();
+             it != _prunedByPurpose.end(); ) {
+        const TfToken &purpose = it->first;
+        // In explicit mode, a purpose is accepted iff it appears in _purposes
+        // (or _purposes is empty, meaning no filtering).
+        const bool nowAccepted =
+            _purposes->empty() ||
+            std::find(_purposes->begin(), _purposes->end(), purpose)
+                != _purposes->end();
+
+        if (nowAccepted) {
+            for (const SdfPath &path : it->second) {
+                _prunedPathToPurpose.erase(path);
+                const HdSceneIndexPrim prim =
+                    _GetInputSceneIndex()->GetPrim(path);
+                addedEntries.emplace_back(path, prim.primType);
+            }
+            it = _prunedByPurpose.erase(it);
+        } else {
+            ++it;
         }
     }
 
     TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-        "Finished full scene traversal to update pruning state.\n"
-        "Pruning status updated for %zu prims.\n", addedEntries.size());
+        "SetPurposes: un-pruned %zu prims.\n", addedEntries.size());
 
     _SendPrimsAdded(addedEntries);
 }
@@ -238,15 +196,9 @@ HdSceneIndexPrim
 HdsiPurposeFilteringSceneIndex::GetPrim(const SdfPath &primPath) const
 {
     HdSceneIndexPrim prim = _GetInputSceneIndex()->GetPrim(primPath);
-
-    // XXX Since this scene index is stateless, need to fetch the purpose data
-    // source on each query to determine if the prim should be pruned.
-    if (_ShouldPrune(prim.dataSource, prim.primType)) {
-        // Only nuke the prim type.
+    if (prim.primType != HdPrimTypeTokens->instancer &&
+            _prunedPathToPurpose.count(primPath)) {
         prim.primType = TfToken();
-
-        // TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-        //     "Pruning prim at path: %s\n", primPath.GetText());
     }
     return prim;
 }
@@ -264,25 +216,23 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
     const HdSceneIndexBase &sender,
     const HdSceneIndexObserver::AddedPrimEntries &entries)
 {
-    if (!_IsObserved()) {
-        return;
-    }
-
     // Fast path: no filtering is active.
     if (!_IsFilteringActive()) {
         TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
             "No filtering active, sending all added notices.\n");
-
         _SendPrimsAdded(entries);
         return;
     }
 
     TRACE_FUNCTION();
 
-    // Phase 1 (parallel): Query each added prim to determine if it should be
-    // pruned. Because GetPrim() is expensive, we do this in parallel.
-    std::vector<bool> pruned(entries.size(), false);
+    // Phase 1 (parallel): determine which added prims should be pruned.
+    // We store the purpose alongside the prune flag so the serial phase can
+    // populate the maps without a second data-source lookup.
+    struct _PruneResult { bool pruned = false; TfToken purpose; };
+    std::vector<_PruneResult> results(entries.size());
     std::atomic<bool> anythingPruned{false};
+
     WorkParallelForN(entries.size(), [&](size_t begin, size_t end) {
         for (size_t i = begin; i < end; ++i) {
             if (entries[i].primType.IsEmpty()) {
@@ -290,8 +240,13 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
             }
             const HdSceneIndexPrim prim =
                 _GetInputSceneIndex()->GetPrim(entries[i].primPath);
-            if (_ShouldPrune(prim.dataSource, prim.primType)) {
-                pruned[i] = true;
+            if (prim.primType == HdPrimTypeTokens->instancer) {
+                continue;
+            }
+            const auto purpose = _GetPurpose(prim.dataSource);
+            if (_ComputeShouldPrune(purpose, _purposes, _excludedPurposesHint)) {
+                results[i].pruned = true;
+                results[i].purpose = *purpose;
                 anythingPruned.store(true, std::memory_order_relaxed);
             }
         }
@@ -302,119 +257,168 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
         return;
     }
 
-    // Phase 2 (serial): Build the filtered entry list.
+    // Phase 2 (serial): update the prune maps and build the filtered entries.
     HdSceneIndexObserver::AddedPrimEntries filteredEntries = entries;
     size_t numPruned = 0;
     for (size_t i = 0; i < filteredEntries.size(); ++i) {
-        if (pruned[i]) {
+        if (results[i].pruned) {
+            const SdfPath &path = filteredEntries[i].primPath;
+            _prunedPathToPurpose[path] = results[i].purpose;
+            _prunedByPurpose[results[i].purpose].insert(path);
             filteredEntries[i].primType = TfToken();
             ++numPruned;
         }
     }
 
-    TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-        "Number of prims pruned during _PrimsAdded: %zu\n", numPruned);
+    if (TfDebug::IsEnabled(HDSI_PURPOSE_FILTERING_SCENE_INDEX)) {
+        if (numPruned > 0) {
+            TfDebug::Helper().Msg(
+                "Number of prims pruned during _PrimsAdded: %zu\n", numPruned);
+        }
+    }
 
     _SendPrimsAdded(filteredEntries);
 }
 
 void
 HdsiPurposeFilteringSceneIndex::_PrimsRemoved(
-    const HdSceneIndexBase &sender,
+    const HdSceneIndexBase &,
     const HdSceneIndexObserver::RemovedPrimEntries &entries)
 {
+    if (_prunedPathToPurpose.empty()) {
+        _SendPrimsRemoved(entries);
+        return;
+    }
+
+    // Removing a prim implicitly removes its entire subtree, so we must
+    // also evict any pruned descendants from the maps.
+    //
+    // For the teardown scenario where </> is removed, the maps can be cleared
+    // entirely.
+    if (entries.size() == 1 &&
+        entries[0].primPath == SdfPath::AbsoluteRootPath()) {
+        _prunedPathToPurpose.clear();
+        _prunedByPurpose.clear();
+        _SendPrimsRemoved(entries);
+        return;
+    }
+
+    // Sort the keys of the _prunedPathToPurpose map for efficient prefix
+    // checking.
+    SdfPathSet sortedPrunedPaths;
+    for (const auto &[path, purpose] : _prunedPathToPurpose) {
+        sortedPrunedPaths.insert(path);
+    }
+
+    for (const auto &entry : entries) {
+        auto it = sortedPrunedPaths.lower_bound(entry.primPath);
+        while (it != sortedPrunedPaths.end() && it->HasPrefix(entry.primPath)) {
+            const SdfPath &path = *it;
+            const TfToken &purpose = _prunedPathToPurpose[path];
+            if (auto it2 = _prunedByPurpose.find(purpose);
+                it2 != _prunedByPurpose.end()) {
+                SdfPathSet &bucket = it2->second;
+                bucket.erase(path);
+                if (bucket.empty()) {
+                    _prunedByPurpose.erase(it2);
+                }
+            }
+            _prunedPathToPurpose.erase(path);
+            it = sortedPrunedPaths.erase(it);
+        }
+    }
     _SendPrimsRemoved(entries);
 }
 
 void
 HdsiPurposeFilteringSceneIndex::_PrimsDirtied(
-    const HdSceneIndexBase &sender,
+    const HdSceneIndexBase &,
     const HdSceneIndexObserver::DirtiedPrimEntries &entries)
 {
-    if (!_IsObserved()) {
-        return;
-    }
-
     // Fast path: no filtering is active.
     if (!_IsFilteringActive()) {
         TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
             "No filtering active, sending all dirtied notices.\n");
-
         _SendPrimsDirtied(entries);
         return;
     }
 
     TRACE_FUNCTION();
-    // When the purpose locator is dirtied, a prim's pruning status may have
-    // changed. Emit an added notice so downstream observers see the updated
-    // (possibly empty) primType. All other dirty entries are passed through
-    // as-is.
-    // XXX Because we don't track the previous pruning state, we conservatively
-    // emit an added notice each time the purpose locator is dirtied (this would
-    // be the case with the universal locator set, for example), leading to
-    // possibly redundant added notices for the same prim.
-    // That can be detrimental to performance because it would likely be
-    // treated as a resync.
-    //
+
     const HdDataSourceLocator &purposeLocator =
         HdPurposeSchema::GetDefaultLocator();
 
-    // Serial pass: cheap locator intersection check; record indices of entries
-    // that touch the purpose locator. Everything else passes through as-is.
-    std::vector<size_t> purposeIdx;
-    for (size_t i = 0; i < entries.size(); ++i) {
-        if (entries[i].dirtyLocators.Intersects(purposeLocator)) {
-            purposeIdx.push_back(i);
-        }
-    }
-
-    if (purposeIdx.empty()) {
-        TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-            "No purpose-intersecting dirtied entries, sending all dirtied "
-            "notices.\n");
-
-        _SendPrimsDirtied(entries);
-        return;
-    }
-
-    // Parallel pass: evaluate pruning only for purpose-intersecting entries.
-    // GetPrim() is expensive, so we parallelize across the candidates.
-    std::vector<TfToken> primTypes(purposeIdx.size());
-    WorkParallelForN(purposeIdx.size(), [&](size_t begin, size_t end) {
-        for (size_t j = begin; j < end; ++j) {
-            const HdSceneIndexPrim prim =
-                _GetInputSceneIndex()->GetPrim(entries[purposeIdx[j]].primPath);
-            primTypes[j] =
-                _ShouldPrune(prim.dataSource, prim.primType) ? TfToken() : prim.primType;
-        }
-    });
-
-    // Serial collect: build output entry lists from the parallel results.
+    // For each entry:
+    //   - Non-purpose-dirty: pass through as a dirty notice.
+    //   - Purpose-dirty, admitted (not in prune map): pass through as dirty.
+    //     Admitted prims are never re-pruned by this scene index.
+    //   - Purpose-dirty, pruned (in prune map): re-evaluate.
+    //       If now accepted  → remove from maps, emit added notice (un-prune).
+    //       If still excluded, purpose changed → update maps, suppress notice.
+    //       If still excluded, purpose unchanged → suppress notice entirely.
     HdSceneIndexObserver::AddedPrimEntries addedEntries;
-    addedEntries.reserve(purposeIdx.size());
-    for (size_t j = 0; j < purposeIdx.size(); ++j) {
-        addedEntries.emplace_back(
-            entries[purposeIdx[j]].primPath, primTypes[j]);
-    }
-
-    // Walk entries once more, skipping purposeIdx slots (which are in sorted
-    // order) to collect the pass-through dirty entries.
     HdSceneIndexObserver::DirtiedPrimEntries passedEntries;
-    passedEntries.reserve(entries.size() - purposeIdx.size());
-    {
-        size_t p = 0;
-        for (size_t i = 0; i < entries.size(); ++i) {
-            if (p < purposeIdx.size() && purposeIdx[p] == i) {
-                ++p;
-            } else {
-                passedEntries.push_back(entries[i]);
+
+    for (const auto &entry : entries) {
+        if (!entry.dirtyLocators.Intersects(purposeLocator)) {
+            passedEntries.push_back(entry);
+            continue;
+        }
+
+        const SdfPath &path = entry.primPath;
+        const auto mapIt = _prunedPathToPurpose.find(path);
+
+        if (mapIt == _prunedPathToPurpose.end()) {
+            // Admitted prim: pass dirty through, never re-prune.
+            passedEntries.push_back(entry);
+            continue;
+        }
+
+        // Pruned prim: check if it should become admitted.
+        const TfToken oldPurpose = mapIt->second;
+        const HdSceneIndexPrim prim = _GetInputSceneIndex()->GetPrim(path);
+        const auto newPurpose = _GetPurpose(prim.dataSource);
+
+        if (!_ComputeShouldPrune(
+                newPurpose, _purposes, _excludedPurposesHint)) {
+            // Prim transitions pruned → admitted.
+            if (auto it = _prunedByPurpose.find(oldPurpose);
+                it != _prunedByPurpose.end()) {
+                SdfPathSet &bucket = it->second;
+                bucket.erase(path);
+                if (bucket.empty()) {
+                    _prunedByPurpose.erase(it);
+                }
             }
+            _prunedPathToPurpose.erase(mapIt);
+            addedEntries.emplace_back(path, prim.primType);
+        } else {
+            const TfToken newPurposeToken = newPurpose.value_or(TfToken());
+            if (newPurposeToken != oldPurpose) {
+                // Still pruned but purpose changed:
+                //      update maps, suppress notice.
+                if (auto it = _prunedByPurpose.find(oldPurpose);
+                    it != _prunedByPurpose.end()) {
+                    SdfPathSet &oldBucket = it->second;
+                    oldBucket.erase(path);
+                    if (oldBucket.empty()) {
+                        _prunedByPurpose.erase(it);
+                    }
+                }
+                _prunedByPurpose[newPurposeToken].insert(path);
+                mapIt->second = newPurposeToken;
+            }
+            // Else: purpose unchanged and still excluded — suppress entirely.
         }
     }
 
-    TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
-        "Number of re-added prims during _PrimsDirtied: %zu",
-        addedEntries.size());
+    if (TfDebug::IsEnabled(HDSI_PURPOSE_FILTERING_SCENE_INDEX)) {
+        if (addedEntries.size() > 0) {
+            TfDebug::Helper().Msg(
+                "Number of prims un-pruned during _PrimsDirtied: %zu\n",
+                addedEntries.size());
+        }
+    }
 
     _SendPrimsAdded(addedEntries);
     _SendPrimsDirtied(passedEntries);
@@ -428,18 +432,5 @@ HdsiPurposeFilteringSceneIndex::_IsFilteringActive() const
 }
 
 
-bool
-HdsiPurposeFilteringSceneIndex::_ShouldPrune(
-    const HdContainerDataSourceHandle &dataSource,
-    const TfToken &primType) const
-{
-    // The purpose on the instancer's prototype descendants are considered
-    // for pruning, but the instancer itself is never pruned.
-    if (primType == HdPrimTypeTokens->instancer) {
-        return false;
-    }
-    return _ComputeShouldPrune(
-        _GetPurpose(dataSource), _purposes, _excludedPurposesHint);
-}
 
 PXR_NAMESPACE_CLOSE_SCOPE
