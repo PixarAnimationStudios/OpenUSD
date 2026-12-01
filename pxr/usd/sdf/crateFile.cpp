@@ -2387,15 +2387,16 @@ CrateFile::_MmapAsset(char const *assetPath, ArAssetSharedPtr const &asset)
     FILE *file; size_t offset;
     std::tie(file, offset) = asset->GetFileUnsafe();
     std::string errMsg;
-    auto mapping = _FileMapping(ArchMapFileReadOnly(file, &errMsg),
-                                offset, asset->GetSize());
-    if (!mapping.GetMapStart()) {
+
+    ArchConstFileMapping region = ArchMapFileReadOnlyRegion(
+        file, offset, asset->GetSize(), &errMsg);
+    if (!region) {
         TF_RUNTIME_ERROR("Couldn't map asset '%s'%s%s", assetPath,
                          !errMsg.empty() ? ": " : "",
                          errMsg.c_str());
-        mapping.Reset();
+        return _FileMapping();
     }
-    return mapping;
+    return _FileMapping(std::move(region), 0, asset->GetSize());
 }
 
 /* static */
