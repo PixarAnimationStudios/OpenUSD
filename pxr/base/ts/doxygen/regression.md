@@ -115,9 +115,9 @@ corners of the green square, and limits of contained tangents.
 
 While reviewing the anti-regression strategies listed next, developers are
 encouraged to run `regressDemo.py` in the `ts/script` directory.  This must be
-run by a Python interpreter that can import `Ts`, and either `PySide6` or
-`PySide2`.  Select a mode, then drag a tangent long, and watch the limiting
-behavior and the graph at the bottom.
+run by a Python interpreter that can import `Ts` and `PySide6`. Select a mode,
+then drag a tangent long, and watch the limiting behavior and the graph at the
+bottom.
 
 # Anti-Regression Strategies {#anti-regression-strategies}
 
