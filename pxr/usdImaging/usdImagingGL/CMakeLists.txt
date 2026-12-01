@@ -171,6 +171,32 @@ endif()
 # Register tests that don't depend on build configuration or external libraries
 # (such as MaterialX, OpenVDB, PTEX).
 #
+pxr_register_test(testUsdImagingGLBackPlate
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -offscreen -camera /cam -times 0 1 2 -stage scene.usda -write testUsdImagingGLBackPlate_baseline.png"
+    IMAGE_DIFF_COMPARE
+        testUsdImagingGLBackPlate_baseline_000.png
+        testUsdImagingGLBackPlate_baseline_001.png
+        testUsdImagingGLBackPlate_baseline_002.png
+    FAIL 0.01
+    FAIL_PERCENT 0.2
+    PERCEPTUAL
+    EXPECTED_RETURN_CODE 0
+    TESTENV testenv/testUsdImagingGLBackPlate
+)
+
+pxr_register_test(testUsdImagingGLBackPlate_changingCam
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -camera /cam -times 0 1 2 -stage changingCam.usda -write testUsdImagingGLBackPlate_changingCam.png"
+    IMAGE_DIFF_COMPARE
+        testUsdImagingGLBackPlate_changingCam_000.png
+        testUsdImagingGLBackPlate_changingCam_001.png
+        testUsdImagingGLBackPlate_changingCam_002.png
+    FAIL 0.01
+    FAIL_PERCENT 0.02
+    PERCEPTUAL
+    EXPECTED_RETURN_CODE 0
+    TESTENV testenv/testUsdImagingGLBackPlate
+)
+
 pxr_register_test(testUsdImagingGLBasicDrawing
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -stage basicDrawing/basicDrawing.usda -write testUsdImagingGLBasicDrawing.png"
     TESTENV testenv/testUsdImagingGLBasicDrawing
