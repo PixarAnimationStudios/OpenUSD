@@ -36,6 +36,16 @@ public:
                            MaterialX::ElementPtr mxElement,
                            MaterialX::GenContext& mxContext) const override = 0;
 
+    // Storm's mxInit() unconditionally initializes u_envRadianceMips,
+    // u_envLightIntensity, and u_envMatrix, and the included MaterialX
+    // library functions mx_environment_radiance / mx_environment_irradiance
+    // reference them too.  These uniforms are only added to the
+    // PRIVATE_UNIFORMS block when the base-class requiresLighting() returns
+    // true, so we must always return true here to keep the generated GLSL
+    // valid regardless of the surface classification (e.g. surface_unlit).
+    bool requiresLighting(
+        const MaterialX::ShaderGraph&) const override { return true; }
+
     // Overriding this function to catch and adjust SurfaceNode code
     void emitLine(const std::string& str, 
                   MaterialX::ShaderStage& stage, 
