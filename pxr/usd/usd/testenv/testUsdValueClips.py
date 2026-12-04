@@ -1377,6 +1377,17 @@ class TestUsdValueClips(unittest.TestCase):
                      [subLayerWithOpinionLayer]])
         self.CheckValue(attr, time=15, expected=500.0)
 
+        # Ensure property stack doesn't fall back to manifest if the attribute
+        # is registered with .timeSamples = {} in the manifest and the attribute
+        # authors time samples in the clip layer.
+        propName = 'x'
+        primPath = Sdf.Path("/ModelWithManifest")
+        model = stage.GetPrimAtPath(primPath)
+        attr = model.GetAttribute(propName)
+        self.assertEqual(attr.GetPropertyStack(5.0),
+                    [clipLayer.GetPropertyAtPath(primPath.AppendProperty(propName)),
+                     subLayerClipIntroLayer.GetPropertyAtPath("/Ref.x")])
+
     def test_SingleClip(self):
         """Verifies behavior with a single clip being applied to a prim"""
         stage = Usd.Stage.Open('singleclip/root.usda')

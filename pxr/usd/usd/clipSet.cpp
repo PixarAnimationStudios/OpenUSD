@@ -581,6 +581,12 @@ bool Usd_ClipSet::ContainsValueForAttribute(const SdfPath& path) const
             && attrVariability == SdfVariabilityVarying) {
             return true;
         }
+        if (manifestClip->HasField(path, SdfFieldKeys->TimeSamples)) {
+            // Manifests are special in that attr.timeSamples = {}
+            // indicates the attribute is backed by time samples in clips.
+            // This is not the case in any other usd file.
+            return true;
+        }
     }
     return false;
 }
@@ -623,7 +629,8 @@ bool
 Usd_ClipSet::_ClipContainsAuthoredValueForAttribute(
     const Usd_ClipRefPtr& clip, const SdfPath& path) const
 {
-    const bool hasTimeSamples = manifestClip->HasAuthoredTimeSamples(path);
+    const bool hasTimeSamples = manifestClip->HasField(
+        path, SdfFieldKeys->TimeSamples);
     const bool hasSpline = manifestClip->HasAuthoredSpline(path);
     const double activeTime = clip->authoredStartTime;
 
