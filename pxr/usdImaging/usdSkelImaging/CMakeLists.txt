@@ -19,12 +19,15 @@ pxr_library(usdSkelImaging
         dataSourceAnimationPrim
         dataSourceBindingAPI
         dataSourceBlendShapePrim
+        dataSourceInstancedAnimationSourcesAPI
         dataSourceResolvedExtComputationPrim
         dataSourceResolvedPointsBasedPrim
         dataSourceResolvedSkeletonPrim
         dataSourceSkeletonPrim
         extComputations
         inbetweenShapeSchema
+        instancedAnimationSourcesAPIAdapter
+        instancedAnimationSourcesSchema
         jointInfluencesData
         package
         pointsResolvingSceneIndex

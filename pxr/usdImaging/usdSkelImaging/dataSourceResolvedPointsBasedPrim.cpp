@@ -399,6 +399,10 @@ public:
             return UsdSkelImaging_DataSourcePrimvar::New(
                 _ToDataSource(_GetNumBlendShapeWeights()));
         }
+        if (name == HdSkinningInputTokens->numInstanceSlices) {
+            return UsdSkelImaging_DataSourcePrimvar::New(
+                _ToDataSource(_numInstanceSlices));
+        }
         return _resolvedPrimSource->Get(name);
     }
 
@@ -407,10 +411,11 @@ private:
         UsdSkelImagingDataSourceResolvedPointsBasedPrimHandle
             resolvedPrimSource,
         HdContainerDataSourceHandle skeletonPrimSource,
-        bool useInstanceOffset)
+        int numInstanceSlices)
      : _resolvedPrimSource(std::move(resolvedPrimSource)),
        _skeletonPrimSource(std::move(skeletonPrimSource)),
-       _useInstanceOffset(useInstanceOffset)
+       _numInstanceSlices(numInstanceSlices),
+       _useInstanceOffset(numInstanceSlices > 1)
     {
     }
 
@@ -445,6 +450,8 @@ private:
     const UsdSkelImagingDataSourceResolvedPointsBasedPrimHandle
         _resolvedPrimSource;
     const HdContainerDataSourceHandle _skeletonPrimSource;
+    // Number of per-instance slices of skinningXforms/blendShapeWeights.
+    const int _numInstanceSlices;
     const bool _useInstanceOffset;
 };
 
@@ -471,14 +478,15 @@ UsdSkelImagingDataSourceResolvedPointsBasedPrim::Get(const TfToken &name)
         // skeleton guide primvars are handled in 
         // UsdSkelImagingDataSourceResolvedSkeletonPrim
         if (_primPath != _skeletonPath && _skeletonPrimSource) {
-            // if we only have a single animation source then we don't need to
-            // instance offset the index into skinning primvars.
+            // There is one range, and one slice of the skinning primvars, per
+            // animation source. With a single animation source we don't need
+            // to instance offset the index into skinning primvars.
             const VtVec2iArray& blendShapeRanges = 
                 UsdSkelImagingGetTypedValue(
                     _resolvedSkeletonSchema.GetBlendShapeRanges(), 0.0f);
-            const bool useInstanceOffset = blendShapeRanges.size() > 1;
             return _SkinningPrimvarsDataSource::New(
-                shared_from_this(), _skeletonPrimSource, useInstanceOffset);
+                shared_from_this(), _skeletonPrimSource,
+                static_cast<int>(blendShapeRanges.size()));
         }
     }
 
@@ -1386,6 +1394,7 @@ UsdSkelImagingDataSourceResolvedPointsBasedPrim::_ProcessDirtySkeletonLocators(
                 HdSkinningInputTokens->skinningScaleXforms);
             dirtyPrimvars->push_back(HdSkinningInputTokens->skinningDualQuats);
             dirtyPrimvars->push_back(HdSkinningInputTokens->numJoints);
+            dirtyPrimvars->push_back(HdSkinningInputTokens->numInstanceSlices);
         }
     }
 
@@ -1406,6 +1415,8 @@ UsdSkelImagingDataSourceResolvedPointsBasedPrim::_ProcessDirtySkeletonLocators(
             dirtyPrimvars->push_back(HdSkinningInputTokens->blendShapeWeights);
             dirtyPrimvars->push_back(
                 HdSkinningInputTokens->numBlendShapeWeights);
+            dirtyPrimvars->push_back(
+                HdSkinningInputTokens->numInstanceSlices);
         }
     }
 

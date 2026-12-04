@@ -34,7 +34,10 @@ void wrapUsdSkelTokens()
     _ADD_TOKEN(cls, restTransforms);
     _ADD_TOKEN(cls, rotations);
     _ADD_TOKEN(cls, scales);
+    _ADD_TOKEN(cls, skelAnimationOffsets);
     _ADD_TOKEN(cls, skelAnimationSource);
+    _ADD_TOKEN(cls, skelAnimationSourceIndices);
+    _ADD_TOKEN(cls, skelAnimationSources);
     _ADD_TOKEN(cls, skelBlendShapes);
     _ADD_TOKEN(cls, skelBlendShapeTargets);
     _ADD_TOKEN(cls, skelJoints);
@@ -45,5 +48,6 @@ void wrapUsdSkelTokens()
     _ADD_TOKEN(cls, SkelAnimation);
     _ADD_TOKEN(cls, SkelBindingAPI);
     _ADD_TOKEN(cls, Skeleton);
+    _ADD_TOKEN(cls, SkelInstancedAnimationSourcesAPI);
     _ADD_TOKEN(cls, SkelRoot);
 }

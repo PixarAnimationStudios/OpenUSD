@@ -22,23 +22,35 @@ public:
         const HdSceneIndexBaseRefPtr &inputSceneIndex,
         const HdDataSourceLocator& srcLocator, 
         const HdDataSourceLocator& dstLocator,
-        const bool forNativeInstance) {
+        // We will relocate by default if no primFilterFn is given.
+        std::function<bool (const HdSceneIndexPrim&)> primFilterFn = nullptr,
+        const bool blockSource = true) {
         return TfCreateRefPtr(
             new UsdImaging_DataSourceRelocatingSceneIndex(
-                inputSceneIndex, srcLocator, dstLocator, forNativeInstance));
+                inputSceneIndex, srcLocator, dstLocator, 
+                std::move(primFilterFn), 
+                blockSource));
     }
+
+    // Prim filter methods.
+    static bool IsNativeInstance(const HdSceneIndexPrim& prim);
+    static bool IsInstancer(const HdSceneIndexPrim& prim);
 
 protected:
     UsdImaging_DataSourceRelocatingSceneIndex(
         const HdSceneIndexBaseRefPtr &inputSceneIndex,
         const HdDataSourceLocator& srcLocator, 
         const HdDataSourceLocator& dstLocator,
-        const bool forNativeInstance): 
+        std::function<bool (const HdSceneIndexPrim&)> primFilterFn,
+        const bool blockSource): 
         HdSingleInputFilteringSceneIndexBase(inputSceneIndex),
-        _srcLocator(srcLocator), _dstLocator(dstLocator),
+        _srcLocator(srcLocator), 
+        _dstLocator(dstLocator),
         _dirtyDstLocators(
             HdContainerDataSourceEditor::ComputeDirtyLocators({_dstLocator})),
-        _forNativeInstance(forNativeInstance) {}
+        _primFilterFn(std::move(primFilterFn)),
+        _blockSource(blockSource)
+        {}
 
     HdSceneIndexPrim GetPrim(const SdfPath &primPath) const override;
 
@@ -63,7 +75,8 @@ private:
     const HdDataSourceLocator _srcLocator;
     const HdDataSourceLocator _dstLocator;
     const HdDataSourceLocatorSet _dirtyDstLocators;
-    const bool _forNativeInstance;
+    const std::function<bool (const HdSceneIndexPrim&)> _primFilterFn;
+    const bool _blockSource;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

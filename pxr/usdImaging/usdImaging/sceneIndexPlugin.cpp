@@ -33,6 +33,12 @@ UsdImagingSceneIndexPlugin::InstanceDataSourceNames()
 }
 
 TfTokenVector
+UsdImagingSceneIndexPlugin::InstancerDataSourceNames()
+{
+    return {};
+}
+
+TfTokenVector
 UsdImagingSceneIndexPlugin::ProxyPathTranslationDataSourceNames()
 {
     return {};

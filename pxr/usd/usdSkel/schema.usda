@@ -141,6 +141,7 @@ class SkelAnimation "SkelAnimation" (
     )
 }
 
+
 class "SkelBindingAPI" (
     inherits = </APISchemaBase>
     doc = """Provides API for authoring and extracting all the skinning-related
@@ -285,5 +286,72 @@ class BlendShape "BlendShape" (
         correspond to the values in *offsets* and of any inbetween shapes. If
         authored, the number of elements must be equal to the number of elements
         in the *offsets* array."""
+    )
+}
+
+
+class "SkelInstancedAnimationSourcesAPI" (
+    inherits = </APISchemaBase>
+    customData = {
+        string className = "InstancedAnimationSourcesAPI"
+        token apiSchemaType = "singleApply"
+        token[] apiSchemaCanOnlyApplyTo = ["PointInstancer"]
+    }
+    doc = """Provides an API for applying per-instance animation overrides 
+    to a UsdGeomPointInstancer whose prototypes are SkelRoot-endowed, by 
+    associating a collection of animation sources and time offsets. 
+    Instances specify their assigned animation via 
+    \\em skel:animationSourceIndices, which indexes into the targets defined by 
+    \\em skel:animationSources.
+
+    When both \\em skel:animationSources and \\em skel:animationSourceIndices
+    are authored, they replace any animation binding (UsdSkelBindingAPI's
+    \\em skel:animationSource) on the prototypes themselves, so those bindings
+    are ignored for the instances of this instancer. An instance whose index
+    does not refer to a target of \\em skel:animationSources is posed with the
+    Skeleton's rest transforms, as for an agent with no animation bound.
+
+    It is the author's responsibility to ensure that each SkelAnimation is
+    compatible with the Skeleton of the prototypes that the instances target.
+    An animation is applied to an instance exactly as a
+    \\em skel:animationSource binding applies to an individual, non-instanced
+    SkelRoot agent, including how joints are matched and how missing or
+    mismatched data is handled. See
+    \\ref UsdSkel_SkelAnimation "Skel Animation" and
+    \\ref UsdSkel_SkelAnimation_Binding "Binding to Skeletons"."""
+)
+{
+    rel skel:animationSources (
+        customData = {
+            string apiName = "sources"
+        }       
+        doc = """Targets the SkelAnimation prims used for animation overrides. 
+        The index of an animation source within this relationship dictates the 
+        value an instance must specify in the \\em skel:animationSourceIndices 
+        attribute to apply that specific animation."""
+    )
+
+    int[] skel:animationSourceIndices (
+        customData = {
+            string apiName = "sourceIndices"
+        }       
+        doc = """An array of per-instance indices into the 
+        \\em skel:animationSources relationship. This determines which animation 
+        source is applied to each instance. While this attribute can be animated 
+        (similar to the underlying protoIndices on the instancer), doing so may 
+        negatively impact streaming performance. The length must match that of
+        the instancer's protoIndices (one entry per instance)."""
+    )
+
+    duration[] skel:animationOffsets (
+        customData = {
+            string apiName = "offsets"
+        }
+        doc = """An array of per-instance time offsets applied to the assigned 
+        animation sources. Functionally equivalent to applying a layer or 
+        reference offset to the animation source target, allowing individual 
+        instances to stagger or shift their playback timing even when sharing 
+        the same animation source. The length must match that of the
+        instancer's protoIndices (one entry per instance)."""
     )
 }

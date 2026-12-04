@@ -82,6 +82,20 @@ public:
     virtual TfTokenVector
     InstanceDataSourceNames();
 
+    /// Opposite of the above, clients can register additional names used by 
+    /// the (point instancer) prototype propagating scene index to create
+    /// permutations of the prototype. These are API schemas (such as 
+    /// SkelAnimationSourcesAPI) applied to the instancer to provide
+    /// per-instance overrides. Idealy we'd also provide a target prim filter
+    /// so we don't permute prim types that's irrelevant of the override, in
+    /// the case of SkelAnimationSourcesAPI we only care about skelRoot, but 
+    /// for the case of implementation simplicity we deferred that to the good
+    /// judgement of users to not mix prototypes to prevent unnecessary 
+    /// permutation.
+    USDIMAGING_API
+    virtual TfTokenVector
+    InstancerDataSourceNames();
+
     /// Clients can register additional names of prim-level data sources
     /// that should receive path-translation for any path-valued data
     /// sources that point at instance proxies to point to corresponding

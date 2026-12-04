@@ -522,7 +522,12 @@ TfToken HdAovTokensMakeShader(TfToken const& shader);
      * concatenated skinningXForms/blendShapeWeights constant primvars.
      */                                                                 \
     ((numJoints,                 "hydra:numJoints"))                    \
-    ((numBlendShapeWeights,      "hydra:numBlendShapeWeights"))
+    ((numBlendShapeWeights,      "hydra:numBlendShapeWeights"))         \
+    /* Number of per-instance slices in the concatenated arrays above. With
+     * nested instancers, the global instance id also counts the instances
+     * of the outer instancers, so the shader takes it modulo this.
+     */                                                                 \
+    ((numInstanceSlices,         "hydra:numInstanceSlices"))
 
 /* Skinning inputs that already exist on skel binding. */
 #define HD_SKINNING_SKEL_INPUT_TOKENS                                   \

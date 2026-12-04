@@ -50,6 +50,8 @@ public:
     /// instancer instead if it exists.
     VtArray<SdfPath> GetAnimationSource() const;
 
+    HdDurationArrayDataSourceHandle GetAnimationOffset() const;
+
     /// Schema(s) from skelAnimation at GetAnimationSource().
     VtArray<UsdSkelImagingAnimationSchema> GetAnimationSchema() const;
 
@@ -210,7 +212,8 @@ private:
     UsdSkelImagingDataSourceXformResolver _xformResolver;
 
     // Paths of skel animation prims bound to the instancer.
-    // They came in as skel:animationSource primvar on the instancer.
+    // They came in as sources attribute on the instancer 
+    // skelAnimationSources schema.
     const VtArray<SdfPath> _instanceAnimationSources;
     // Animation schema from the above skel animation prims.
     const VtArray<UsdSkelImagingAnimationSchema> _instanceAnimationSchemas;

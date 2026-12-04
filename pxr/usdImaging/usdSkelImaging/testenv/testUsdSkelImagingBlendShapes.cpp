@@ -8,12 +8,13 @@
 #include "pxr/usdImaging/usdImaging/stageSceneIndex.h"
 #include "pxr/usdImaging/usdSkelImaging/animationSchema.h"
 #include "pxr/usdImaging/usdSkelImaging/bindingSchema.h"
+#include "pxr/usdImaging/usdSkelImaging/instancedAnimationSourcesSchema.h"
 #include "pxr/usdImaging/usdSkelImaging/resolvedSkeletonSchema.h"
 #include "pxr/usdImaging/usdSkelImaging/skeletonResolvingSceneIndex.h"
 #include "pxr/usdImaging/usdSkelImaging/tokens.h"
 
 #include "pxr/imaging/hd/instancedBySchema.h"
-#include "pxr/imaging/hd/primvarsSchema.h"
+#include "pxr/imaging/hd/instancerTopologySchema.h"
 #include "pxr/imaging/hd/retainedDataSource.h"
 #include "pxr/imaging/hd/retainedSceneIndex.h"
 #include "pxr/imaging/hd/skinningSettings.h"
@@ -21,7 +22,6 @@
 
 #include "pxr/usd/usd/stage.h"
 #include "pxr/usd/usdSkel/animation.h"
-#include "pxr/usd/usdSkel/tokens.h"
 
 #include "pxr/base/tf/errorMark.h"
 
@@ -146,13 +146,28 @@ TestInstanceAnimationRanges()
                 UsdSkelImagingBindingSchema::GetSchemaToken(),
                 UsdSkelImagingBindingSchema::Builder()
                     .SetHasSkelRoot(_ToDataSource(true)).Build())},
+        // Per-instance animation sources come in through the
+        // skelInstancedAnimationSources schema (for native instances, the
+        // NI prototype propagation relocates the aggregated
+        // skel:animationSource instance primvar there). The resolver also
+        // needs the instancer topology to pick this prototype's instances.
         {SdfPath("/Instancer"), HdPrimTypeTokens->instancer,
             HdRetainedContainerDataSource::New(
-                HdPrimvarsSchema::GetSchemaToken(),
-                HdRetainedContainerDataSource::New(
-                    UsdSkelTokens->skelAnimationSource,
-                    HdPrimvarSchema::Builder()
-                        .SetPrimvarValue(_ToDataSource(paths)).Build()))},
+                UsdSkelImagingInstancedAnimationSourcesSchema::
+                    GetSchemaToken(),
+                UsdSkelImagingInstancedAnimationSourcesSchema::Builder()
+                    .SetSources(_ToDataSource(paths))
+                    .Build(),
+                HdInstancerTopologySchema::GetSchemaToken(),
+                HdInstancerTopologySchema::Builder()
+                    .SetPrototypes(
+                        _ToDataSource(VtArray<SdfPath>{SdfPath("/Prototype")}))
+                    .SetInstanceIndices(
+                        HdRetainedSmallVectorDataSource::New(
+                            1, std::vector<HdDataSourceBaseHandle>{
+                                _ToDataSource(VtIntArray{0, 1, 2, 3})}
+                                .data()))
+                    .Build())},
         {SdfPath("/Skeleton"), UsdSkelImagingPrimTypeTokens->skeleton,
             HdRetainedContainerDataSource::New(
                 HdInstancedBySchema::GetSchemaToken(),

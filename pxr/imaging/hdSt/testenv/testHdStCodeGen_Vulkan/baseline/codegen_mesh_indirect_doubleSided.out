@@ -647,6 +647,21 @@ bool IsFlipped()
 
 const float EPS = 1e-5;
 
+// Index of this instance's slice of the concatenated per-instance
+// skinningXforms/blendShapeWeights primvars. instanceIndex[0] is the global
+// instance id, which also counts the instances of outer instancers (e.g. a
+// point instancer inside native instances). The nearest instancer varies
+// fastest, so taking it modulo the number of slices gives the slice.
+int GetInstanceSlice()
+{
+#if defined(HD_HAS_hydra_numInstanceSlices)
+    return GetDrawingCoord().instanceIndex[0] %
+        max(1, HdGet_hydra_numInstanceSlices());
+#else
+    return GetDrawingCoord().instanceIndex[0];
+#endif
+}
+
 vec3 ApplySkinningLBS(vec3 restP)
 {
 #if defined(HD_HAS_skel_geomBindTransform) && \
@@ -662,7 +677,7 @@ vec3 ApplySkinningLBS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -784,7 +799,7 @@ vec3 ApplySkinningDQS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -882,7 +897,7 @@ vec3 ApplyBlendShapes(vec3 restP)
 
     const int index = int(hd_VertexID) - GetBaseVertexOffset();
     const int instanceOffset =
-        GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numBlendShapeWeights();
+        GetInstanceSlice() * HdGet_hydra_numBlendShapeWeights();
 
     const int numBlendShapeOffsetRanges = HdGet_hydra_numBlendShapeOffsetRanges();
     if (index < numBlendShapeOffsetRanges) {
@@ -3714,6 +3729,21 @@ bool IsFlipped()
 
 const float EPS = 1e-5;
 
+// Index of this instance's slice of the concatenated per-instance
+// skinningXforms/blendShapeWeights primvars. instanceIndex[0] is the global
+// instance id, which also counts the instances of outer instancers (e.g. a
+// point instancer inside native instances). The nearest instancer varies
+// fastest, so taking it modulo the number of slices gives the slice.
+int GetInstanceSlice()
+{
+#if defined(HD_HAS_hydra_numInstanceSlices)
+    return GetDrawingCoord().instanceIndex[0] %
+        max(1, HdGet_hydra_numInstanceSlices());
+#else
+    return GetDrawingCoord().instanceIndex[0];
+#endif
+}
+
 vec3 ApplySkinningLBS(vec3 restP)
 {
 #if defined(HD_HAS_skel_geomBindTransform) && \
@@ -3729,7 +3759,7 @@ vec3 ApplySkinningLBS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -3851,7 +3881,7 @@ vec3 ApplySkinningDQS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -3949,7 +3979,7 @@ vec3 ApplyBlendShapes(vec3 restP)
 
     const int index = int(hd_VertexID) - GetBaseVertexOffset();
     const int instanceOffset =
-        GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numBlendShapeWeights();
+        GetInstanceSlice() * HdGet_hydra_numBlendShapeWeights();
 
     const int numBlendShapeOffsetRanges = HdGet_hydra_numBlendShapeOffsetRanges();
     if (index < numBlendShapeOffsetRanges) {

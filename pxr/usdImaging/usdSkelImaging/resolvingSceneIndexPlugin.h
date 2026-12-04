@@ -34,6 +34,9 @@ public:
     TfTokenVector InstanceDataSourceNames() override;
 
     USDSKELIMAGING_API
+    TfTokenVector InstancerDataSourceNames() override;
+
+    USDSKELIMAGING_API
     TfTokenVector ProxyPathTranslationDataSourceNames() override;
 };
 

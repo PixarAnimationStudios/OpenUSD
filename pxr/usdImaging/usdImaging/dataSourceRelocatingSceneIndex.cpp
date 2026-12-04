@@ -9,25 +9,18 @@
 #include "pxr/usdImaging/usdImaging/usdPrimInfoSchema.h"
 
 #include "pxr/imaging/hd/primvarsSchema.h"
+#include <pxr/imaging/hd/tokens.h>
+
+#include "pxr/base/trace/trace.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-static bool
-_IsNativeInstance(const HdSceneIndexPrim& prim) 
-{
-    UsdImagingUsdPrimInfoSchema schema = 
-        UsdImagingUsdPrimInfoSchema::GetFromParent(prim.dataSource);
-    const HdPathDataSourceHandle pathDs = schema.GetNiPrototypePath();
-    if (pathDs) {
-        return !pathDs->GetTypedValue(0.0f).IsEmpty();
-    }
-    return false;
-}
-
 static void
-_RelocateDataSource(HdSceneIndexPrim& prim, 
+_RelocateDataSource(
+    HdSceneIndexPrim& prim, 
     const HdDataSourceLocator& srcLocator,
-    const HdDataSourceLocator& dstLocator) 
+    const HdDataSourceLocator& dstLocator,
+    const bool blockSource)
 {
     HdDataSourceBaseHandle src = 
         HdContainerDataSource::Get(prim.dataSource, srcLocator);
@@ -53,21 +46,47 @@ _RelocateDataSource(HdSceneIndexPrim& prim,
     }
     HdContainerDataSourceEditor editor(prim.dataSource);
     editor.Set(dstLocator, src);
-    editor.Set(srcLocator, HdBlockDataSource::New());
+    if (blockSource) {
+        editor.Set(srcLocator, HdBlockDataSource::New());
+    }
     prim.dataSource = editor.Finish();
+}
+
+bool
+UsdImaging_DataSourceRelocatingSceneIndex::IsNativeInstance(
+    const HdSceneIndexPrim& prim) 
+{
+    UsdImagingUsdPrimInfoSchema schema = 
+        UsdImagingUsdPrimInfoSchema::GetFromParent(prim.dataSource);
+    const HdPathDataSourceHandle pathDs = schema.GetNiPrototypePath();
+    if (pathDs) {
+        return !pathDs->GetTypedValue(0.0f).IsEmpty();
+    }
+    return false;
+}
+
+bool
+UsdImaging_DataSourceRelocatingSceneIndex::IsInstancer(
+    const HdSceneIndexPrim& prim) 
+{
+    return prim.primType == HdPrimTypeTokens->instancer;
 }
 
 HdSceneIndexPrim 
 UsdImaging_DataSourceRelocatingSceneIndex::GetPrim(
     const SdfPath& primPath) const 
 {
+    TRACE_FUNCTION();
+
     HdSceneIndexPrim prim = _GetInputSceneIndex()->GetPrim(primPath);
     if (!prim.dataSource) {
         return prim;
     }
 
-    if (_forNativeInstance == _IsNativeInstance(prim)) {
-        _RelocateDataSource(prim, _srcLocator, _dstLocator);
+    // Relocate by default but if a filter function is given, only relocate 
+    // if the filter function returns true.
+    if (!_primFilterFn || _primFilterFn(prim)) {
+        _RelocateDataSource(prim, _srcLocator, _dstLocator, _blockSource);
     }
     return prim;
 }

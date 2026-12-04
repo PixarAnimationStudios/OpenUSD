@@ -51,7 +51,7 @@ UsdSkelImagingBindingAPIAdapter::InvalidateImagingSubprim(
     }
 
     return UsdSkelImagingDataSourceBindingAPI::Invalidate(
-        prim, subprim,properties, invalidationType);
+        prim, subprim, properties, invalidationType);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

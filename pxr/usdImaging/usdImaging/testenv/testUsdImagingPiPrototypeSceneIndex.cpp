@@ -127,7 +127,7 @@ def PointInstancer "PointInstancer"
         return;
     }
 
-    auto si = UsdImagingPiPrototypePropagatingSceneIndex::New(inputSi);
+    auto si = UsdImagingPiPrototypePropagatingSceneIndex::New(inputSi, {});
     PrimListener primListener;
     si->AddObserver(HdSceneIndexObserverPtr(&primListener));
 

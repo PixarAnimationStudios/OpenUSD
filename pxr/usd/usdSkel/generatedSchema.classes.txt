@@ -4,6 +4,7 @@
 animation
 bindingAPI
 blendShape
+instancedAnimationSourcesAPI
 root
 skeleton
 tokens
@@ -13,6 +14,7 @@ module.cpp
 wrapAnimation.cpp
 wrapBindingAPI.cpp
 wrapBlendShape.cpp
+wrapInstancedAnimationSourcesAPI.cpp
 wrapRoot.cpp
 wrapSkeleton.cpp
 wrapTokens.cpp

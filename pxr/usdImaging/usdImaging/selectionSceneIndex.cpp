@@ -408,25 +408,25 @@ _ComputePiPropagatedPathsAndNestedInstanceIndices(
     }
 
     for (const TfToken &name : propagatedPrototypesDs->GetNames()) {
-        HdPathDataSourceHandle const propagatedPrototypeDs =
-            HdPathDataSource::Cast(propagatedPrototypesDs->Get(name));
+        const HdPathArrayDataSourceHandle propagatedPrototypeDs =
+            HdPathArrayDataSource::Cast(propagatedPrototypesDs->Get(name));
         if (!propagatedPrototypeDs) {
             continue;
         }
 
-        const SdfPath &propagatedPrototype =
+        const VtArray<SdfPath> &propagatedPrototypes =
             propagatedPrototypeDs->GetTypedValue(0.0f);
 
-        TF_DEBUG(USDIMAGING_SELECTION).Msg(
-            "            Prim is PI prototype with propagated copy at %s\n",
-            propagatedPrototype.GetText());
+        for (const SdfPath &propagatedPrototype : propagatedPrototypes) {
+            TF_DEBUG(USDIMAGING_SELECTION).Msg(
+                "            Prim is PI prototype with propagated copy at %s\n",
+                propagatedPrototype.GetText());
 
-        result.push_back(
-            { propagatedPrototype,
-              _ComputeAllNestedInstanceIndicesForPrototype(
-                  sceneIndex, propagatedPrototype)});
+            result.push_back({ propagatedPrototype,
+                _ComputeAllNestedInstanceIndicesForPrototype(
+                    sceneIndex, propagatedPrototype)});
+        }
     }
-
     return result;
 }
 
