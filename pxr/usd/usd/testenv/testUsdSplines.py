@@ -178,13 +178,11 @@ class TestUsdSplines(unittest.TestCase):
         spline = Ts.Spline()
         spline.SetCurveType(Ts.CurveTypeHermite)
         spline.SetKnot(Ts.Knot(
-            curveType = Ts.CurveTypeHermite,
             time = 1,
             value = 8,
             nextInterp = Ts.InterpCurve,
             postTanSlope = 4))
         spline.SetKnot(Ts.Knot(
-            curveType = Ts.CurveTypeHermite,
             time = 6,
             value = 20,
             nextInterp = Ts.InterpCurve,

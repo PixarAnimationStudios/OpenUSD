@@ -84,21 +84,6 @@ void _SetKnotDataValues(
     if (segment.p1[0] != +inf) {
         data.nextInterp = segment.GetInterpMode();
     }
-    if (data.nextInterp == TsInterpCurve) {
-        switch (segment.interp)
-        {
-            case Ts_SegmentInterp::Hermite:
-                data.curveType = TsCurveTypeHermite;
-                break;
-            case Ts_SegmentInterp::Bezier:
-                data.curveType = TsCurveTypeBezier;
-                break;
-            default:
-                TF_VERIFY(false,
-                            "Unable to set knot data curve type from "
-                            "unknown segment curve type.");
-        }
-    }
 
     data.value = segment.p0[1];
 }
