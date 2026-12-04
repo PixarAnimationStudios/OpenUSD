@@ -26,12 +26,12 @@ namespace
 //
 // If we have nested instancers we obtain an instance id for
 // each level. For HdSelection::AddInstance, we encode this sequence
-// of nested ids indices in a single integer.
+// of nested instance ids in a single integer.
 //
 // For example, assume we selected
-//     the instances with id 5 and 6 of 10 in the outer most instancer
-//     the instances with id 3 of 12 in the next instancer
-//     the instances with id 7 and 8 of 15 in the inner most instancer.
+//     the instances with ids 5 and 6 of 10 in the outermost instancer
+//     the instance with id 3 of 12 in the next instancer
+//     the instances with ids 7 and 8 of 15 in the innermost instancer.
 // So in total, we have 2 * 1 * 2 = 4 nested instances selected. The
 // corresponding encoded nested instance ids are:
 //
@@ -40,18 +40,19 @@ namespace
 //    (6 * 12 + 3) * 15 + 7,
 //    (6 * 12 + 3) * 15 + 8 ].
 //
-class EncodedNestedInstanceIds
+class _EncodedNestedInstanceIds
 {
 public:
     // Given selected instance ids for the next inner level
-    // of instancing, compute the new encoded nested instance ids.
+    // of instancing and the number of instances at that level,
+    // compute the new encoded nested instance ids.
     //
-    EncodedNestedInstanceIds
+    _EncodedNestedInstanceIds
     AppendInnerInstanceIds(
         const VtIntArray &instanceIds,
-        const int numInstances)
+        const int numInstances) const
     {
-        EncodedNestedInstanceIds result;
+        _EncodedNestedInstanceIds result;
         if (_ids) {
             const size_t n = _ids->size();
             const size_t m = instanceIds.size();
@@ -74,7 +75,7 @@ public:
 
     // The encoded nested instance ids.
     //
-    // Null for a prim that has no instancers.
+    // std::nullopt for a prim that has no instancers.
     //
     const std::optional<VtIntArray> &GetIds() const {
         return _ids;
@@ -87,18 +88,19 @@ private:
 void
 _AddPrimToSelection(
     const SdfPath &primPath,
-    const EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
     if (encodedNestedInstanceIds.GetIds()) {
         // HdSelection::AddInstance expects nested instance ids.
-        // See explanation for EncodedNestedInstanceIds.
+        // See explanation for _EncodedNestedInstanceIds.
         //
         // For HdSelection::AddInstance, nothing is everything.
         // That is, passing an empty array selects all instances.
         // This is not what we intend here. An empty array can result from
-        // user selecting an instance proxy path to an invis'd instance.
+        // the user selecting an instance proxy path to an invisible
+        // instance.
         if (!encodedNestedInstanceIds.GetIds()->empty()) {
             std::unique_lock lock(resultMutex);
 
@@ -298,8 +300,8 @@ _GetSelectedInstanceIndices(
 // call it an instance id.
 //
 // This function converts from instance indices to instance ids.
-// It also gives the number of instance ids, that is of visible
-// instance of the given given prototype.
+// It also gives the number of instance ids, that is the number of
+// visible instances of the given prototype.
 //
 static
 std::pair<VtIntArray, int>
@@ -346,26 +348,27 @@ _GetSelectedInstanceIdsAndNumForPrototype(
 }    
 
 static
-EncodedNestedInstanceIds
+_EncodedNestedInstanceIds
 _GetEncodedSelectedNestedInstanceIds(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const HdInstanceIndicesVectorSchema &selectedNestedInstanceIndices)
 {
     TRACE_FUNCTION();
 
-    EncodedNestedInstanceIds encodedNestedInstanceIds;
+    _EncodedNestedInstanceIds encodedNestedInstanceIds;
 
     const size_t depth = selectedNestedInstanceIndices.GetNumElements();
 
-    // Going from outer most to inner most instancer.
+    // Going from outermost to innermost instancer.
 
-    // Continuing with the above example, the numbers after the
+    // Continuing with the example from _EncodedNestedInstanceIds,
+    // the numbers after the
     // first iteration:
     // [5, 6],
     // second iteration:
     // [5 * 12 + 3, 6 * 12 + 3]
     // third iteration:
-    // as above.
+    // the final result given in that example.
 
     for (size_t d = 0; d < depth; d++) {
  
@@ -382,7 +385,7 @@ _GetEncodedSelectedNestedInstanceIds(
     return encodedNestedInstanceIds;
 }
 
-// Given one of the data source under the selections locator
+// Given one of the data sources under the selections locator
 // for the prim at path in the scene index, process it and add
 // to result.
 static

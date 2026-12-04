@@ -30,7 +30,7 @@ public:
     void SetSceneIndex(HdSceneIndexBaseRefPtr const &sceneIndex);
 
     /// Increased every time the selection in the scene index gets dirtied
-    /// (or a difference scene index is set).
+    /// (or a different scene index is set).
     HDX_API
     int GetVersion() const;
 
