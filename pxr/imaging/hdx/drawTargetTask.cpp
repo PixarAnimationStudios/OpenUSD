@@ -8,6 +8,8 @@
 
 #include "pxr/imaging/cameraUtil/conformWindow.h"
 #include "pxr/imaging/hd/camera.h"
+#include "pxr/imaging/hd/renderBuffer.h"
+#include "pxr/imaging/hd/renderIndex.h"
 #include "pxr/imaging/hdx/drawTargetTask.h"
 #include "pxr/imaging/hdx/tokens.h"
 #include "pxr/imaging/hdx/debugCodes.h"
@@ -358,7 +360,22 @@ HdxDrawTargetTask::_UpdateRenderPassState(
         HdxDrawTargetTask_GetResolvedDepthFunc(
             _depthFunc, srcState->GetDepthPriority()));
 
-    state->SetAovBindings(srcState->GetAovBindings());
+    // The draw target's bindings may identify their render buffer only by
+    // path. HdStRenderPassState expects bindings with the render buffer
+    // resolved, so resolve them here (see HdRenderPassAovBinding).
+    HdRenderPassAovBindingVector aovBindings = srcState->GetAovBindings();
+    for (HdRenderPassAovBinding &aovBinding : aovBindings) {
+        if (!aovBinding.renderBuffer) {
+            aovBinding.renderBuffer = dynamic_cast<HdRenderBuffer*>(
+                renderIndex.GetBprim(HdPrimTypeTokens->renderBuffer,
+                                     aovBinding.renderBufferId));
+            TF_VERIFY(aovBinding.renderBuffer,
+                      "No render buffer at path %s for AOV %s",
+                      aovBinding.renderBufferId.GetText(),
+                      aovBinding.aovName.GetText());
+        }
+    }
+    state->SetAovBindings(aovBindings);
 
     state->SetLightingShader(lightingShader);
     

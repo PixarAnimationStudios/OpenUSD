@@ -147,7 +147,8 @@ unsigned int
 HdStRenderPassState::_GetFramebufferHeight() const
 {
     for (const HdRenderPassAovBinding &aov : GetAovBindings()) {
-        if (aov.renderBuffer) {
+        if (TF_VERIFY(aov.renderBuffer, "Unresolved render buffer for AOV %s",
+                      aov.aovName.GetText())) {
             if (aov.renderBuffer->GetHeight() > 0) {
                 return aov.renderBuffer->GetHeight();
             }
@@ -515,8 +516,10 @@ HdStRenderPassState::Prepare(
     uint32_t multisampleCount = 1;
     if (const auto& aovBindings = GetAovBindings();
             !aovBindings.empty() && GetUseAovMultiSample()) {
-        if (const auto* renderBuffer = dynamic_cast<HdStRenderBuffer*>(
-                aovBindings.front().renderBuffer)) {
+        const auto* renderBuffer = dynamic_cast<HdStRenderBuffer*>(
+            aovBindings.front().renderBuffer);
+        if (TF_VERIFY(renderBuffer, "Unresolved render buffer for AOV %s",
+                      aovBindings.front().aovName.GetText())) {
             multisampleCount = renderBuffer->IsMultiSampled() ?
                 renderBuffer->GetMSAASampleCount() : 1;
         }
@@ -1222,15 +1225,18 @@ HdStRenderPassState::_InitAttachmentState(
         HdStRenderBuffer *firstRenderBuffer =
             static_cast<HdStRenderBuffer*>(aovBindings.front().renderBuffer);
 
-        if (firstRenderBuffer->IsMultiSampled()) {
-            sampleCount = HgiSampleCount(
-                firstRenderBuffer->GetMSAASampleCount());
+        if (TF_VERIFY(firstRenderBuffer, "Unresolved render buffer for "
+                      "AOV %s", aovBindings.front().aovName.GetText())) {
+            if (firstRenderBuffer->IsMultiSampled()) {
+                sampleCount = HgiSampleCount(
+                    firstRenderBuffer->GetMSAASampleCount());
 
-            if (GetResolveAovMultiSample()) {
-                VtValue resolveRes =
-                    firstRenderBuffer->GetResource(/*ms*/false);
-                if (TF_VERIFY(resolveRes.IsHolding<HgiTextureHandle>())) {
-                    pipeDesc->resolveAttachments = true;
+                if (GetResolveAovMultiSample()) {
+                    VtValue resolveRes =
+                        firstRenderBuffer->GetResource(/*ms*/false);
+                    if (TF_VERIFY(resolveRes.IsHolding<HgiTextureHandle>())) {
+                        pipeDesc->resolveAttachments = true;
+                    }
                 }
             }
         }
@@ -1379,6 +1385,11 @@ HdStRenderPassState::GetGraphicsPipelineHash(
     for (HdRenderPassAovBinding const& binding : GetAovBindings()) {
         HdStRenderBuffer *renderBuffer =
             static_cast<HdStRenderBuffer*>(binding.renderBuffer);
+
+        if (!TF_VERIFY(renderBuffer, "Unresolved render buffer for AOV %s",
+                       binding.aovName.GetText())) {
+            continue;
+        }
 
         const uint32_t msaaCount = renderBuffer->IsMultiSampled() ?
             renderBuffer->GetMSAASampleCount() : 1;
