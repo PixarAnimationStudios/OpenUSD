@@ -1757,6 +1757,10 @@ def InstallUSD(context, force, buildArgs):
             extraArgs.append('-DPXR_FIND_TBB_IN_CONFIG=ON')
         else:
             extraArgs.append('-DPXR_FIND_TBB_IN_CONFIG=OFF')
+            if context.buildDebug:
+                extraArgs.append('-DTBB_USE_DEBUG_BUILD=ON')
+            else:
+                extraArgs.append('-DTBB_USE_DEBUG_BUILD=OFF')
 
         if context.buildPython:
             extraArgs.append('-DPXR_ENABLE_PYTHON_SUPPORT=ON')
@@ -1802,11 +1806,6 @@ def InstallUSD(context, force, buildArgs):
             extraArgs.append('-DBUILD_SHARED_LIBS=ON')
         elif context.buildMonolithic:
             extraArgs.append('-DPXR_BUILD_MONOLITHIC=ON')
-
-        if context.buildDebug:
-            extraArgs.append('-DTBB_USE_DEBUG_BUILD=ON')
-        else:
-            extraArgs.append('-DTBB_USE_DEBUG_BUILD=OFF')
 
         if context.buildDocs:
             extraArgs.append('-DPXR_BUILD_DOCUMENTATION=ON')
@@ -1958,12 +1957,6 @@ def InstallUSD(context, force, buildArgs):
             # https://github.com/emscripten-core/emscripten/issues/13310
             extraArgs.append('-DCMAKE_FIND_ROOT_PATH="{}"'
                 .format(context.instDir))
-            extraArgs.append('-DTBB_INCLUDE_DIRS="{}"'
-                .format(os.path.join(context.instDir, 'include')))
-            extraArgs.append('-DTBB_tbb_LIBRARY_DEBUG="{}"'
-                .format(os.path.join(context.instDir, 'lib/libtbb_debug.a')))
-            extraArgs.append('-DTBB_tbb_LIBRARY_RELEASE="{}"'
-                .format(os.path.join(context.instDir, 'lib/libtbb.a')))
 
             extraArgs.append('-DOPENSUBDIV_INCLUDE_DIR="{}"'
                 .format(os.path.join(context.instDir, 'include')))
