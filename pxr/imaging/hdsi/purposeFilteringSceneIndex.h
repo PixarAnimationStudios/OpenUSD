@@ -178,9 +178,10 @@ private:
     // has not been called).
     // [] = explicit empty = no filtering.
     // [...] = explicit accepted-purpose filter.
-    std::optional<VtArray<TfToken>> _purposes;
+    std::optional<VtArray<TfToken>> _acceptedPurposes;
 
-    // Purposes that should be pruned while in hint mode (nullopt _purposes).
+    // Purposes that should be pruned while in hint mode (nullopt 
+    // _acceptedPurposes).
     VtArray<TfToken> _excludedPurposesHint;
 
     // Bimap tracking currently-pruned prims.
@@ -188,13 +189,13 @@ private:
     // Forward map: purpose -> set of pruned prim paths.  Used by SetPurposes
     // to avoid scene index traversal to un-prune prims whose purpose is newly
     /// accepted.
-    using _PrunedPathsByPurpose =
+    using _PurposeToPrunedPaths =
         std::unordered_map<TfToken, SdfPathSet, TfToken::HashFunctor>;
-    _PrunedPathsByPurpose _prunedByPurpose;
+    _PurposeToPrunedPaths _purposeToPrunedPaths;
 
     // Inverse map: path -> purpose. Used by GetPrim to avoid a data source
     // query for the is-pruned check and by _PrimsDirtied to determine whether
-    // the prim should be re-added.
+    // a pruned prim should be re-added.
     using _PrunedPathToPurpose =
         std::unordered_map<SdfPath, TfToken, SdfPath::Hash>;
     _PrunedPathToPurpose _prunedPathToPurpose;

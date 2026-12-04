@@ -66,43 +66,45 @@ _GetExcludedPurposesHint(HdContainerDataSourceHandle const &inputArgs)
     return {};
 }
 
-// Returns the purpose of the prim if present, otherwise nullopt.
-std::optional<TfToken>
+// Returns the purpose of the prim if present, otherwise empty token.
+TfToken
 _GetPurpose(HdContainerDataSourceHandle const &primDs)
 {
-    const auto purposeDs = HdPurposeSchema::GetFromParent(primDs).GetPurpose();
-    return purposeDs
-        ? std::optional<TfToken>(purposeDs->GetTypedValue(0.0f))
-        : std::nullopt;
+    if (auto const ds = HdPurposeSchema::GetFromParent(primDs).GetPurpose()) {
+        return ds->GetTypedValue(0.0f);
+    }
+    return {};
 }
 
-// Unified pruning predicate.
-//
-// - If purposes has a value and is non-empty: prune if purpose is NOT in
-//      *purposes
-// - If purposes is nullopt (hint mode): prune if purpose IS in hint.
+/// Unified pruning predicate.
+/// - If \p primPurpose is the empty token, it is not pruned.
+/// - If \p acceptedPurposes has a value and is empty, it is not pruned.
+/// - If \p acceptedPurposes has a value and is non-empty: prune if purpose is 
+///   NOT in \p acceptedPurposes
+/// - Otherwise, we're in hint mode: prune if purpose IS in
+///   \p excludedPurposesHint.
 bool
 _ComputeShouldPrune(
-    const std::optional<TfToken> &primPurpose,
-    const std::optional<VtArray<TfToken>> &purposesToKeep,
+    const TfToken &primPurpose,
+    const std::optional<VtArray<TfToken>> &acceptedPurposes,
     const VtArray<TfToken> &excludedPurposesHint)
 {
-    if (!primPurpose || primPurpose->IsEmpty()) {
+    if (primPurpose.IsEmpty()) {
         return false;
     }
 
-if (purposesToKeep) {
-        if (purposesToKeep->empty()) {
+    if (acceptedPurposes) {
+        if (acceptedPurposes->empty()) {
             return false;
         }
         return std::find(
-            purposesToKeep->begin(), purposesToKeep->end(), *primPurpose)
-                == purposesToKeep->end();
+            acceptedPurposes->begin(), acceptedPurposes->end(), primPurpose)
+                == acceptedPurposes->end();
     }
 
     // Hint mode.
     return std::find(
-        excludedPurposesHint.begin(), excludedPurposesHint.end(), *primPurpose)
+        excludedPurposesHint.begin(), excludedPurposesHint.end(), primPurpose)
             != excludedPurposesHint.end();
 }
 
@@ -124,7 +126,7 @@ HdsiPurposeFilteringSceneIndex::HdsiPurposeFilteringSceneIndex(
     HdSceneIndexBaseRefPtr const &inputSceneIndex,
     HdContainerDataSourceHandle const &inputArgs)
     : HdSingleInputFilteringSceneIndexBase(inputSceneIndex)
-    , _purposes(_GetAcceptedPurposes(inputArgs))
+    , _acceptedPurposes(_GetAcceptedPurposes(inputArgs))
     , _excludedPurposesHint(_GetExcludedPurposesHint(inputArgs))
 {
 }
@@ -136,11 +138,11 @@ void
 HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
 {
     // No-op if already in explicit mode with the same array.
-    if (_purposes == purposes) {
+    if (_acceptedPurposes == purposes) {
         return;
     }
 
-    _purposes = purposes;
+    _acceptedPurposes = purposes;
 
     if (!_IsObserved()) {
         return;
@@ -153,15 +155,16 @@ HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
     // semantic of this scene index.
     HdSceneIndexObserver::AddedPrimEntries addedEntries;
 
-    for (auto it = _prunedByPurpose.begin();
-             it != _prunedByPurpose.end(); ) {
+    for (auto it = _purposeToPrunedPaths.begin();
+             it != _purposeToPrunedPaths.end(); ) {
         const TfToken &purpose = it->first;
-        // In explicit mode, a purpose is accepted iff it appears in _purposes
-        // (or _purposes is empty, meaning no filtering).
+        // In explicit mode, a purpose is accepted iff it appears in
+        // _acceptedPurposes or _acceptedPurposes is empty.
         const bool nowAccepted =
-            _purposes->empty() ||
-            std::find(_purposes->begin(), _purposes->end(), purpose)
-                != _purposes->end();
+            _acceptedPurposes->empty() ||
+            std::find(
+                _acceptedPurposes->begin(), _acceptedPurposes->end(), purpose)
+                != _acceptedPurposes->end();
 
         if (nowAccepted) {
             for (const SdfPath &path : it->second) {
@@ -170,7 +173,7 @@ HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
                     _GetInputSceneIndex()->GetPrim(path);
                 addedEntries.emplace_back(path, prim.primType);
             }
-            it = _prunedByPurpose.erase(it);
+            it = _purposeToPrunedPaths.erase(it);
         } else {
             ++it;
         }
@@ -185,8 +188,8 @@ HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
 VtArray<TfToken> const &
 HdsiPurposeFilteringSceneIndex::GetPurposes() const
 {
-    if (_purposes) {
-        return *_purposes;
+    if (_acceptedPurposes) {
+        return *_acceptedPurposes;
     }
     static const VtArray<TfToken> empty;
     return empty;
@@ -229,7 +232,10 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
     // Phase 1 (parallel): determine which added prims should be pruned.
     // We store the purpose alongside the prune flag so the serial phase can
     // populate the maps without a second data-source lookup.
-    struct _PruneResult { bool pruned = false; TfToken purpose; };
+    struct _PruneResult {
+        bool pruned = false;
+        std::optional<TfToken> purpose;
+    };
     std::vector<_PruneResult> results(entries.size());
     std::atomic<bool> anythingPruned{false};
 
@@ -244,9 +250,10 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
                 continue;
             }
             const auto purpose = _GetPurpose(prim.dataSource);
-            if (_ComputeShouldPrune(purpose, _purposes, _excludedPurposesHint)) {
+            if (_ComputeShouldPrune(
+                    purpose, _acceptedPurposes, _excludedPurposesHint)) {
                 results[i].pruned = true;
-                results[i].purpose = *purpose;
+                results[i].purpose = purpose;
                 anythingPruned.store(true, std::memory_order_relaxed);
             }
         }
@@ -262,9 +269,13 @@ HdsiPurposeFilteringSceneIndex::_PrimsAdded(
     size_t numPruned = 0;
     for (size_t i = 0; i < filteredEntries.size(); ++i) {
         if (results[i].pruned) {
+            if (!TF_VERIFY(results[i].purpose.has_value())) {
+                continue;
+            }
             const SdfPath &path = filteredEntries[i].primPath;
-            _prunedPathToPurpose[path] = results[i].purpose;
-            _prunedByPurpose[results[i].purpose].insert(path);
+            const TfToken &purpose = *results[i].purpose;
+            _prunedPathToPurpose[path] = purpose;
+            _purposeToPrunedPaths[purpose].insert(path);
             filteredEntries[i].primType = TfToken();
             ++numPruned;
         }
@@ -295,11 +306,18 @@ HdsiPurposeFilteringSceneIndex::_PrimsRemoved(
     //
     // For the teardown scenario where </> is removed, the maps can be cleared
     // entirely.
-    if (entries.size() == 1 &&
-        entries[0].primPath == SdfPath::AbsoluteRootPath()) {
+    bool absoluteRootPathRemoved = false;
+    for (const auto &entry : entries) {
+        if (entry.primPath == SdfPath::AbsoluteRootPath()) {
+            absoluteRootPathRemoved = true;
+            break;
+        }
+    }
+
+    if (absoluteRootPathRemoved) {
         _prunedPathToPurpose.clear();
-        _prunedByPurpose.clear();
-        _SendPrimsRemoved(entries);
+        _purposeToPrunedPaths.clear();
+        _SendPrimsRemoved({SdfPath::AbsoluteRootPath()});
         return;
     }
 
@@ -315,12 +333,12 @@ HdsiPurposeFilteringSceneIndex::_PrimsRemoved(
         while (it != sortedPrunedPaths.end() && it->HasPrefix(entry.primPath)) {
             const SdfPath &path = *it;
             const TfToken &purpose = _prunedPathToPurpose[path];
-            if (auto it2 = _prunedByPurpose.find(purpose);
-                it2 != _prunedByPurpose.end()) {
+            if (auto it2 = _purposeToPrunedPaths.find(purpose);
+                it2 != _purposeToPrunedPaths.end()) {
                 SdfPathSet &bucket = it2->second;
                 bucket.erase(path);
                 if (bucket.empty()) {
-                    _prunedByPurpose.erase(it2);
+                    _purposeToPrunedPaths.erase(it2);
                 }
             }
             _prunedPathToPurpose.erase(path);
@@ -374,39 +392,39 @@ HdsiPurposeFilteringSceneIndex::_PrimsDirtied(
             continue;
         }
 
-        // Pruned prim: check if it should become admitted.
+        // Pruned prim: check if it should be re-added. If this shows up as a
+        // hotspot, we should parallelize the prim queries.
         const TfToken oldPurpose = mapIt->second;
         const HdSceneIndexPrim prim = _GetInputSceneIndex()->GetPrim(path);
-        const auto newPurpose = _GetPurpose(prim.dataSource);
+        const TfToken newPurpose = _GetPurpose(prim.dataSource);
 
         if (!_ComputeShouldPrune(
-                newPurpose, _purposes, _excludedPurposesHint)) {
+                newPurpose, _acceptedPurposes, _excludedPurposesHint)) {
             // Prim transitions pruned → admitted.
-            if (auto it = _prunedByPurpose.find(oldPurpose);
-                it != _prunedByPurpose.end()) {
+            if (auto it = _purposeToPrunedPaths.find(oldPurpose);
+                it != _purposeToPrunedPaths.end()) {
                 SdfPathSet &bucket = it->second;
                 bucket.erase(path);
                 if (bucket.empty()) {
-                    _prunedByPurpose.erase(it);
+                    _purposeToPrunedPaths.erase(it);
                 }
             }
             _prunedPathToPurpose.erase(mapIt);
             addedEntries.emplace_back(path, prim.primType);
         } else {
-            const TfToken newPurposeToken = newPurpose.value_or(TfToken());
-            if (newPurposeToken != oldPurpose) {
+            if (newPurpose != oldPurpose) {
                 // Still pruned but purpose changed:
                 //      update maps, suppress notice.
-                if (auto it = _prunedByPurpose.find(oldPurpose);
-                    it != _prunedByPurpose.end()) {
+                if (auto it = _purposeToPrunedPaths.find(oldPurpose);
+                    it != _purposeToPrunedPaths.end()) {
                     SdfPathSet &oldBucket = it->second;
                     oldBucket.erase(path);
                     if (oldBucket.empty()) {
-                        _prunedByPurpose.erase(it);
+                        _purposeToPrunedPaths.erase(it);
                     }
                 }
-                _prunedByPurpose[newPurposeToken].insert(path);
-                mapIt->second = newPurposeToken;
+                _purposeToPrunedPaths[newPurpose].insert(path);
+                mapIt->second = newPurpose;
             }
             // Else: purpose unchanged and still excluded — suppress entirely.
         }
@@ -427,8 +445,9 @@ HdsiPurposeFilteringSceneIndex::_PrimsDirtied(
 bool
 HdsiPurposeFilteringSceneIndex::_IsFilteringActive() const
 {
-    return _purposes.has_value() ? !_purposes->empty()
-                                 : !_excludedPurposesHint.empty();
+    return _acceptedPurposes.has_value()
+        ? !_acceptedPurposes->empty()
+        : !_excludedPurposesHint.empty();
 }
 
 
