@@ -15,6 +15,7 @@ pxr_library(hgiGL
         hgi
         tf
         trace
+        work
 
     PRIVATE_CLASSES
         conversions

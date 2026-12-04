@@ -29,6 +29,7 @@
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/type.h"
 #include "pxr/base/trace/trace.h"
+#include "pxr/base/work/threadLimits.h"
 
 #include <mutex>
 
@@ -36,6 +37,25 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DEFINE_ENV_SETTING(HGIGL_ENABLE_GL_VERSION_VALIDATION, true,
     "Enables validation OpenGL version.");
+
+TF_DEFINE_ENV_SETTING(HGIGL_MAX_SHADER_COMPILER_THREADS, -1,
+    "Maximum number of driver threads used for background shader "
+    "compilation (KHR_parallel_shader_compile). -1 uses the Work "
+    "concurrency limit; 0 disables background compilation.");
+
+static void
+_ConfigureShaderCompilerThreads()
+{
+    int maxThreads = TfGetEnvSetting(HGIGL_MAX_SHADER_COMPILER_THREADS);
+    if (maxThreads < 0) {
+        maxThreads = static_cast<int>(WorkGetConcurrencyLimit());
+    }
+    if (GARCH_GL_KHR_parallel_shader_compile) {
+        glMaxShaderCompilerThreadsKHR(maxThreads);
+    } else if (GARCH_GL_ARB_parallel_shader_compile) {
+        glMaxShaderCompilerThreadsARB(maxThreads);
+    }
+}
 
 TF_REGISTRY_FUNCTION(TfType)
 {
@@ -59,6 +79,8 @@ HgiGL::HgiGL()
             );
         }
     });
+
+    _ConfigureShaderCompilerThreads();
 
     // Create "primary device" (note there is only one for GL)
     _device = new HgiGLDevice();

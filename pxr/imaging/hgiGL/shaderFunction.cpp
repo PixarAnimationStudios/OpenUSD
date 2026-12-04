@@ -19,6 +19,7 @@ HgiGLShaderFunction::HgiGLShaderFunction(
     HgiShaderFunctionDesc const& desc)
     : HgiShaderFunction(desc)
     , _shaderId(0)
+    , _compileStatusResolved(false)
 {
     std::vector<GLenum> stages = 
         HgiGLConversions::GetShaderStages(desc.shaderStage);
@@ -38,17 +39,7 @@ HgiGLShaderFunction::HgiGLShaderFunction(
     glShaderSource(_shaderId, 1, &shaderCode, nullptr);
     glCompileShader(_shaderId);
 
-    // Grab compile errors
-    GLint status;
-    glGetShaderiv(_shaderId, GL_COMPILE_STATUS, &status);
-    if (status != GL_TRUE) {
-        int logSize = 0;
-        glGetShaderiv(_shaderId, GL_INFO_LOG_LENGTH, &logSize);
-        _errors.resize(logSize+1);
-        glGetShaderInfoLog(_shaderId, logSize, NULL, &_errors[0]);
-        glDeleteShader(_shaderId);
-        _shaderId = 0;
-    }
+    // Compile status is queried lazily; see _ResolveCompileStatus.
 
     // Clear these pointers in our copy of the descriptor since we
     // have to assume they could become invalid after we return.
@@ -67,15 +58,44 @@ HgiGLShaderFunction::~HgiGLShaderFunction()
     HGIGL_POST_PENDING_GL_ERRORS();
 }
 
+void
+HgiGLShaderFunction::_ResolveCompileStatus() const
+{
+    if (_compileStatusResolved) {
+        return;
+    }
+    _compileStatusResolved = true;
+
+    if (_shaderId == 0) {
+        return;
+    }
+
+    // Grab compile errors. This blocks until compilation completes.
+    GLint status;
+    glGetShaderiv(_shaderId, GL_COMPILE_STATUS, &status);
+    if (status != GL_TRUE) {
+        int logSize = 0;
+        glGetShaderiv(_shaderId, GL_INFO_LOG_LENGTH, &logSize);
+        _errors.resize(logSize+1);
+        glGetShaderInfoLog(_shaderId, logSize, NULL, &_errors[0]);
+        glDeleteShader(_shaderId);
+        _shaderId = 0;
+    }
+
+    HGIGL_POST_PENDING_GL_ERRORS();
+}
+
 bool
 HgiGLShaderFunction::IsValid() const
 {
+    _ResolveCompileStatus();
     return _shaderId>0 && _errors.empty();
 }
 
 std::string const&
 HgiGLShaderFunction::GetCompileErrors()
 {
+    _ResolveCompileStatus();
     return _errors;
 }
 
