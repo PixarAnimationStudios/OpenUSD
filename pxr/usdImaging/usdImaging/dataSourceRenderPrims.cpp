@@ -7,64 +7,60 @@
 #include "pxr/usdImaging/usdImaging/dataSourceRenderPrims.h"
 
 #include "pxr/usdImaging/usdImaging/dataSourceAttribute.h"
+#include "pxr/usdImaging/usdImaging/dataSourceMapped.h"
+#include "pxr/usdImaging/usdImaging/dataSourcePrim.h"
 #include "pxr/usdImaging/usdImaging/dataSourceRelationship.h"
+#include "pxr/usdImaging/usdImaging/dataSourceStageGlobals.h"
+#include "pxr/usdImaging/usdImaging/types.h"
 #include "pxr/usdImaging/usdImaging/usdRenderProductSchema.h"
 #include "pxr/usdImaging/usdImaging/usdRenderSettingsSchema.h"
 #include "pxr/usdImaging/usdImaging/usdRenderVarSchema.h"
 
-#include "pxr/usd/usdRender/pass.h"
-#include "pxr/usd/usdRender/product.h"
-#include "pxr/usd/usdRender/settings.h"
-#include "pxr/usd/usdRender/var.h"
-
+#include "pxr/imaging/hd/dataSource.h"
+#include "pxr/imaging/hd/dataSourceLocator.h"
 #include "pxr/imaging/hd/renderPassSchema.h"
-#include "pxr/imaging/hd/retainedDataSource.h"
+
+#include "pxr/usd/sdf/path.h"
+#include "pxr/usd/usd/attribute.h"
+#include "pxr/usd/usd/object.h"
+#include "pxr/usd/usd/prim.h"
+#include "pxr/usd/usd/property.h"
+#include "pxr/usd/usd/relationship.h"
+#include "pxr/usd/usdRender/tokens.h"
+#include "pxr/usd/usdShade/tokens.h"
 
 #include "pxr/base/tf/token.h"
+#include "pxr/base/trace/trace.h"
+
+#include "pxr/pxr.h"
+
+#include <string>
+#include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
 namespace {
 
-TF_DEFINE_PRIVATE_TOKENS(
-    _tokens,
-    (RenderSettings)
-    ((riIntegrator, "ri:integrator"))
-    ((riSampleFilters, "ri:sampleFilters"))
-    ((riDisplayFilters, "ri:displayFilters"))
-    ((riEnergyFilters, "ri:energyFilters"))
-);
-
-inline TfTokenVector
-_Concat(const TfTokenVector &a, const TfTokenVector &b)
+/// Returns true if input \p propertyName contains a colon (:), after
+/// stripping away leading `outputs:`, if present.
+bool
+_IsNamespaced(const TfToken& propertyName)
 {
-    TfTokenVector result;
-    result.reserve(a.size() + b.size());
-    result.insert(result.end(), a.begin(), a.end());
-    result.insert(result.end(), b.begin(), b.end());
-    return result;
-}
-
-static bool
-_IsNamespacedAttribute(const UsdAttribute &attr)
-{
-    const std::string &name = attr.GetName().GetString();
-    // Strip "outputs:" prefix (UsdShadeOutput convention) before checking
-    // for a namespace delimiter.
-    const std::string &basename =
-        (name.size() > 8 && name.compare(0, 8, "outputs:") == 0)
-            ? name.substr(8) : name;
-    return basename.find(':') != std::string::npos;
+    static const std::string outputs = UsdShadeTokens->outputs.GetString();
+    static const char sep = UsdObject::GetNamespaceDelimiter();
+    const std::string& name = propertyName.GetString();
+    const std::string& basename =
+        (name.size() > outputs.size() &&
+            name.compare(0, outputs.size(), outputs) == 0)
+          ? name.substr(outputs.size())
+          : name;
+    return basename.find(sep) != std::string::npos;
 }
 
 // A container data source for "namespacedSettings" that vends each
-// namespaced attribute as a live UsdImagingDataSourceAttribute, preserving
-// time-varying values and registering them with the stage globals.
-//
-// XXX: We explicitly populate PxrRenderTerminalsAPI relationships
-// to RenderSettings, avoiding populating all relationships; this
-// should be moved to renderman-specific code in a future change.
-// https://jira.pixar.com/browse/HYD-3280
+// namespaced property as a live UsdImagingDataSourceAttribute or
+// UsdImagingDataSourceRelationship, preserving time-varying values
+// and registering them with the stage globals.
 class _DataSourceNamespacedSettings : public HdContainerDataSource
 {
 public:
@@ -73,22 +69,14 @@ public:
     TfTokenVector GetNames() override
     {
         TfTokenVector names;
-        for (const UsdAttribute &attr : _prim.GetAuthoredAttributes()) {
-            if (_IsNamespacedAttribute(attr)) {
+
+        for (const UsdProperty& prop :
+            _prim.GetAuthoredProperties(_IsNamespaced)) {
+            if (const auto& attr = prop.As<UsdAttribute>()) {
                 names.push_back(attr.GetName());
-            }
-        }
-        // XXX UsdImaging should not have knowledge of RenderMan
-        // specific concepts; these should be moved out to a
-        // usdRiPxrImaging adapter.
-        for (const TfToken &relName : {
-                _tokens->riIntegrator,
-                _tokens->riSampleFilters,
-                _tokens->riDisplayFilters,
-                _tokens->riEnergyFilters}) {
-            if (UsdRelationship rel = _prim.GetRelationship(relName)) {
+            } else if (const auto& rel = prop.As<UsdRelationship>()) {
                 if (rel.HasAuthoredTargets()) {
-                    names.push_back(relName);
+                    names.push_back(rel.GetName());
                 }
             }
         }
@@ -97,133 +85,243 @@ public:
 
     HdDataSourceBaseHandle Get(const TfToken &name) override
     {
-        // XXX UsdImaging should not have knowledge of RenderMan
-        // specific concepts; these should be moved out to a
-        // usdRiPxrImaging adapter.
-        for (const TfToken &relName : {
-                _tokens->riIntegrator,
-                _tokens->riSampleFilters,
-                _tokens->riDisplayFilters,
-                _tokens->riEnergyFilters}) {
-            if (name == relName) {
-                if (UsdRelationship rel = _prim.GetRelationship(name)) {
-                    return UsdImagingDataSourceRelationship::New(
-                        rel, _stageGlobals);
-                }
-                return nullptr;
-            }
-        }
+        if (!_IsNamespaced(name)) { return nullptr; }
 
-        if (UsdAttribute attr = _prim.GetAttribute(name)) {
+        const UsdProperty& prop = _prim.GetProperty(name);
+        if (!prop) { return nullptr; }
+
+        if (const auto& attr = prop.As<UsdAttribute>()) {
             return UsdImagingDataSourceAttributeNew(
                 attr, _stageGlobals, _sceneIndexPath,
                 _locatorPrefix.Append(name));
         }
+
+        if (const auto& rel = prop.As<UsdRelationship>()) {
+            if (rel.HasAuthoredTargets()) {
+                return UsdImagingDataSourceRelationship::New(
+                    rel, _stageGlobals);
+            }
+        }
+
         return nullptr;
+    }
+
+    static
+    HdDataSourceLocatorSet
+    Invalidate(
+        const TfTokenVector& usdNames,
+        const HdDataSourceLocator& locatorPrefix
+            = HdDataSourceLocator::EmptyLocator())
+    {
+        HdDataSourceLocatorSet locators;
+        for (const TfToken& name : usdNames) {
+            if (_IsNamespaced(name)) {
+                locators.insert(locatorPrefix.Append(name));
+            }
+        }
+        return locators;
     }
 
 private:
     _DataSourceNamespacedSettings(
-            const SdfPath &sceneIndexPath,
-            const UsdPrim &prim,
-            const UsdImagingDataSourceStageGlobals &stageGlobals,
-            const HdDataSourceLocator &locatorPrefix)
-        : _sceneIndexPath(sceneIndexPath)
-        , _prim(prim)
-        , _stageGlobals(stageGlobals)
-        , _locatorPrefix(locatorPrefix)
-    {}
+        const UsdPrim &prim,
+        const SdfPath &sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals &stageGlobals,
+        const HdDataSourceLocator &locatorPrefix)
+      : _prim(prim)
+      , _sceneIndexPath(sceneIndexPath)
+      , _stageGlobals(stageGlobals)
+      , _locatorPrefix(locatorPrefix)
+    { }
 
-    SdfPath _sceneIndexPath;
     UsdPrim _prim;
-    const UsdImagingDataSourceStageGlobals &_stageGlobals;
+    SdfPath _sceneIndexPath;
+    const UsdImagingDataSourceStageGlobals& _stageGlobals;
     HdDataSourceLocator _locatorPrefix;
 };
 
-HD_DECLARE_DATASOURCE_HANDLES(_DataSourceNamespacedSettings);
+/// CRTP template implementing a mapped data source plus namespacedSettings. The
+/// class implementing the CRTP ( \p BASE ) must implement GetMappings() and a
+/// constructor. \p HydraSchema must implement GetNamespacedSettingsLocator().
+/// The CRTP template handles everything else.
+template <typename BASE, typename HydraSchema>
+class _MappedWithNamespacedSettings : public UsdImagingDataSourceMapped
+{
+public:
+    // The CRTP cannot be directly instantiated
+    HD_DECLARE_DATASOURCE_ABSTRACT(_MappedWithNamespacedSettings);
 
+    TfTokenVector
+    GetNames() final
+    {
+        TfTokenVector names = UsdImagingDataSourceMapped::GetNames();
+        names.push_back(HydraSchema::GetNamespacedSettingsLocator()
+            .GetLastElement());
+        return names;
+    }
+
+    HdDataSourceBaseHandle
+    Get(const TfToken& name) final
+    {
+        if (name == HydraSchema::GetNamespacedSettingsLocator()
+            .GetLastElement()) {
+            return _DataSourceNamespacedSettings::New(
+                _usdPrim,
+                _sceneIndexPath,
+                _stageGlobals,
+                HydraSchema::GetNamespacedSettingsLocator());
+        }
+        return UsdImagingDataSourceMapped::Get(name);
+    }
+
+    static
+    HdDataSourceLocatorSet
+    Invalidate(const TfTokenVector& usdNames)
+    {
+        HdDataSourceLocatorSet locators =
+            UsdImagingDataSourceMapped::Invalidate(
+                usdNames, BASE::GetMappings());
+        locators.insert(_DataSourceNamespacedSettings::Invalidate(
+            usdNames, HydraSchema::GetNamespacedSettingsLocator()));
+        return locators;
+    }
+
+protected:
+    friend BASE;
+
+private:
+    _MappedWithNamespacedSettings(
+        const UsdPrim& usdPrim,
+        const SdfPath& sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals& stageGlobals)
+      : UsdImagingDataSourceMapped(
+            usdPrim,
+            sceneIndexPath,
+            BASE::GetMappings(),
+            stageGlobals)
+    { }
+
+};
+
+// Various helpers to make implementing GetMappings() cleaner
+
+// Shorter type aliases for convenience
+using _PropertyMappings = UsdImagingDataSourceMapped::PropertyMappings;
+using _AttributeMapping = UsdImagingDataSourceMapped::AttributeMapping;
+using _RelationshipMapping = UsdImagingDataSourceMapped::RelationshipMapping;
+
+/// Attribute factory that checks first for an authored value and returns
+/// nullptr if there isn't one. Necessary to allow render products to inherit
+/// UsdRenderSettingsBase properties from their parent render settings prims.
+HdSampledDataSourceHandle
+_AuthoredAttributeFactory(
+    const UsdAttribute& usdAttr,
+    const UsdImagingDataSourceStageGlobals& stageGlobals,
+    const SdfPath& sceneIndexPath,
+    const HdDataSourceLocator& timeVaryingFlagLocator)
+{
+    if (!usdAttr.HasAuthoredValue()) {
+        return nullptr;
+    }
+    return UsdImagingDataSourceAttributeNew(
+        usdAttr, stageGlobals, sceneIndexPath, timeVaryingFlagLocator);
 }
+
+/// Makes an AttributeMapping between the given \p usdName and \p hydraName
+_AttributeMapping
+_MakeAttributeMapping(
+    const TfToken& usdName,
+    const TfToken& hydraName,
+    const bool authoredOnly = false)
+{
+    if (authoredOnly) {
+        return _AttributeMapping {
+            usdName,
+            HdDataSourceLocator(hydraName),
+            _AuthoredAttributeFactory };
+    }
+    return _AttributeMapping { usdName, HdDataSourceLocator(hydraName) };
+}
+
+/// Makes a RelationshipMapping between the given \p usdName and \p hydraName.
+/// If \p single is true, the mapping will use the first non-empty path in the
+/// USD relationship path vector, and the resulting data source will be a
+/// HdPathDataSource instead of an HdPathArrayDataSource.
+_RelationshipMapping
+_MakeRelationshipMapping(
+    const TfToken& usdName,
+    const TfToken& hydraName,
+    const bool single = false)
+{
+    return _RelationshipMapping {
+        usdName,
+        HdDataSourceLocator(hydraName),
+        single
+          ? UsdImagingDataSourceMapped
+                ::GetPathFromRelationshipDataSourceFactory()
+          : UsdImagingDataSourceMapped
+                ::GetPathArrayFromRelationshipDataSourceFactory() };
+}
+
+} // anonymous namespace
 
 // ----------------------------------------------------------------------------
 //                               RENDER PASS
 // ----------------------------------------------------------------------------
 namespace {
 
-///
-/// A container data source representing render pass
-///
-class _DataSourceRenderPass : public HdContainerDataSource
+/// A mapped data source for translating between USD RenderPass prims and
+/// the HdRenderPassSchema. XXX: Until we add namespaced settings to
+/// HdRenderPassSchema, this class is mainly just a convenient home for
+/// the mappings. It largely delegates to the UsdImagingDataSourceMapped
+/// implementations.
+class _DataSourceRenderPass : public UsdImagingDataSourceMapped
 {
 public:
     HD_DECLARE_DATASOURCE(_DataSourceRenderPass);
 
     static
-    const TfTokenVector& GetPropertyNames() {
-        // We do not supply all of the UsdRenderPass attributes,
-        // since some are for batch processing purposes.
-        static TfTokenVector names = {
-            UsdRenderTokens->passType,
-            UsdRenderTokens->renderSource };
-        return names;
+    _PropertyMappings
+    GetMappings()
+    {
+        static const _PropertyMappings result({
+            _MakeAttributeMapping(UsdRenderTokens->passType,
+                HdRenderPassSchemaTokens->passType),
+            _MakeRelationshipMapping(UsdRenderTokens->renderSource,
+                HdRenderPassSchemaTokens->renderSource, true) },
+            HdRenderPassSchema::GetDefaultLocator());
+        return result;
     }
 
-    TfTokenVector GetNames() override
+    static
+    HdDataSourceLocatorSet
+    Invalidate(const TfTokenVector& usdNames)
     {
-        return GetPropertyNames();
-    }
-
-    HdDataSourceBaseHandle Get(const TfToken &name) override
-    {
-        if (name == UsdRenderTokens->passType) {
-            TfToken passType;
-            if (_usdRenderPass.GetPassTypeAttr().Get(&passType)) {
-                return HdRetainedTypedSampledDataSource<TfToken>::New(passType);
-            }
-            return nullptr;
-        } else if (name == UsdRenderTokens->renderSource) {
-            if (UsdRelationship renderSourceRel =
-                _usdRenderPass.GetRenderSourceRel()) {
-                SdfPathVector targets;
-                renderSourceRel.GetForwardedTargets(&targets);
-                if (!targets.empty()) {
-                    return HdRetainedTypedSampledDataSource<SdfPath>::New(
-                        targets[0]);
-                }
-            }
-            return nullptr;
-        }
-        return nullptr;
+        return UsdImagingDataSourceMapped::Invalidate(usdNames, GetMappings());
     }
 
 private:
-
     // Private constructor, use static New() instead.
     _DataSourceRenderPass(
-            const SdfPath &sceneIndexPath,
-            UsdRenderPass usdRenderPass,
-            const UsdImagingDataSourceStageGlobals &stageGlobals)
-        : _sceneIndexPath(sceneIndexPath)
-        , _usdRenderPass(usdRenderPass)
-        , _stageGlobals(stageGlobals)
-    {}
-
-private:
-    const SdfPath _sceneIndexPath;
-    UsdRenderPass _usdRenderPass;
-    const UsdImagingDataSourceStageGlobals & _stageGlobals;
+        const UsdPrim& usdPrim,
+        const SdfPath& sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals& stageGlobals)
+      : UsdImagingDataSourceMapped(
+            usdPrim,
+            sceneIndexPath,
+            GetMappings(),
+            stageGlobals)
+    { }
 };
 
-HD_DECLARE_DATASOURCE_HANDLES(_DataSourceRenderPass);
-
-}
+} // anonymous namespace
 
 UsdImagingDataSourceRenderPassPrim::UsdImagingDataSourceRenderPassPrim(
-    const SdfPath &sceneIndexPath,
+    const SdfPath& sceneIndexPath,
     UsdPrim usdPrim,
-    const UsdImagingDataSourceStageGlobals &stageGlobals)
-    : UsdImagingDataSourcePrim(sceneIndexPath, usdPrim, stageGlobals)
-{
-}
+    const UsdImagingDataSourceStageGlobals& stageGlobals)
+  : UsdImagingDataSourcePrim(sceneIndexPath, std::move(usdPrim), stageGlobals)
+{ }
 
 TfTokenVector
 UsdImagingDataSourceRenderPassPrim::GetNames()
@@ -237,9 +335,9 @@ UsdImagingDataSourceRenderPassPrim::Get(const TfToken & name)
 {
     if (name == HdRenderPassSchema::GetSchemaToken()) {
         return _DataSourceRenderPass::New(
-                    _GetSceneIndexPath(),
-                    UsdRenderPass(_GetUsdPrim()),
-                    _GetStageGlobals());
+            _GetUsdPrim(),
+            _GetSceneIndexPath(),
+            _GetStageGlobals());
     }
 
     // Note: Skip properties on UsdImagingDataSourcePrim.
@@ -248,30 +346,14 @@ UsdImagingDataSourceRenderPassPrim::Get(const TfToken & name)
 
 HdDataSourceLocatorSet
 UsdImagingDataSourceRenderPassPrim::Invalidate(
-    UsdPrim const& prim,
-    const TfToken &subprim,
-    const TfTokenVector &properties,
-    const UsdImagingPropertyInvalidationType invalidationType)
+    const UsdPrim& /* prim */,
+    const TfToken& /* subprim */,
+    const TfTokenVector& properties,
+    const UsdImagingPropertyInvalidationType /* invalidationType */)
 
 {
     TRACE_FUNCTION();
-
-    const TfTokenVector &names = _DataSourceRenderPass::GetPropertyNames();
-    static TfToken::HashSet tokensSet(names.begin(), names.end());
-
-    HdDataSourceLocatorSet locators;
-
-    for (const TfToken &propertyName : properties) {
-        if (tokensSet.find(propertyName) != tokensSet.end()) {
-            locators.insert(
-                HdRenderPassSchema::GetDefaultLocator()
-                    .Append(propertyName));
-        }
-        // Note: Skip UsdImagingDataSourcePrim::Invalidate(...)
-        // since none of the "base" set of properties are relevant here.
-    }
-
-    return locators;
+    return _DataSourceRenderPass::Invalidate(properties);
 }
 
 // ----------------------------------------------------------------------------
@@ -279,107 +361,73 @@ UsdImagingDataSourceRenderPassPrim::Invalidate(
 // ----------------------------------------------------------------------------
 namespace {
 
+/// A mapped data source for translating between USD RenderSettings prims and
+/// the UsdImagingUsdRenderSettingsSchema.
 ///
-/// A container data source representing render settings info.
-///
-class _DataSourceRenderSettings : public HdContainerDataSource
+/// XXX: This data source converts from USD to the intermediate, usdImaging
+/// schema UsdImagingUsdRenderSettingsSchema, not directly to the final
+/// Hydra schema (HdRenderSettingsSchema). A later scene index is responsible
+/// for converting UsdImagingUsdRenderSettingsSchema into HdRenderSettingsSchema
+/// (see UsdImagingRenderSettingsFlatteningSceneIndex).
+class _DataSourceRenderSettings
+  : public _MappedWithNamespacedSettings<
+        _DataSourceRenderSettings, UsdImagingUsdRenderSettingsSchema>
 {
 public:
     HD_DECLARE_DATASOURCE(_DataSourceRenderSettings);
 
     static
-    const TfTokenVector& GetPropertyNames() {
-        static TfTokenVector names = _Concat(
-            UsdRenderSettings::GetSchemaAttributeNames(
-                /* includeInherited = */ true),
-            {   UsdImagingUsdRenderSettingsSchemaTokens->namespacedSettings,
-                // Relationships need to be explicitly specified.
-                UsdImagingUsdRenderSettingsSchemaTokens->camera,
-                UsdImagingUsdRenderSettingsSchemaTokens->products });
-
-        return names;
-    }
-
-    TfTokenVector GetNames() override
+    _PropertyMappings
+    GetMappings()
     {
-        return GetPropertyNames();
-    }
-
-    HdDataSourceBaseHandle Get(const TfToken &name) override
-    {
-        if (name == UsdImagingUsdRenderSettingsSchemaTokens->namespacedSettings)
-        {
-            return _DataSourceNamespacedSettings::New(
-                _sceneIndexPath,
-                _usdRenderSettings.GetPrim(),
-                _stageGlobals,
-                UsdImagingUsdRenderSettingsSchema::GetNamespacedSettingsLocator());
-        }
-
-        if (name == UsdImagingUsdRenderSettingsSchemaTokens->camera) {
-            SdfPathVector targets;
-            _usdRenderSettings.GetCameraRel().GetForwardedTargets(&targets);
-            if (!targets.empty()) {
-                return HdRetainedTypedSampledDataSource<SdfPath>::New(
-                    targets[0]);
-            }
-            return nullptr;
-        }
-
-        if (name == UsdImagingUsdRenderSettingsSchemaTokens->products) {
-            SdfPathVector targets;
-            _usdRenderSettings.GetProductsRel().GetForwardedTargets(&targets);
-
-            VtArray<SdfPath> vTargets(targets.begin(), targets.end());
-            return HdRetainedTypedSampledDataSource<VtArray<SdfPath>>::New(
-                    vTargets);
-        }
-
-        if (UsdAttribute attr =
-                _usdRenderSettings.GetPrim().GetAttribute(name)) {
-
-            return UsdImagingDataSourceAttributeNew(
-                    attr,
-                    _stageGlobals,
-                    _sceneIndexPath,
-                    UsdImagingUsdRenderSettingsSchema::GetDefaultLocator().
-                        Append(name));
-        } else {
-            TF_WARN("Unhandled attribute %s in _DataSourceRenderSettings",
-                    name.GetText());
-            return nullptr;
-        }
+        static const _PropertyMappings result({
+            _MakeAttributeMapping(UsdRenderTokens->aspectRatioConformPolicy,
+                UsdImagingUsdRenderSettingsSchemaTokens->aspectRatioConformPolicy),
+            _MakeRelationshipMapping(UsdRenderTokens->camera,
+                UsdImagingUsdRenderSettingsSchemaTokens->camera, true),
+            _MakeAttributeMapping(UsdRenderTokens->dataWindowNDC,
+                UsdImagingUsdRenderSettingsSchemaTokens->dataWindowNDC),
+            _MakeAttributeMapping(UsdRenderTokens->disableDepthOfField,
+                UsdImagingUsdRenderSettingsSchemaTokens->disableDepthOfField),
+            _MakeAttributeMapping(UsdRenderTokens->disableMotionBlur,
+                UsdImagingUsdRenderSettingsSchemaTokens->disableMotionBlur),
+            _MakeAttributeMapping(UsdRenderTokens->includedPurposes,
+                UsdImagingUsdRenderSettingsSchemaTokens->includedPurposes),
+            _MakeAttributeMapping(UsdRenderTokens->materialBindingPurposes,
+                UsdImagingUsdRenderSettingsSchemaTokens->materialBindingPurposes),
+            _MakeAttributeMapping(UsdRenderTokens->pixelAspectRatio,
+                UsdImagingUsdRenderSettingsSchemaTokens->pixelAspectRatio),
+            _MakeRelationshipMapping(UsdRenderTokens->products,
+                UsdImagingUsdRenderSettingsSchemaTokens->products),
+            _MakeAttributeMapping(UsdRenderTokens->renderingColorSpace,
+                UsdImagingUsdRenderSettingsSchemaTokens->renderingColorSpace),
+            _MakeAttributeMapping(UsdRenderTokens->resolution,
+                UsdImagingUsdRenderSettingsSchemaTokens->resolution) },
+            UsdImagingUsdRenderSettingsSchema::GetDefaultLocator());
+        return result;
     }
 
 private:
-
     // Private constructor, use static New() instead.
     _DataSourceRenderSettings(
-            const SdfPath &sceneIndexPath,
-            UsdRenderSettings usdRenderSettings,
-            const UsdImagingDataSourceStageGlobals &stageGlobals)
-        : _sceneIndexPath(sceneIndexPath)
-        , _usdRenderSettings(usdRenderSettings)
-        , _stageGlobals(stageGlobals)
-    {}
-
-private:
-    const SdfPath _sceneIndexPath;
-    UsdRenderSettings _usdRenderSettings;
-    const UsdImagingDataSourceStageGlobals & _stageGlobals;
+        const UsdPrim& usdPrim,
+        const SdfPath& sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals& stageGlobals)
+      : _MappedWithNamespacedSettings(
+            usdPrim,
+            sceneIndexPath,
+            stageGlobals)
+    { }
 };
 
-HD_DECLARE_DATASOURCE_HANDLES(_DataSourceRenderSettings);
-
-}
+} // anonymous namespace
 
 UsdImagingDataSourceRenderSettingsPrim::UsdImagingDataSourceRenderSettingsPrim(
-    const SdfPath &sceneIndexPath,
+    const SdfPath& sceneIndexPath,
     UsdPrim usdPrim,
-    const UsdImagingDataSourceStageGlobals &stageGlobals)
-    : UsdImagingDataSourcePrim(sceneIndexPath, usdPrim, stageGlobals)
-{
-}
+    const UsdImagingDataSourceStageGlobals& stageGlobals)
+  : UsdImagingDataSourcePrim(sceneIndexPath, std::move(usdPrim), stageGlobals)
+{ }
 
 TfTokenVector
 UsdImagingDataSourceRenderSettingsPrim::GetNames()
@@ -393,9 +441,9 @@ UsdImagingDataSourceRenderSettingsPrim::Get(const TfToken & name)
 {
     if (name == UsdImagingUsdRenderSettingsSchema::GetSchemaToken()) {
         return _DataSourceRenderSettings::New(
-                    _GetSceneIndexPath(),
-                    UsdRenderSettings(_GetUsdPrim()),
-                    _GetStageGlobals());
+            _GetUsdPrim(),
+            _GetSceneIndexPath(),
+            _GetStageGlobals());
     }
 
     // Note: Skip properties on UsdImagingDataSourcePrim.
@@ -404,37 +452,14 @@ UsdImagingDataSourceRenderSettingsPrim::Get(const TfToken & name)
 
 HdDataSourceLocatorSet
 UsdImagingDataSourceRenderSettingsPrim::Invalidate(
-    UsdPrim const& prim,
-    const TfToken &subprim,
-    const TfTokenVector &properties,
-    const UsdImagingPropertyInvalidationType invalidationType)
+    const UsdPrim& /* prim */,
+    const TfToken& /* subprim */,
+    const TfTokenVector& properties,
+    const UsdImagingPropertyInvalidationType /* invalidationType */)
 
 {
     TRACE_FUNCTION();
-
-    const TfTokenVector &names = _DataSourceRenderSettings::GetPropertyNames();
-    static TfToken::HashSet tokensSet(names.begin(), names.end());
-
-    HdDataSourceLocatorSet locators;
-
-    for (const TfToken &propertyName : properties) {
-        if (tokensSet.find(propertyName) != tokensSet.end()) {
-            locators.insert(
-                UsdImagingUsdRenderSettingsSchema::GetDefaultLocator()
-                    .Append(propertyName));
-        } else {
-            // It is likely that the property is an attribute that's
-            // aggregated under "namespaced settings". For performance, skip
-            // validating whether that is the case.
-            locators.insert(
-                UsdImagingUsdRenderSettingsSchema::
-                    GetNamespacedSettingsLocator());
-        }
-        // Note: Skip UsdImagingDataSourcePrim::Invalidate(...)
-        // since none of the "base" set of properties are relevant here.
-    }
-
-    return locators;
+    return _DataSourceRenderSettings::Invalidate(properties);
 }
 
 // ----------------------------------------------------------------------------
@@ -442,122 +467,74 @@ UsdImagingDataSourceRenderSettingsPrim::Invalidate(
 // ----------------------------------------------------------------------------
 namespace {
 
+/// A mapped data source for translating between USD RenderProduct prims and
+/// the UsdImagingUsdRenderProductSchema.
 ///
-/// A container data source representing render product info.
-///
-class _DataSourceRenderProduct : public HdContainerDataSource
+/// XXX: This data source converts from USD to the intermediate, usdImaging
+/// schema UsdImagingUsdRenderProductSchema, not directly to the final
+/// Hydra schema (HdRenderProductSchema). A later scene index is responsible
+/// for converting UsdImagingUsdRenderProductSchema into HdRenderProductSchema
+/// (see UsdImagingRenderSettingsFlatteningSceneIndex).
+class _DataSourceRenderProduct
+  : public _MappedWithNamespacedSettings<
+        _DataSourceRenderProduct, UsdImagingUsdRenderProductSchema>
 {
 public:
     HD_DECLARE_DATASOURCE(_DataSourceRenderProduct);
 
     static
-    const TfTokenVector& GetPropertyNames() {
-        static TfTokenVector names = _Concat(
-            UsdRenderProduct::GetSchemaAttributeNames(
-                /* includeInherited = */ true),
-            { UsdImagingUsdRenderProductSchemaTokens->namespacedSettings,
-              // Relationships need to be explicitly specified.
-              UsdImagingUsdRenderProductSchemaTokens->camera,
-              UsdImagingUsdRenderProductSchemaTokens->orderedVars });
-
-        return names;
-    }
-
-    TfTokenVector GetNames() override
+    _PropertyMappings
+    GetMappings()
     {
-        return GetPropertyNames();
-    }
-
-    HdDataSourceBaseHandle Get(const TfToken &name) override
-    {
-        if (name == UsdImagingUsdRenderProductSchemaTokens->namespacedSettings)
-        {
-            return _DataSourceNamespacedSettings::New(
-                _sceneIndexPath,
-                _usdRenderProduct.GetPrim(),
-                _stageGlobals,
-                UsdImagingUsdRenderProductSchema::GetNamespacedSettingsLocator());
-        }
-
-        if (name == UsdImagingUsdRenderProductSchemaTokens->camera) {
-            SdfPathVector targets;
-            _usdRenderProduct.GetCameraRel().GetForwardedTargets(&targets);
-            if (!targets.empty()) {
-                return HdRetainedTypedSampledDataSource<SdfPath>::New(
-                    targets[0]);
-            }
-            return nullptr;
-        }
-
-        if (name == UsdImagingUsdRenderProductSchemaTokens->orderedVars) {
-            SdfPathVector targets;
-            _usdRenderProduct.GetOrderedVarsRel().GetForwardedTargets(&targets);
-
-            VtArray<SdfPath> vTargets(targets.begin(), targets.end());
-            return HdRetainedTypedSampledDataSource<VtArray<SdfPath>>::New(
-                vTargets);
-        }
-
-        if (UsdAttribute attr =
-                _usdRenderProduct.GetPrim().GetAttribute(name)) {
-
-            // Only consider authored attributes in UsdRenderSettingsBase,
-            // to allow the targeting render settings prim's opinion to be
-            // inherited by the product via
-            // UsdImagingRenderSettingsFlatteningSceneIndex.
-            const TfTokenVector &settingsBaseTokens =
-                UsdRenderSettingsBase::GetSchemaAttributeNames();
-            static const TfToken::HashSet settingsBaseTokenSet(
-                settingsBaseTokens.begin(), settingsBaseTokens.end());
-            const bool attrInSettingsBase =
-                settingsBaseTokenSet.find(name) != settingsBaseTokenSet.end();
-
-            if (attrInSettingsBase && !attr.HasAuthoredValue()) {
-                return nullptr;
-            }
-
-            return UsdImagingDataSourceAttributeNew(
-                    attr,
-                    _stageGlobals,
-                    _sceneIndexPath,
-                    UsdImagingUsdRenderProductSchema::GetDefaultLocator().
-                        Append(name));
-        } else {
-            TF_WARN("Unhandled attribute %s in _DataSourceRenderProduct",
-                    name.GetText());
-            return nullptr;
-        }
+        static const _PropertyMappings result({
+            _MakeAttributeMapping(UsdRenderTokens->aspectRatioConformPolicy,
+                UsdImagingUsdRenderProductSchemaTokens
+                    ->aspectRatioConformPolicy, true),
+            _MakeRelationshipMapping(UsdRenderTokens->camera,
+                UsdImagingUsdRenderProductSchemaTokens->camera, true),
+            _MakeAttributeMapping(UsdRenderTokens->dataWindowNDC,
+                UsdImagingUsdRenderProductSchemaTokens->dataWindowNDC, true),
+            _MakeAttributeMapping(UsdRenderTokens->disableDepthOfField,
+                UsdImagingUsdRenderProductSchemaTokens->disableDepthOfField,
+                true),
+            _MakeAttributeMapping(UsdRenderTokens->disableMotionBlur,
+                UsdImagingUsdRenderProductSchemaTokens->disableMotionBlur,
+                true),
+            _MakeRelationshipMapping(UsdRenderTokens->orderedVars,
+                UsdImagingUsdRenderProductSchemaTokens->orderedVars),
+            _MakeAttributeMapping(UsdRenderTokens->pixelAspectRatio,
+                UsdImagingUsdRenderProductSchemaTokens->pixelAspectRatio, true),
+            _MakeAttributeMapping(UsdRenderTokens->productName,
+                UsdImagingUsdRenderProductSchemaTokens->productName),
+            _MakeAttributeMapping(UsdRenderTokens->productType,
+                UsdImagingUsdRenderProductSchemaTokens->productType),
+            _MakeAttributeMapping(UsdRenderTokens->resolution,
+                UsdImagingUsdRenderProductSchemaTokens->resolution, true) },
+            UsdImagingUsdRenderProductSchema::GetDefaultLocator());
+        return result;
     }
 
 private:
-
     // Private constructor, use static New() instead.
     _DataSourceRenderProduct(
-            const SdfPath &sceneIndexPath,
-            UsdRenderProduct usdRenderProduct,
-            const UsdImagingDataSourceStageGlobals &stageGlobals)
-        : _sceneIndexPath(sceneIndexPath)
-        , _usdRenderProduct(usdRenderProduct)
-        , _stageGlobals(stageGlobals)
-    {}
-
-private:
-    const SdfPath _sceneIndexPath;
-    UsdRenderProduct _usdRenderProduct;
-    const UsdImagingDataSourceStageGlobals & _stageGlobals;
+        const UsdPrim& usdPrim,
+        const SdfPath& sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals& stageGlobals)
+      : _MappedWithNamespacedSettings(
+            usdPrim,
+            sceneIndexPath,
+            stageGlobals)
+    { }
 };
 
-HD_DECLARE_DATASOURCE_HANDLES(_DataSourceRenderProduct);
-
-}
+} // anonymous namespace
 
 UsdImagingDataSourceRenderProductPrim::UsdImagingDataSourceRenderProductPrim(
-    const SdfPath &sceneIndexPath,
+    const SdfPath& sceneIndexPath,
     UsdPrim usdPrim,
-    const UsdImagingDataSourceStageGlobals &stageGlobals)
-    : UsdImagingDataSourcePrim(sceneIndexPath, usdPrim, stageGlobals)
-{
-}
+    const UsdImagingDataSourceStageGlobals& stageGlobals)
+  : UsdImagingDataSourcePrim(sceneIndexPath, std::move(usdPrim), stageGlobals)
+{ }
 
 TfTokenVector
 UsdImagingDataSourceRenderProductPrim::GetNames()
@@ -571,9 +548,9 @@ UsdImagingDataSourceRenderProductPrim::Get(const TfToken & name)
 {
     if (name == UsdImagingUsdRenderProductSchema::GetSchemaToken()) {
         return _DataSourceRenderProduct::New(
-                    _GetSceneIndexPath(),
-                    UsdRenderProduct(_GetUsdPrim()),
-                    _GetStageGlobals());
+            _GetUsdPrim(),
+            _GetSceneIndexPath(),
+            _GetStageGlobals());
     }
 
     // Note: Skip properties on UsdImagingDataSourcePrim.
@@ -582,37 +559,13 @@ UsdImagingDataSourceRenderProductPrim::Get(const TfToken & name)
 
 HdDataSourceLocatorSet
 UsdImagingDataSourceRenderProductPrim::Invalidate(
-    UsdPrim const& prim,
-    const TfToken &subprim,
-    const TfTokenVector &properties,
-    const UsdImagingPropertyInvalidationType invalidationType)
+    const UsdPrim& /* prim */,
+    const TfToken& /* subprim */,
+    const TfTokenVector& properties,
+    const UsdImagingPropertyInvalidationType /* invalidationType */)
 {
     TRACE_FUNCTION();
-
-    const TfTokenVector &names = _DataSourceRenderProduct::GetPropertyNames();
-    static TfToken::HashSet tokensSet(names.begin(), names.end());
-
-    HdDataSourceLocatorSet locators;
-
-    for (const TfToken &propertyName : properties) {
-        if (tokensSet.find(propertyName) != tokensSet.end()) {
-            locators.insert(
-                UsdImagingUsdRenderProductSchema::GetDefaultLocator()
-                    .Append(propertyName));
-        }
-        else {
-            // It is likely that the property is an attribute that's
-            // aggregated under "namespaced settings". For performance, skip
-            // validating whether that is the case.
-            locators.insert(
-                UsdImagingUsdRenderProductSchema::
-                    GetNamespacedSettingsLocator());
-        }
-        // Note: Skip UsdImagingDataSourcePrim::Invalidate(...)
-        // since none of the "base" set of properties are relevant here.
-    }
-
-    return locators;
+    return _DataSourceRenderProduct::Invalidate(properties);
 }
 
 // ----------------------------------------------------------------------------
@@ -622,84 +575,57 @@ UsdImagingDataSourceRenderProductPrim::Invalidate(
 namespace {
 
 ///
-/// A container data source representing render var info.
+/// A mapped data source for translating between USD RenderVar prims and
+/// the UsdImagingUsdRenderVarSchema.
 ///
-class _DataSourceRenderVar : public HdContainerDataSource
+/// XXX: This data source converts from USD to the intermediate, usdImaging
+/// schema UsdImagingUsdRenderVarSchema, not directly to the final Hydra schema
+/// (HdRenderVarSchema). A later scene index is responsible for converting
+/// UsdImagingUsdRenderVarSchema into HdRenderVarSchema (see
+/// UsdImagingRenderSettingsFlatteningSceneIndex).
+class _DataSourceRenderVar
+  : public _MappedWithNamespacedSettings<
+        _DataSourceRenderVar, UsdImagingUsdRenderVarSchema>
 {
 public:
     HD_DECLARE_DATASOURCE(_DataSourceRenderVar);
 
     static
-    const TfTokenVector& GetPropertyNames() {
-        static TfTokenVector names = _Concat(
-            UsdRenderVar::GetSchemaAttributeNames(
-                /* includeInherited = */ true),
-            {UsdImagingUsdRenderVarSchemaTokens->namespacedSettings});
-
-        return names;
-    }
-
-    TfTokenVector GetNames() override
+    _PropertyMappings
+    GetMappings()
     {
-        return GetPropertyNames();
-    }
-
-    HdDataSourceBaseHandle Get(const TfToken &name) override
-    {
-        if (name == UsdImagingUsdRenderVarSchemaTokens->namespacedSettings)
-        {
-            return _DataSourceNamespacedSettings::New(
-                _sceneIndexPath,
-                _usdRenderVar.GetPrim(),
-                _stageGlobals,
-                UsdImagingUsdRenderVarSchema::GetNamespacedSettingsLocator());
-        }
-
-        if (UsdAttribute attr =
-                _usdRenderVar.GetPrim().GetAttribute(name)) {
-
-            return UsdImagingDataSourceAttributeNew(
-                    attr,
-                    _stageGlobals,
-                    _sceneIndexPath,
-                    UsdImagingUsdRenderVarSchema::GetDefaultLocator().
-                        Append(name));
-        } else {
-            TF_WARN("Unhandled attribute %s in _DataSourceRenderVar",
-                    name.GetText());
-            return nullptr;
-        }
+        static const _PropertyMappings result({
+            _MakeAttributeMapping(UsdRenderTokens->dataType,
+                UsdImagingUsdRenderVarSchemaTokens->dataType),
+            _MakeAttributeMapping(UsdRenderTokens->sourceName,
+                UsdImagingUsdRenderVarSchemaTokens->sourceName),
+            _MakeAttributeMapping(UsdRenderTokens->sourceType,
+                UsdImagingUsdRenderVarSchemaTokens->sourceType)
+        }, UsdImagingUsdRenderVarSchema::GetDefaultLocator());
+        return result;
     }
 
 private:
-
     // Private constructor, use static New() instead.
     _DataSourceRenderVar(
-            const SdfPath &sceneIndexPath,
-            UsdRenderVar usdRenderVar,
-            const UsdImagingDataSourceStageGlobals &stageGlobals)
-        : _sceneIndexPath(sceneIndexPath)
-        , _usdRenderVar(usdRenderVar)
-        , _stageGlobals(stageGlobals)
-    {}
-
-private:
-    const SdfPath _sceneIndexPath;
-    UsdRenderVar _usdRenderVar;
-    const UsdImagingDataSourceStageGlobals & _stageGlobals;
+        const UsdPrim& usdPrim,
+        const SdfPath& sceneIndexPath,
+        const UsdImagingDataSourceStageGlobals& stageGlobals)
+      : _MappedWithNamespacedSettings(
+            usdPrim,
+            sceneIndexPath,
+            stageGlobals)
+    { }
 };
 
-HD_DECLARE_DATASOURCE_HANDLES(_DataSourceRenderVar);
-
-}
+} // anonymous namespace
 
 UsdImagingDataSourceRenderVarPrim::UsdImagingDataSourceRenderVarPrim(
-    const SdfPath &sceneIndexPath,
+    const SdfPath& sceneIndexPath,
     UsdPrim usdPrim,
-    const UsdImagingDataSourceStageGlobals &stageGlobals)
-    : UsdImagingDataSourcePrim(sceneIndexPath, usdPrim, stageGlobals)
-{
-}
+    const UsdImagingDataSourceStageGlobals& stageGlobals)
+  : UsdImagingDataSourcePrim(sceneIndexPath, std::move(usdPrim), stageGlobals)
+{ }
 
 TfTokenVector
 UsdImagingDataSourceRenderVarPrim::GetNames()
@@ -709,13 +635,13 @@ UsdImagingDataSourceRenderVarPrim::GetNames()
 }
 
 HdDataSourceBaseHandle
-UsdImagingDataSourceRenderVarPrim::Get(const TfToken & name)
+UsdImagingDataSourceRenderVarPrim::Get(const TfToken& name)
 {
     if (name == UsdImagingUsdRenderVarSchema::GetSchemaToken()) {
         return _DataSourceRenderVar::New(
-                    _GetSceneIndexPath(),
-                    UsdRenderVar(_GetUsdPrim()),
-                    _GetStageGlobals());
+            _GetUsdPrim(),
+            _GetSceneIndexPath(),
+            _GetStageGlobals());
     }
 
     // Note: Skip properties on UsdImagingDataSourcePrim.
@@ -724,36 +650,13 @@ UsdImagingDataSourceRenderVarPrim::Get(const TfToken & name)
 
 HdDataSourceLocatorSet
 UsdImagingDataSourceRenderVarPrim::Invalidate(
-    UsdPrim const& prim,
-    const TfToken &subprim,
-    const TfTokenVector &properties,
-    const UsdImagingPropertyInvalidationType invalidationType)
+    const UsdPrim& /* prim */,
+    const TfToken& /* subprim */,
+    const TfTokenVector& properties,
+    const UsdImagingPropertyInvalidationType /* invalidationType */)
 {
     TRACE_FUNCTION();
-
-    const TfTokenVector &names = _DataSourceRenderVar::GetPropertyNames();
-    static TfToken::HashSet tokensSet(names.begin(), names.end());
-
-    HdDataSourceLocatorSet locators;
-
-    for (const TfToken &propertyName : properties) {
-        if (tokensSet.find(propertyName) != tokensSet.end()) {
-            locators.insert(
-                UsdImagingUsdRenderVarSchema::GetDefaultLocator()
-                    .Append(propertyName));
-        }
-        else {
-            // It is likely that the property is an attribute that's
-            // aggregated under "namespaced settings". For performance, skip
-            // validating whether that is the case.
-            locators.insert(
-                UsdImagingUsdRenderVarSchema::GetNamespacedSettingsLocator());
-        }
-    }
-    // Note: Skip UsdImagingDataSourcePrim::Invalidate(...)
-    // since none of the "base" set of properties are relevant here.
-
-    return locators;
+    return _DataSourceRenderVar::Invalidate(properties);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE
