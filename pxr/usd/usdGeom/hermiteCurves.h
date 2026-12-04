@@ -66,7 +66,8 @@ class SdfAssetPath;
 /// varying (linear), uniform (per curve element), or constant (per prim).
 /// 
 ///
-class UsdGeomHermiteCurves : public UsdGeomCurves
+class USDGEOM_API_TYPE UsdGeomHermiteCurves
+    : public UsdGeomCurves
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

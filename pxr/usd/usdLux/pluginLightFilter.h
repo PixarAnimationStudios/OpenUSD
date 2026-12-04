@@ -44,7 +44,8 @@ class SdfAssetPath;
 /// \see \ref usdLux_PluginSchemas
 /// 
 ///
-class UsdLuxPluginLightFilter : public UsdLuxLightFilter
+class USDLUX_API_TYPE UsdLuxPluginLightFilter
+    : public UsdLuxLightFilter
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// prim has its own UsdPhysicsRigidBodyAPI (marking a separate rigid body
 /// subtree which moves independently of the parent rigid body).
 ///
-class UsdPhysicsRigidBodyAPI : public UsdAPISchemaBase
+class USDPHYSICS_API_TYPE UsdPhysicsRigidBodyAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

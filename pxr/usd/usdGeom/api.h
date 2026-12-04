@@ -11,16 +11,19 @@
 
 #if defined(PXR_STATIC)
 #   define USDGEOM_API
+#   define USDGEOM_API_TYPE
 #   define USDGEOM_API_TEMPLATE_CLASS(...)
 #   define USDGEOM_API_TEMPLATE_STRUCT(...)
 #   define USDGEOM_LOCAL
 #else
 #   if defined(USDGEOM_EXPORTS)
 #       define USDGEOM_API ARCH_EXPORT
+#       define USDGEOM_API_TYPE ARCH_EXPORT_TYPE
 #       define USDGEOM_API_TEMPLATE_CLASS(...) ARCH_EXPORT_TEMPLATE(class, __VA_ARGS__)
 #       define USDGEOM_API_TEMPLATE_STRUCT(...) ARCH_EXPORT_TEMPLATE(struct, __VA_ARGS__)
 #   else
 #       define USDGEOM_API ARCH_IMPORT
+#       define USDGEOM_API_TYPE
 #       define USDGEOM_API_TEMPLATE_CLASS(...) ARCH_IMPORT_TEMPLATE(class, __VA_ARGS__)
 #       define USDGEOM_API_TEMPLATE_STRUCT(...) ARCH_IMPORT_TEMPLATE(struct, __VA_ARGS__)
 #   endif

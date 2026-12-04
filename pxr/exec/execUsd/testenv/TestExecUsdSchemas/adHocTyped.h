@@ -39,7 +39,8 @@ class SdfAssetPath;
 /// computations for this schema is reserved for test case cpp files.
 /// 
 ///
-class TestExecUsdSchemasAdHocTyped : public UsdTyped
+class TESTEXECUSDSCHEMAS_API_TYPE TestExecUsdSchemasAdHocTyped
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

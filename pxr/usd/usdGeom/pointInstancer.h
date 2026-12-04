@@ -256,7 +256,8 @@ class SdfAssetPath;
 /// \endcode
 /// 
 ///
-class UsdGeomPointInstancer : public UsdGeomBoundable
+class USDGEOM_API_TYPE UsdGeomPointInstancer
+    : public UsdGeomBoundable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

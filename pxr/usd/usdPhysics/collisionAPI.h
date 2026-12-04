@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// colliders. A plane collider attached to a simulated (non-kinematic) rigid
 /// body is not supported.
 ///
-class UsdPhysicsCollisionAPI : public UsdAPISchemaBase
+class USDPHYSICS_API_TYPE UsdPhysicsCollisionAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

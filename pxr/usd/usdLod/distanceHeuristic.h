@@ -58,7 +58,8 @@ class SdfAssetPath;
 /// a completely different coordinate system than that of the root.)
 /// 
 ///
-class UsdLodDistanceHeuristic : public UsdLodHeuristic
+class USDLOD_API_TYPE UsdLodDistanceHeuristic
+    : public UsdLodHeuristic
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

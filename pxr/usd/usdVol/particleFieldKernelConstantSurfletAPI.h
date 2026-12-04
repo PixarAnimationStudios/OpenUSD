@@ -49,7 +49,8 @@ class SdfAssetPath;
 /// and position moves the splat center the origin. 
 /// 
 ///
-class UsdVolParticleFieldKernelConstantSurfletAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldKernelConstantSurfletAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

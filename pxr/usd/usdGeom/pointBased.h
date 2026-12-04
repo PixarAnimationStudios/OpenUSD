@@ -38,7 +38,8 @@ class SdfAssetPath;
 /// Base class for all UsdGeomGprims that possess points,
 /// providing common attributes such as normals and velocities.
 ///
-class UsdGeomPointBased : public UsdGeomGprim
+class USDGEOM_API_TYPE UsdGeomPointBased
+    : public UsdGeomGprim
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

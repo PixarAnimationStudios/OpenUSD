@@ -113,7 +113,8 @@ class SdfAssetPath;
 /// \endcode
 /// 
 ///
-class UsdProfilesClaimsAPI : public UsdAPISchemaBase
+class USDPROFILES_API_TYPE UsdProfilesClaimsAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

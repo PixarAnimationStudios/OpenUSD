@@ -49,7 +49,8 @@ class SdfAssetPath;
 /// and position moves the per-splat peak falloff from the origin. 
 /// 
 ///
-class UsdVolParticleFieldKernelGaussianEllipsoidAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldKernelGaussianEllipsoidAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

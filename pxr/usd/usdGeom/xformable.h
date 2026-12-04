@@ -238,7 +238,8 @@ class SdfAssetPath;
 /// 
 /// 
 ///
-class UsdGeomXformable : public UsdGeomImageable
+class USDGEOM_API_TYPE UsdGeomXformable
+    : public UsdGeomImageable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

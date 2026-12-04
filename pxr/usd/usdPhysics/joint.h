@@ -45,7 +45,8 @@ class SdfAssetPath;
 /// Note that default behavior is to disable collision between jointed bodies.
 /// 
 ///
-class UsdPhysicsJoint : public UsdGeomImageable
+class USDPHYSICS_API_TYPE UsdPhysicsJoint
+    : public UsdGeomImageable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

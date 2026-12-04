@@ -40,7 +40,8 @@ class SdfAssetPath;
 /// The fallback values for Cube, Sphere, Cone, and Cylinder are set so that
 /// they all pack into the same volume/bounds.
 ///
-class UsdGeomCube : public UsdGeomGprim
+class USDGEOM_API_TYPE UsdGeomCube
+    : public UsdGeomGprim
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

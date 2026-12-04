@@ -74,7 +74,8 @@ class SdfAssetPath;
 /// 
 /// 
 ///
-class UsdMediaAssetPreviewsAPI : public UsdAPISchemaBase
+class USDMEDIA_API_TYPE UsdMediaAssetPreviewsAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

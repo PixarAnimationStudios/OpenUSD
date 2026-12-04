@@ -48,7 +48,8 @@ class SdfAssetPath;
 /// of guides.
 /// 
 ///
-class ExecIrJointScope : public ExecIrXformable
+class EXECIR_API_TYPE ExecIrJointScope
+    : public ExecIrXformable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
