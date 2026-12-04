@@ -399,6 +399,9 @@ HgiVulkanCapabilities::HgiVulkanCapabilities(HgiVulkanDevice* device)
      _SetFlag(HgiDeviceCapabilitiesBitsMultiDrawIndirect,
         multiDrawIndirectEnabled);
     _SetFlag(HgiDeviceCapabilitiesForceEarlyFragmentTest, true);
+    // Shader functions (shaderc) and pipelines may be created concurrently;
+    // see HgiVulkan::CreateShaderFunction et al.
+    _SetFlag(HgiDeviceCapabilitiesBitsConcurrentShaderCreation, true);
 }
 
 HgiVulkanCapabilities::~HgiVulkanCapabilities() = default;

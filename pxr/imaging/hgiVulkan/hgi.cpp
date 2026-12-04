@@ -254,6 +254,7 @@ HgiVulkan::DestroyResourceBindings(HgiResourceBindingsHandle* resHandle)
     TrashObject(resHandle, GetGarbageCollector()->GetResourceBindingsList());
 }
 
+/* Multi threaded */
 HgiGraphicsPipelineHandle
 HgiVulkan::CreateGraphicsPipeline(HgiGraphicsPipelineDesc const& desc)
 {
@@ -268,6 +269,7 @@ HgiVulkan::DestroyGraphicsPipeline(HgiGraphicsPipelineHandle* pipeHandle)
     TrashObject(pipeHandle, GetGarbageCollector()->GetGraphicsPipelineList());
 }
 
+/* Multi threaded */
 HgiComputePipelineHandle
 HgiVulkan::CreateComputePipeline(HgiComputePipelineDesc const& desc)
 {
