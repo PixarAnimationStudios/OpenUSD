@@ -295,7 +295,7 @@ class TestFileFormat(unittest.TestCase):
         color attributes should show up with a ACESCg color space. 
         """
         stage = Usd.Stage.Open('colorspace.usda')
-        stage.Export('FlatColorspace.usda')
+        stage.Export('FlatColorspace.usda', addSourceFileComment=False)
 
 if __name__ == '__main__':
     unittest.main()

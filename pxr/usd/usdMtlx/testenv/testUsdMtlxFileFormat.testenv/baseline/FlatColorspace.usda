@@ -1,7 +1,5 @@
 #usda 1.0
 (
-    doc = """Generated from Composed Stage of root layer /pixar/ws/trees/klucknav/dev2/inst/fedora-gcc64-opt/test-run/mentor/pxr/usd/usdMtlx/testUsdMtlxFileFormat/colorspace.usda
-"""
     renderSettingsPrimPath = "/Render/Settings"
 )
 
