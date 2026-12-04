@@ -805,7 +805,7 @@ HdMtlxCreateMtlxDocumentFromHdMaterialNetworkInterface(
 
     // Initialize a MaterialX Document
     mx::DocumentPtr mxDoc = mx::createDocument();
-#if MTLX_COMBINED_VERSION >= 13900
+#if MTLX_COMBINED_VERSION >= 13902
     mxDoc->setDataLibrary(libraries);
 #else
     mxDoc->importLibrary(libraries);
