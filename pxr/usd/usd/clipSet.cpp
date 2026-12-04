@@ -653,10 +653,9 @@ Usd_ClipSet::ClipContainsAuthoredValueForAttribute(
     {
         TsSpline spline;
         manifestClip->GetSplineForClip(path, &spline);
-        const TsKnotMap knots = spline.GetKnots();
-        const auto& knotIt = knots.find(activeTime);
-        if (knotIt != knots.end()
-            && knotIt->GetNextInterpolation() == TsInterpValueBlock)
+        TsKnot knot;
+        if (spline.GetKnot(activeTime, &knot)
+            && knot.GetNextInterpolation() == TsInterpValueBlock)
         {
             // Return false if the manifest has an authored knot with
             // an interpolation of value block at the clip's active time
