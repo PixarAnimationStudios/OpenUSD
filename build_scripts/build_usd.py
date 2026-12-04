@@ -452,10 +452,6 @@ def RunCMake(context, force, extraArgs = None, installDir = None):
     if generator is not None:
         generator = '-G "{gen}"'.format(gen=generator)
 
-    # Note - don't want to add -A (architecture flag) if generator is, ie, Ninja
-    if IsVisualStudio2019OrGreater() and "Visual Studio" in generator:
-        generator = generator + " -A " + GetWindowsHostArch()
-
     toolset = context.cmakeToolset
     if toolset is not None:
         toolset = '-T "{toolset}"'.format(toolset=toolset)
