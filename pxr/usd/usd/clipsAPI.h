@@ -210,8 +210,11 @@ public:
     /// To retrieve that information, use GetClips to examine the clips 
     /// dictionary directly.
     ///
-    /// This function returns the clip sets listOp from the current edit
-    /// target.
+    /// If a clip sets listOp is authored on this prim in the current edit
+    /// target, this function assigns it to \p clipSets and returns \c true.
+    /// Otherwise, including when the current edit target has no spec for
+    /// this prim, there is no listOp to assign: \p clipSets is left
+    /// unchanged and this function returns \c false.
     USD_API
     bool GetClipSets(SdfStringListOp* clipSets) const;
 
