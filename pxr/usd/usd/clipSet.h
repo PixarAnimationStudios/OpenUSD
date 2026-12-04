@@ -84,6 +84,14 @@ public:
     bool ContainsSplineForAttribute(const SdfPath& path) const;
     /// @}
 
+    /// Return true if the \p clip has an authored value of the data format
+    /// indicated by the manifest for the attribute at \p path.
+    ///
+    /// If the manifest authors a value block at the active time of a clip,
+    /// returns false without consulting the clip itself.
+    bool ClipContainsAuthoredValueForAttribute(const Usd_ClipRefPtr& clip,
+                                               const SdfPath& path) const;
+
     /// Return bracketing time samples for the attribute at \p path
     /// at \p time.
     bool GetBracketingTimeSamplesForPath(
@@ -180,14 +188,6 @@ private:
     /// Returns true if the \p time represents a jump discontinuity.
     ///
     bool _HasJumpDiscontinuityAtTime(double time) const;
-
-    /// Return true if the \p clip has an authored value of the data format
-    /// indicated by the manifest for the attribute at \p path.
-    ///
-    /// If the manifest authors a value block at the active time of a clip,
-    /// returns false without consulting the clip itself.
-    bool _ClipContainsAuthoredValueForAttribute(const Usd_ClipRefPtr& clip,
-                                                const SdfPath& path) const;
 
     // Return whether the specified clip contributes time sample values
     // to this clip set for the attribute at \p path.

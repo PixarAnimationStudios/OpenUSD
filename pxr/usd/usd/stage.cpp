@@ -7804,17 +7804,12 @@ UsdStage::_GetAssetPathContext(UsdTimeCode time, const UsdAttribute &attr) const
         resultSpecPath =
             resolveInfo._primPathInLayerStack.AppendProperty(attr.GetName());
 
-        // If the active clip has authored time samples, the value will
+        // If the active clip has authored values, the value will
         // come from it (or at least be interpolated from it) so use that
         // clip's layer. Otherwise the value will come from the manifest.
         const bool hasAuthoredValues =
-            (resolveInfo._clipsSourceFormat ==
-                    UsdResolveInfo::_ValueClipsSourceFormat::TimeSamples
-                && activeClip->HasAuthoredTimeSamples(resultSpecPath))
-            ||
-            (resolveInfo._clipsSourceFormat ==
-                    UsdResolveInfo::_ValueClipsSourceFormat::Spline
-                && activeClip->HasField(resultSpecPath, SdfFieldKeys->Spline));
+            clipSet->ClipContainsAuthoredValueForAttribute(
+                activeClip, resultSpecPath);
         resultLayer = hasAuthoredValues ?
             activeClip->GetLayer() : clipSet->manifestClip->GetLayer();
     }
@@ -7921,11 +7916,11 @@ _GetClipLayer(Usd_ClipSetRefPtr const &clipSet,
 {
     const Usd_ClipRefPtr& activeClip = clipSet->GetActiveClip(time);
 
-    // If the active clip has authored time samples, the value will come from it
+    // If the active clip has authored values, the value will come from it
     // (or at least be interpolated from it) so use that clip's layer. Otherwise
     // the value will come from the manifest.
-    const bool hasAuthoredValues = activeClip->HasAuthoredTimeSamples(specPath)
-        || activeClip->HasField(specPath, SdfFieldKeys->Spline);
+    bool hasAuthoredValues =
+        clipSet->ClipContainsAuthoredValueForAttribute(activeClip, specPath);
     return hasAuthoredValues
         ? activeClip->GetLayer() : clipSet->manifestClip->GetLayer();
 };
@@ -8355,11 +8350,9 @@ struct UsdStage::_PropertyStackResolver {
             // come from it (or at least be interpolated from it) so use the
             // property spec from that clip. Otherwise the value will come
             // from the manifest.
-            const bool hasTimeSamples =
-                clipSet->ContainsTimeSamplesForAttribute(specPath);
-            const bool hasAuthoredValues = hasTimeSamples
-                ? activeClip->HasAuthoredTimeSamples(specPath)
-                : activeClip->HasField(specPath, SdfFieldKeys->Spline);
+            const bool hasAuthoredValues =
+                clipSet->ClipContainsAuthoredValueForAttribute(
+                    activeClip, specPath);
             const Usd_ClipRefPtr& sourceClip = 
                 hasAuthoredValues ?
                 activeClip : clipSet->manifestClip;

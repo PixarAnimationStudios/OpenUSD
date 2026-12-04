@@ -2026,6 +2026,33 @@ class TestUsdValueClips(unittest.TestCase):
             self.assertFalse(
                 Sdf.Layer.Find('missingValueInterpolation/clip4.usda'))
 
+        # Check asset-valued attributes, which go through additional
+        # value resolution for path anchoring.
+        del stage
+        stage = Usd.Stage.Open('missingValueInterpolation/rootWithAssets.usda')
+        assetAttrNotInMiddleClips = stage.GetAttributeAtPath(
+            '/Model.assetAttrNotInMiddleClips'
+        )
+        for i in range(0, 8):
+            assetAttrNotInMiddleClips.Get(i)
+            self.assertFalse(
+                Sdf.Layer.Find('missingValueInterpolation/clip2.usda'))
+            self.assertFalse(
+                Sdf.Layer.Find('missingValueInterpolation/clip3.usda'))
+
+        # Check that flattening does not cause blocked clips to open
+        del stage
+        stage = Usd.Stage.Open('missingValueInterpolation/rootWithAssets.usda')
+        _ = stage.Flatten()
+        self.assertTrue(
+            Sdf.Layer.Find('missingValueInterpolation/clip1.usda'))
+        self.assertFalse(
+            Sdf.Layer.Find('missingValueInterpolation/clip2.usda'))
+        self.assertFalse(
+            Sdf.Layer.Find('missingValueInterpolation/clip3.usda'))
+        self.assertTrue(
+            Sdf.Layer.Find('missingValueInterpolation/clip4.usda'))
+
     def test_InterpolateMissingClipValuesWithFallbacksInManifest(self):
         """Tests that interpolation for missing clip values will be
         skipped for attributes with a fallback value declared in the

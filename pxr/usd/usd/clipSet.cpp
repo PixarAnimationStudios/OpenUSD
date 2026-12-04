@@ -626,7 +626,7 @@ bool Usd_ClipSet::ContainsSplineForAttribute(const SdfPath& path) const
 }
 
 bool
-Usd_ClipSet::_ClipContainsAuthoredValueForAttribute(
+Usd_ClipSet::ClipContainsAuthoredValueForAttribute(
     const Usd_ClipRefPtr& clip, const SdfPath& path) const
 {
     const bool hasTimeSamples = manifestClip->HasField(
@@ -681,7 +681,7 @@ Usd_ClipSet::_ClipContributesTimeSamples(
     }
 
     // Use the clip if it has authored time samples for the attribute.
-    if (_ClipContainsAuthoredValueForAttribute(clip, path)) {
+    if (ClipContainsAuthoredValueForAttribute(clip, path)) {
         return true;
     }
 
@@ -940,7 +940,7 @@ bool Usd_ClipSet::QuerySpline(const SdfPath& path, UsdTimeCode time,
     // If a spline is defined in the clip for the desired stage time, eval
     // and return the value.
     const Usd_ClipRefPtr& activeClip = GetActiveClip(time);
-    if (_ClipContainsAuthoredValueForAttribute(activeClip, path))
+    if (ClipContainsAuthoredValueForAttribute(activeClip, path))
     {
         return activeClip->QuerySpline(path, time, result);
     }
@@ -971,7 +971,7 @@ bool Usd_ClipSet::QuerySpline(const SdfPath& path, UsdTimeCode time,
     bool foundNextBlock = false;
     for (size_t i = activeIdx + 1; i < valueClips.size(); ++i) {
         const Usd_ClipRefPtr& clip = valueClips[i];
-        if (_ClipContainsAuthoredValueForAttribute(clip, path)) {
+        if (ClipContainsAuthoredValueForAttribute(clip, path)) {
             foundNext = true;
             foundNextBlock = !clip->QuerySpline(
                 path, clip->startTime, &samples.back().value);
@@ -986,7 +986,7 @@ bool Usd_ClipSet::QuerySpline(const SdfPath& path, UsdTimeCode time,
     while (i != 0) {
         i--;
         const Usd_ClipRefPtr& clip = valueClips[i];
-        if (_ClipContainsAuthoredValueForAttribute(clip, path)) {
+        if (ClipContainsAuthoredValueForAttribute(clip, path)) {
             // The last contributed value of a clip's spline is at the
             // preTime of clip->endTime, since every clip interval is
             // [startTime, endTime).
@@ -1065,7 +1065,7 @@ Usd_ClipSet::BuildSpline(const SdfPath& path, TsSpline* result) const
     bool holdPreExtrap = false;
     for (const Usd_ClipRefPtr& clip : valueClips) {
         TsSpline spline;
-        if (_ClipContainsAuthoredValueForAttribute(clip, path)
+        if (ClipContainsAuthoredValueForAttribute(clip, path)
             && clip->BuildSpline(path, &spline))
         {
             if (hasPendingKnot) {
