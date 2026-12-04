@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// colliders. A plane collider attached to a simulated (non-kinematic) rigid
 /// body is not supported.
 ///
-class UsdPhysicsCollisionAPI : public UsdAPISchemaBase
+class USDPHYSICS_API_TYPE UsdPhysicsCollisionAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -204,6 +205,15 @@ public:
     //  - Close the include guard with #endif
     // ===================================================================== //
     // --(BEGIN CUSTOM CODE)--
+
+    /// Get the rigid body that owns this collider.
+    ///
+    /// Searches this prim and its ancestors for the nearest enabled
+    /// UsdPhysicsRigidBodyAPI.
+    ///
+    /// \return The owning rigid body prim, or an invalid prim if there is none.
+    USDPHYSICS_API
+    UsdPrim GetBody() const;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

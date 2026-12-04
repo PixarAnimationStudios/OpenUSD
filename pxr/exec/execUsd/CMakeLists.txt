@@ -24,6 +24,13 @@ pxr_library(execUsd
     PRIVATE_HEADERS
         visitValueKey.h
 
+        # Test plugin headers
+        testenv/TestExecUsdSchemas/adHocAPI.h
+        testenv/TestExecUsdSchemas/adHocTyped.h
+        testenv/TestExecUsdSchemas/api.h
+        testenv/TestExecUsdSchemas/registerPlugin.h
+        testenv/TestExecUsdSchemas/tokens.h
+
     PRIVATE_CLASSES
         requestImpl
 
@@ -36,6 +43,24 @@ pxr_library(execUsd
         docs/tutorial1ComputingValues.md
         docs/tutorial2DefiningComputations.md
 )
+
+if (BUILD_SHARED_LIBS)
+    pxr_build_test_plugin(TestExecUsdSchemas
+        INSTALL_PREFIX ExecUsdPlugins
+        LIBRARIES
+            arch
+            exec
+            gf
+            plug
+            tf
+            vt
+            usd
+        CPPFILES
+            testenv/TestExecUsdSchemas/adHocAPI.cpp
+            testenv/TestExecUsdSchemas/adHocTyped.cpp
+            testenv/TestExecUsdSchemas/tokens.cpp
+    )
+endif()
 
 pxr_build_test(testExecUsdAttributeComputations
     LIBRARIES

@@ -43,7 +43,8 @@ class SdfAssetPath;
 /// more information.
 /// 
 ///
-class UsdSkelSkeleton : public UsdGeomBoundable
+class USDSKEL_API_TYPE UsdSkelSkeleton
+    : public UsdGeomBoundable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

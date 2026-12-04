@@ -551,10 +551,18 @@ _AddNodeInput(
         // Add input with the connected ouptut type and set the output name 
         const mx::OutputPtr mxConnOutput = mxNextNodeDef->getOutput(
             conn.upstreamOutputName.GetString());
+        if (!mxConnOutput) {
+            TF_WARN("Could not find output named '%s' for node '%s' of type"
+                " '%s'\n", conn.upstreamOutputName.GetText(), 
+                conn.upstreamNodeName.GetText(), hdNextType.GetText());
+            return mxInput;
+        }
+
         TF_DEBUG(HDMTLX_DOCUMENT).Msg(
             "Adding input '%s' of type '%s' from multi output node <%s>\n", 
             inputName.GetText(), mxConnOutput->getType().c_str(),
             conn.upstreamNodeName.GetText());
+
         mxInput = mxCurrNode->addInput(inputName, mxConnOutput->getType());
         mxInput->setConnectedOutput(mxConnOutput);
     }
@@ -663,6 +671,12 @@ _GatherUpstreamNodes(
             mx::InputPtr mxInput =
                 _AddNodeInput(netInterface, currConn, connName, mxDoc, 
                     mxCurrNode, mxNextNode);
+            if (!mxInput) {
+                TF_WARN("Unable to connect node '%s' to input '%s' on node "
+                    "'%s'.\n", mxNextNode->getName().c_str(),
+                    connName.GetText(), mxCurrNode->getName().c_str());
+                continue;
+            }
             TF_DEBUG(HDMTLX_DOCUMENT).Msg(
                 "Connecting node '%s' to input '%s'\n",
                 mxNextNode->getName().c_str(), mxInput->getName().c_str());
@@ -708,6 +722,13 @@ _CreateNodeGraphFromTerminalNodeConnections(
             mx::InputPtr mxInput =
                 _AddNodeInput(netInterface, currConn, connName, mxDoc, 
                     mxShaderNode, mxUpstreamNode);
+            if (!mxInput) {
+                TF_WARN("Unable to connect output '%s' to input %s on terminal"
+                    "node '%s'\n",
+                    mxOutput->getName().c_str(), connName.GetText(), 
+                    terminalNodeName.GetText());
+                continue;
+            }
             TF_DEBUG(HDMTLX_DOCUMENT).Msg(
                 "Connecting NodeGraph output '%s' to input '%s'\n",
                 mxOutput->getName().c_str(), mxInput->getName().c_str());

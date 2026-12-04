@@ -45,7 +45,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdPhysicsTokens->rightHanded
 /// as the value.
 ///
-class UsdPhysicsSphericalJoint : public UsdPhysicsJoint
+class USDPHYSICS_API_TYPE UsdPhysicsSphericalJoint
+    : public UsdPhysicsJoint
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

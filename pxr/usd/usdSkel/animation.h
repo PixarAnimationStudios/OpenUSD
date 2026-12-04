@@ -42,7 +42,8 @@ class SdfAssetPath;
 /// documentation for more information.
 /// 
 ///
-class UsdSkelAnimation : public UsdTyped
+class USDSKEL_API_TYPE UsdSkelAnimation
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

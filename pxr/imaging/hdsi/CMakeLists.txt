@@ -26,6 +26,7 @@ pxr_library(hdsi
         debuggingSceneIndex
         debuggingSceneIndexPlugin
         domeLightCameraVisibilitySceneIndex
+        expressionEvaluatingSceneIndexBase
         extComputationDependencySceneIndex
         extComputationPrimvarPruningSceneIndex
         implicitSurfaceSceneIndex
@@ -47,6 +48,7 @@ pxr_library(hdsi
         primTypeAndPathPruningSceneIndex
         primTypeNoticeBatchingSceneIndex
         primTypePruningSceneIndex
+        purposeFilteringSceneIndex
         renderPassPruneSceneIndex
         renderSettingsFilteringSceneIndex
         sceneGlobalsSceneIndex
@@ -63,7 +65,6 @@ pxr_library(hdsi
 
     RESOURCE_FILES
         plugInfo.json
-        shaders/unlitShader.glslfx
 )
 
 pxr_build_test(testHdsiComputeSceneIndexDiff
@@ -111,6 +112,15 @@ pxr_build_test(testHdsiPrimIdSceneIndex
    CPPFILES
        testenv/testHdsiPrimIdSceneIndex.cpp
 )
+pxr_build_test(testHdsiPurposeFilteringSceneIndex
+   LIBRARIES
+       hd
+       hdsi
+       tf
+
+   CPPFILES
+       testenv/testHdsiPurposeFilteringSceneIndex.cpp
+)
 
 pxr_register_test(testHdsiComputeSceneIndexDiff
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiComputeSceneIndexDiff"
@@ -126,4 +136,7 @@ pxr_register_test(testHdsiPrefixPathPruningSceneIndex
 )
 pxr_register_test(testHdsiPrimIdSceneIndex
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiPrimIdSceneIndex"
+)
+pxr_register_test(testHdsiPurposeFilteringSceneIndex
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiPurposeFilteringSceneIndex"
 )

@@ -36,7 +36,8 @@ class SdfAssetPath;
 /// \class UsdContrivedTestPropertyOrderTyped
 ///
 ///
-class UsdContrivedTestPropertyOrderTyped : public UsdTyped
+class USDCONTRIVED_API_TYPE UsdContrivedTestPropertyOrderTyped
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

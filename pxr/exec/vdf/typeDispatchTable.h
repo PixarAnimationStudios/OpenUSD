@@ -18,9 +18,8 @@
 
 #include "pxr/base/tf/hash.h"
 #include "pxr/base/tf/pxrTslRobinMap/robin_map.h"
+#include "pxr/base/tf/spinRWMutex.h"
 #include "pxr/base/tf/type.h"
-
-#include <tbb/spin_rw_mutex.h>
 
 #include <typeinfo>
 #include <utility>
@@ -60,7 +59,7 @@ private:
     _MapType _map;
 
     // Guards the hash table buckets.
-    mutable tbb::spin_rw_mutex _mutex;
+    mutable TfSpinRWMutex _mutex;
 };
 
 

@@ -37,7 +37,8 @@ class SdfAssetPath;
 ///
 /// Light emitted outward from a sphere.
 ///
-class UsdLuxSphereLight : public UsdLuxBoundableLightBase
+class USDLUX_API_TYPE UsdLuxSphereLight
+    : public UsdLuxBoundableLightBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

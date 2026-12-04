@@ -21,6 +21,7 @@ HgiGLShaderProgram::HgiGLShaderProgram(HgiShaderProgramDesc const& desc)
     , _programByteSize(0)
     , _uniformBuffer(0)
     , _uboByteSize(0)
+    , _linkStatusResolved(false)
 {
     _programId = glCreateProgram();
 
@@ -37,21 +38,7 @@ HgiGLShaderProgram::HgiGLShaderProgram(HgiShaderProgramDesc const& desc)
     }
     glLinkProgram(_programId);
 
-    // Grab compile errors
-    GLint status;
-    glGetProgramiv(_programId, GL_LINK_STATUS, &status);
-    if (status != GL_TRUE) {
-        int logSize = 0;
-        glGetProgramiv(_programId, GL_INFO_LOG_LENGTH, &logSize);
-        _errors.resize(logSize+1);
-        glGetProgramInfoLog(_programId, logSize, nullptr, &_errors[0]);
-        glDeleteProgram(_programId);
-        _programId = 0;
-    } else {
-        GLint size;
-        glGetProgramiv(_programId, GL_PROGRAM_BINARY_LENGTH, &size);
-        _programByteSize = (size_t)size;
-    }
+    // Link status is queried lazily; see _ResolveLinkStatus.
 
     glCreateBuffers(1, &_uniformBuffer);
 
@@ -73,21 +60,51 @@ HgiGLShaderProgram::GetShaderFunctions() const
     return _descriptor.shaderFunctions;
 }
 
+void
+HgiGLShaderProgram::_ResolveLinkStatus() const
+{
+    if (_linkStatusResolved) {
+        return;
+    }
+    _linkStatusResolved = true;
+
+    // Grab link errors. This blocks until linking completes.
+    GLint status;
+    glGetProgramiv(_programId, GL_LINK_STATUS, &status);
+    if (status != GL_TRUE) {
+        int logSize = 0;
+        glGetProgramiv(_programId, GL_INFO_LOG_LENGTH, &logSize);
+        _errors.resize(logSize+1);
+        glGetProgramInfoLog(_programId, logSize, nullptr, &_errors[0]);
+        glDeleteProgram(_programId);
+        _programId = 0;
+    } else {
+        GLint size;
+        glGetProgramiv(_programId, GL_PROGRAM_BINARY_LENGTH, &size);
+        _programByteSize = (size_t)size;
+    }
+
+    HGIGL_POST_PENDING_GL_ERRORS();
+}
+
 bool
 HgiGLShaderProgram::IsValid() const
 {
+    _ResolveLinkStatus();
     return _programId>0 && _errors.empty();
 }
 
 std::string const&
 HgiGLShaderProgram::GetCompileErrors()
 {
+    _ResolveLinkStatus();
     return _errors;
 }
 
 size_t
 HgiGLShaderProgram::GetByteSizeOfResource() const
 {
+    _ResolveLinkStatus();
     return _programByteSize + _uboByteSize;
 }
 

@@ -35,6 +35,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 #define HD_SELECTION_SCHEMA_TOKENS \
     (fullySelected) \
+    (includeNamespaceDescendants) \
     (nestedInstanceIndices) \
 
 TF_DECLARE_PUBLIC_TOKENS(HdSelectionSchemaTokens, HD_API,
@@ -62,11 +63,30 @@ public:
     /// \name Member accessor
     /// @{
 
+    /// The (entire) prim is selected rather than just some of its faces, for
+    /// example. A future version of this schema will include additional data
+    /// sources to indicate that some faces, edges, vertices of the prim are
+    /// selected.
     HD_API
     HdBoolDataSourceHandle GetFullySelected() const;
 
-    /// Starting with the outer most, list for each nesting level of
-    /// instancing what instances are selected.
+    /// If true, namespace descendants of this prim are also considered to be
+    /// selected. If a namespace descendant is an instance (that is a prim
+    /// with HdInstanceSchema::GetFromParent(dataSource).IsValid()), the
+    /// client resolving the selection needs to select the respective instance
+    /// index for the respective prototype and continue namespace traversal
+    /// from the respective prototype. Vice versa, if a namespace descendant
+    /// is a prototype root (that is its instancedBy:prototypeRoots data
+    /// source contains it), it should only be considered selected if the
+    /// corresponding instancer has no instance locations. Similarly, if a
+    /// namespace descendant is an instancer, traversal should either continue
+    /// with its prototypes or stop if the instancer has instance locations.
+    HD_API
+    HdBoolDataSourceHandle GetIncludeNamespaceDescendants() const;
+
+    /// Present if this prim has an instanced by schema pointing to an
+    /// instancer. Indicates what instances of this prim are selected. For
+    /// nested instancing, the vector starts with the outer most instancer.
     HD_API
     HdInstanceIndicesVectorSchema GetNestedInstanceIndices() const; 
 
@@ -86,6 +106,7 @@ public:
     static HdContainerDataSourceHandle
     BuildRetained(
         const HdBoolDataSourceHandle &fullySelected,
+        const HdBoolDataSourceHandle &includeNamespaceDescendants,
         const HdVectorDataSourceHandle &nestedInstanceIndices
     );
 
@@ -102,6 +123,9 @@ public:
         Builder &SetFullySelected(
             const HdBoolDataSourceHandle &fullySelected);
         HD_API
+        Builder &SetIncludeNamespaceDescendants(
+            const HdBoolDataSourceHandle &includeNamespaceDescendants);
+        HD_API
         Builder &SetNestedInstanceIndices(
             const HdVectorDataSourceHandle &nestedInstanceIndices);
 
@@ -111,6 +135,7 @@ public:
 
     private:
         HdBoolDataSourceHandle _fullySelected;
+        HdBoolDataSourceHandle _includeNamespaceDescendants;
         HdVectorDataSourceHandle _nestedInstanceIndices;
 
     };

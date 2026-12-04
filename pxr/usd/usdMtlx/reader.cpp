@@ -454,20 +454,6 @@ _IsLocalCustomNode(
 
 static
 bool
-_SetColorSpace(const mx::ConstValueElementPtr& mxElem)
-{
-    const std::string &activeColorSpace = mxElem->getActiveColorSpace();
-    const std::string &defaultSourceColorSpace =
-        mxElem->getDocument()->getActiveColorSpace();
-
-    // Only need to set the colorSpace on elements whose colorspace differs 
-    // from the default source colorSpace.
-    return !activeColorSpace.empty() &&
-            activeColorSpace != defaultSourceColorSpace;
-}
-
-static
-bool
 _TypeSupportsColorSpace(const mx::ConstValueElementPtr& mxElem)
 {
     // ColorSpaces are supported on 
@@ -554,7 +540,7 @@ _CopyValue(const UsdShadeInput& usd, const mx::ConstValueElementPtr& mtlx)
     }
 
     // Set the ColorSpace if needed. 
-    if (_SetColorSpace(mtlx) && _TypeSupportsColorSpace(mtlx)) {
+    if (_TypeSupportsColorSpace(mtlx) && !mtlx->getActiveColorSpace().empty()) {
         usd.GetAttr().SetColorSpace(TfToken(mtlx->getActiveColorSpace()));
     }
 }

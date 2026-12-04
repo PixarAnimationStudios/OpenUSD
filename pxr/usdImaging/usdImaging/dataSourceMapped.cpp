@@ -7,9 +7,12 @@
 
 #include "pxr/usdImaging/usdImaging/dataSourceMapped.h"
 
+#include "pxr/usdImaging/usdImaging/dataSourceRelationship.h"
+
+#include "pxr/usd/sdf/path.h"
 #include "pxr/usd/usd/relationship.h"
 
-#include "pxr/imaging/hd/retainedDataSource.h"
+#include <algorithm>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -50,42 +53,34 @@ struct _ContainerMappings
 HdDataSourceBaseHandle
 _PathFromRelationshipFactory(
     const UsdRelationship &rel,
-    const UsdImagingDataSourceStageGlobals &,
+    const UsdImagingDataSourceStageGlobals &stageGlobals,
     const SdfPath &,
     const HdDataSourceLocator &)
 {
     SdfPathVector result;
     rel.GetForwardedTargets(&result);
-    if (result.empty()) {
+    static const auto isEmptyPred = [](const SdfPath& path) -> bool {
+        return path.IsEmpty();
+    };
+    if (result.empty() ||
+        std::all_of(result.begin(), result.end(), isEmptyPred)) {
         return nullptr;
     }
-    return HdRetainedTypedSampledDataSource<SdfPath>::New(std::move(result[0]));
-}
-
-VtArray<SdfPath>
-_ToArray(SdfPathVector &&v)
-{
-    return VtArray<SdfPath>(
-        std::make_move_iterator(v.begin()),
-        std::make_move_iterator(v.end()));
+    return UsdImagingDataSourceSingleRelationship::New(rel, stageGlobals);
 }
 
 HdDataSourceBaseHandle
 _PathArrayFromRelationshipFactory(
     const UsdRelationship &rel,
-    const UsdImagingDataSourceStageGlobals &,
+    const UsdImagingDataSourceStageGlobals &stageGlobals,
     const SdfPath &,
     const HdDataSourceLocator &)
 {
-    SdfPathVector result;
-    rel.GetForwardedTargets(&result);
-    return
-        HdRetainedTypedSampledDataSource<VtArray<SdfPath>>::New(
-            _ToArray(std::move(result)));
+    return UsdImagingDataSourceRelationship::New(rel, stageGlobals);
 }
 
 }
-   
+
 using namespace UsdImagingDataSourceMapped_Impl;
 
 /* static */
@@ -157,10 +152,10 @@ UsdImagingDataSourceMapped::Get(const TfToken &name)
           *itName == name)) {
         return nullptr;
     }
-    
+
     const auto itInfo =
         _containerMappings->dataSourceInfos.begin() +
-        (itName - _containerMappings->hdNames.begin()); 
+        (itName - _containerMappings->hdNames.begin());
 
     const _DataSourceInfo &info = *itInfo;
     if (auto const attrMapping = std::get_if<AttributeMapping>(&info)) {
@@ -225,7 +220,7 @@ UsdImagingDataSourceMapped::Invalidate(
     const TfTokenVector &usdNames, const PropertyMappings &mappings)
 {
     HdDataSourceLocatorSet locators;
-    
+
     for (const TfToken &usdName : usdNames) {
         for (const PropertyMappingBase &mapping : mappings._absoluteMappings) {
             if (mapping.usdName == usdName) {
@@ -263,7 +258,7 @@ _FindOrCreateChild(const TfToken &name,
         name);
     const auto itInfo =
         containerMappings->dataSourceInfos.begin() +
-        (itName - containerMappings->hdNames.begin()); 
+        (itName - containerMappings->hdNames.begin());
 
     if (itName != containerMappings->hdNames.end() && *itName == name) {
         const _DataSourceInfo &info = *itInfo;
@@ -311,7 +306,7 @@ _Add(const HdDataSourceLocator &locator,
     }
 
     const TfToken &name = locator.GetLastElement();
-    
+
     // And add the AttributeMapping as leaf.
     const auto itName = std::lower_bound(
         containerMappings->hdNames.begin(),
@@ -319,7 +314,7 @@ _Add(const HdDataSourceLocator &locator,
         name);
     const auto itInfo =
         containerMappings->dataSourceInfos.begin() +
-        (itName - containerMappings->hdNames.begin()); 
+        (itName - containerMappings->hdNames.begin());
 
     containerMappings->hdNames.insert(itName, name);
     containerMappings->dataSourceInfos.insert(itInfo, std::move(info));
@@ -334,7 +329,7 @@ UsdImagingDataSourceMapped::PropertyMappings::PropertyMappings(
 
     for (const PropertyMapping &mapping : mappings) {
         if (auto const attrMapping = std::get_if<AttributeMapping>(&mapping)) {
-            // Making locator absolute. 
+            // Making locator absolute.
            const HdDataSourceLocator locator =
                 dataSourcePrefix.Append(attrMapping->hdLocator);
             _absoluteMappings.push_back(
@@ -347,7 +342,7 @@ UsdImagingDataSourceMapped::PropertyMappings::PropertyMappings(
                 _containerMappings);
         } else if (auto const &relMapping =
                                 std::get_if<RelationshipMapping>(&mapping)) {
-            // Making locator absolute. 
+            // Making locator absolute.
            const HdDataSourceLocator locator =
                 dataSourcePrefix.Append(relMapping->hdLocator);
             _absoluteMappings.push_back(

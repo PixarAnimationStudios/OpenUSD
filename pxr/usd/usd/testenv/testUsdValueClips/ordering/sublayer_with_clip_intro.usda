@@ -16,3 +16,21 @@ over "Model" (
         5: 5.0
     }
 }
+
+def "Ref" {
+    float x = 1
+}
+
+def "ModelWithManifest" (
+    references = </Ref>
+    clips = {
+        dictionary default = {
+            asset[] assetPaths = [@./clip.usda@]
+            string primPath = "/ModelWithManifest"
+            asset manifestAssetPath = @./manifest.usda@
+            double2[] active = [(0.0, 0)]
+            double2[] times = [(0.0, 0.0), (20.0, 20.0)]    
+        }
+    }
+) {
+}

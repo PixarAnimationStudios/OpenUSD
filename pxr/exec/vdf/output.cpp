@@ -144,7 +144,7 @@ VdfOutput::_Connect(VdfNode *node, const TfToken &inputName,
     // multiple copies of the connection in _connections. _Disconnect() relies
     // on that behavior.
     {
-        std::lock_guard<tbb::spin_mutex> lock(_connectionsMutex);
+        TfSpinMutex::ScopedLock lock(_connectionsMutex);
         _connections.push_back(connection);
     }
 
@@ -154,7 +154,7 @@ VdfOutput::_Connect(VdfNode *node, const TfToken &inputName,
 void
 VdfOutput::_RemoveConnection(VdfConnection *connection)
 {
-    std::lock_guard<tbb::spin_mutex> lock(_connectionsMutex);
+    TfSpinMutex::ScopedLock lock(_connectionsMutex);
 
     // Remove connection from _connections[].
     VdfConnectionVector::iterator iter =

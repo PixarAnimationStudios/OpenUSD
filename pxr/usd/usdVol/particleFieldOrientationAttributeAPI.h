@@ -51,7 +51,8 @@ class SdfAssetPath;
 /// of no rotation should be applied to the kernel instantiated at each
 /// particle.
 ///
-class UsdVolParticleFieldOrientationAttributeAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldOrientationAttributeAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

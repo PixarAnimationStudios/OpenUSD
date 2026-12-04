@@ -59,7 +59,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdVolTokens->rightHanded
 /// as the value.
 ///
-class UsdVolParticleField3DGaussianSplat : public UsdVolParticleField
+class USDVOL_API_TYPE UsdVolParticleField3DGaussianSplat
+    : public UsdVolParticleField
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

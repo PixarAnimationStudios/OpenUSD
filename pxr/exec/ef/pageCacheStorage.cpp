@@ -21,13 +21,16 @@
 #include "pxr/exec/vdf/output.h"
 #include "pxr/exec/vdf/types.h"
 
+#include <limits>
+
 PXR_NAMESPACE_OPEN_SCOPE
 
 // The number of bytes used by page cache storage
 std::atomic<size_t> EfPageCacheStorage::_numBytesUsed(0);
 
-// The upper memory limit for page cache storage. 0 denotes no limit.
-std::atomic<size_t> EfPageCacheStorage::_numBytesLimit(0);
+// The upper memory limit for page cache storage.
+std::atomic<size_t> EfPageCacheStorage::_numBytesLimit(
+    std::numeric_limits<std::size_t>::max());
 
 EfPageCacheStorage::EfPageCacheStorage(
     const VdfMaskedOutput &keyMaskedOutput,
@@ -73,7 +76,7 @@ EfPageCacheStorage::HasReachedMemoryLimit()
 
     const size_t numBytesLimit = _numBytesLimit.load(std::memory_order_relaxed);
     const size_t numBytesUsed = _numBytesUsed.load(std::memory_order_relaxed);
-    return numBytesLimit > 0 && numBytesUsed >= numBytesLimit;
+    return numBytesUsed >= numBytesLimit;
 }
 
 void

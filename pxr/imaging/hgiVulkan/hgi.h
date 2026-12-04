@@ -24,6 +24,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 class HgiVulkanGarbageCollector;
 class HgiVulkanInstance;
+class HgiVulkanDebugTool;
 
 
 /// \class HgiVulkan
@@ -111,6 +112,9 @@ public:
     TfToken const& GetAPIName() const override;
 
     HGIVULKAN_API
+    std::string GetDebugToolName() const override;
+
+    HGIVULKAN_API
     HgiVulkanCapabilities const* GetCapabilities() const override;
 
     HGIVULKAN_API
@@ -190,6 +194,7 @@ private:
     HgiVulkanInstance* _instance;
     HgiVulkanDevice* _device;
     HgiVulkanGarbageCollector* _garbageCollector;
+    HgiVulkanDebugTool* _debugTool;
     std::thread::id _threadId;
     int _frameDepth;
 };

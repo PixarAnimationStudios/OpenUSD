@@ -54,8 +54,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 // Version 26 - Added UsdImagingRenderPassPruneSceneIndexPlugin that is
 //              registered for all renderers.
 // Version 27 - Added UsdImagingSceneIndex::SceneIndexAppendCallbacks.
+// Version 28 - Light filter lists, light portal lists, and certain render prim
+//              namespaced settings that were populated as SdfPathVector are
+//              now populated as VtArray<SdfPath>.
+// Version 29 - UsdImagingDataSourceMapped's private members and methods are
+//              now merely protected. UsdImagingDataSourceSingleRelationship is
+//              added. UsdImagingDataSourceMapped's default relationship
+//              factories now return live data sources.
 
-#define USD_IMAGING_API_VERSION 27
+#define USD_IMAGING_API_VERSION 29
 
 
 PXR_NAMESPACE_CLOSE_SCOPE

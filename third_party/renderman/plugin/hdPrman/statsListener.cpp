@@ -78,6 +78,7 @@ HdPrmanStatsListener::EventCallback(stats::Session&, stats::ContextId, stats::Me
             // Currently, that pathway may not be fully supported, or may be
             // supported only in XPU.
             printf("R90000  %3i%%\n", static_cast<int>(m_currentProgress));
+            fflush(stdout);
         }
     }
 }

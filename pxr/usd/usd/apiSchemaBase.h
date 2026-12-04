@@ -91,7 +91,8 @@ class SdfAssetPath;
 /// 
 /// 
 ///
-class UsdAPISchemaBase : public UsdSchemaBase
+class USD_API_TYPE UsdAPISchemaBase
+    : public UsdSchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

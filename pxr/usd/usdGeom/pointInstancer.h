@@ -256,7 +256,8 @@ class SdfAssetPath;
 /// \endcode
 /// 
 ///
-class UsdGeomPointInstancer : public UsdGeomBoundable
+class USDGEOM_API_TYPE UsdGeomPointInstancer
+    : public UsdGeomBoundable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -1245,12 +1246,6 @@ UsdGeomPointInstancer::ApplyMaskToArray(std::vector<bool> const &mask,
     }
     return true;
 }
-
-/// Returns true if list ops should be composed with SdfListOp::ApplyOperations()
-/// Returns false if list ops should be composed with SdfListOp::ComposeOperations().
-USDGEOM_API
-bool
-UsdGeomPointInstancerApplyNewStyleListOps();
 
 /// Applies a list operation of type \p op using \p items
 /// over the existing list operation on \p prim with the name

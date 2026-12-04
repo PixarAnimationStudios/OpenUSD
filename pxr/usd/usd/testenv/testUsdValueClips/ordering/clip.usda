@@ -12,3 +12,10 @@ def "Model"
         5.0: 50.0
     }
 }
+
+def "ModelWithManifest"
+{
+    float x.timeSamples = {
+        5.0: 50.0
+    }
+}

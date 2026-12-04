@@ -131,7 +131,8 @@ class SdfAssetPath;
 /// <i>authored</i> properties.
 /// 
 ///
-class UsdShadeMaterialBindingAPI : public UsdAPISchemaBase
+class USDSHADE_API_TYPE UsdShadeMaterialBindingAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

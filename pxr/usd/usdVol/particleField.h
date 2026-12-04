@@ -55,7 +55,8 @@ class SdfAssetPath;
 /// combinations of these applied schemas allows us to describe a
 /// varying family of types of ParticleFields.
 ///
-class UsdVolParticleField : public UsdGeomGprim
+class USDVOL_API_TYPE UsdVolParticleField
+    : public UsdGeomGprim
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

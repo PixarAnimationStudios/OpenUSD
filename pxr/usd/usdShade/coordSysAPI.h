@@ -62,7 +62,8 @@ class SdfAssetPath;
 /// a single shared paint coordinate system.
 /// 
 ///
-class UsdShadeCoordSysAPI : public UsdAPISchemaBase
+class USDSHADE_API_TYPE UsdShadeCoordSysAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

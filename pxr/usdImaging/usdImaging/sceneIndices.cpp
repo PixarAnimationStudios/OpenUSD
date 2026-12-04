@@ -24,6 +24,7 @@
 #include "pxr/usdImaging/usdImaging/modelSchema.h"
 #include "pxr/usdImaging/usdImaging/materialBindingsSchema.h"
 
+#include "pxr/imaging/hd/coordSysBindingSchema.h"
 #include "pxr/imaging/hd/materialSchema.h"
 #include "pxr/imaging/hd/noticeBatchingSceneIndex.h"
 #include "pxr/imaging/hd/overlayContainerDataSource.h"
@@ -54,7 +55,8 @@ TF_REGISTRY_FUNCTION(TfType)
     TfRegistryManager::GetInstance().SubscribeTo<UsdImagingSceneIndexPlugin>();
 }
 
-static
+namespace {
+
 bool
 _ShouldSetStageAfterChainingSceneIndices()
 {
@@ -63,7 +65,6 @@ _ShouldSetStageAfterChainingSceneIndices()
     return result;
 }
 
-static
 HdSceneIndexBaseRefPtr
 _AddPluginSceneIndices(HdSceneIndexBaseRefPtr sceneIndex)
 {
@@ -77,7 +78,6 @@ _AddPluginSceneIndices(HdSceneIndexBaseRefPtr sceneIndex)
     return sceneIndex;
 }
 
-static
 HdContainerDataSourceHandle
 _AdditionalStageSceneIndexCreateArgs(
     const bool displayUnloadedPrimsWithBounds)
@@ -99,7 +99,6 @@ _AdditionalStageSceneIndexCreateArgs(
 // Used by the draw mode scene index. Aligns with arguments to
 // UsdGeomBBoxCache in UsdImagingDrawModeAdapter::_ComputeExtent in
 // UsdImaging 1.0.
-static
 HdContainerDataSourceHandle
 _ExtentResolvingSceneIndexCreateArgs()
 {
@@ -119,7 +118,6 @@ _ExtentResolvingSceneIndexCreateArgs()
                 purposeDataSources));
 }
 
-static
 std::string
 _GetStageName(UsdStageRefPtr const &stage)
 {
@@ -133,7 +131,6 @@ _GetStageName(UsdStageRefPtr const &stage)
     return rootLayer->GetIdentifier();
 }
 
-static
 TfTokenVector
 _InstanceDataSourceNames()
 {
@@ -146,6 +143,7 @@ _InstanceDataSourceNames()
     // to the underlying USD stage prototypes.
     TfTokenVector result = {
         UsdImagingMaterialBindingsSchema::GetSchemaToken(),
+        HdCoordSysBindingSchema::GetSchemaToken(),
         HdPurposeSchema::GetSchemaToken(),
         UsdImagingGeomModelSchema::GetSchemaToken(),
         // We include the model schema in order to aggregate scene indices by
@@ -164,9 +162,25 @@ _InstanceDataSourceNames()
     }
 
     return result;
-};
+}
 
-static
+TfTokenVector
+_InstancerDataSourceNames()
+{
+    TRACE_FUNCTION();
+    
+    TfTokenVector result;
+
+    for (const UsdImagingSceneIndexPluginUniquePtr &plugin :
+             UsdImagingSceneIndexPlugin::GetAllSceneIndexPlugins()) {
+        for (const TfToken &name : plugin->InstancerDataSourceNames()) {
+            result.push_back(name);
+        }
+    }
+
+    return result;
+}
+
 TfTokenVector
 _ProxyPathTranslationDataSourceNames()
 {
@@ -186,7 +200,9 @@ _ProxyPathTranslationDataSourceNames()
     }
 
     return result;
-};
+}
+
+}
 
 UsdImagingSceneIndices
 UsdImagingCreateSceneIndices(
@@ -236,14 +252,16 @@ UsdImagingCreateSceneIndices(
     {
         TRACE_FUNCTION_SCOPE("UsdImagingPiPrototypePropagatingSceneIndex");
 
+        static const TfTokenVector instancerDataSourceNames =
+            _InstancerDataSourceNames();
+
         sceneIndex =
-            UsdImagingPiPrototypePropagatingSceneIndex::New(sceneIndex);
+            UsdImagingPiPrototypePropagatingSceneIndex::New(
+                sceneIndex, instancerDataSourceNames);
     }
 
     {
         TRACE_FUNCTION_SCOPE("UsdImagingNiPrototypePropagatingSceneIndex");
-
-        // UsdImagingNiPrototypePropagatingSceneIndex
 
         // Names of data sources that need to have the same values
         // across native instances for the instances be aggregated

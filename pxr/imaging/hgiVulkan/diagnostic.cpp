@@ -166,41 +166,47 @@ HgiVulkanDestroyDebug(HgiVulkanInstance* instance)
         vkInstance, instance->vkDebugMessenger, HgiVulkanAllocator());
 }
 
+#define SETUP_VK_INSTANCE_FUNC(vkInstance, device, name) \
+    device->name = (PFN_##name)vkGetInstanceProcAddr(vkInstance, #name)
+
+#define SETUP_VK_DEVICE_FUNC(vkDevice, device, name) \
+    device->name = (PFN_##name)vkGetDeviceProcAddr(vkDevice, #name)
+
 void
 HgiVulkanSetupDeviceDebug(
     HgiVulkanInstance* instance,
     HgiVulkanDevice* device)
 {
     VkInstance vkInstance = instance->GetVulkanInstance();
-    device->vkCmdBeginDebugUtilsLabelEXT =
-        (PFN_vkCmdBeginDebugUtilsLabelEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkCmdBeginDebugUtilsLabelEXT");
+    VkDevice vkDevice = device->GetVulkanDevice();
 
-    device->vkCmdEndDebugUtilsLabelEXT =
-        (PFN_vkCmdEndDebugUtilsLabelEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkCmdEndDebugUtilsLabelEXT");
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkCmdBeginDebugUtilsLabelEXT);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkCmdEndDebugUtilsLabelEXT);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkCmdInsertDebugUtilsLabelEXT);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkSetDebugUtilsObjectNameEXT);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkQueueBeginDebugUtilsLabelEXT);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkQueueEndDebugUtilsLabelEXT);
 
-    device->vkCmdInsertDebugUtilsLabelEXT =
-        (PFN_vkCmdInsertDebugUtilsLabelEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkCmdInsertDebugUtilsLabelEXT");
+    SETUP_VK_DEVICE_FUNC(vkDevice, device, vkGetSwapchainImagesKHR);
+    SETUP_VK_DEVICE_FUNC(vkDevice, device, vkAcquireNextImageKHR);
+    SETUP_VK_DEVICE_FUNC(vkDevice, device, vkQueuePresentKHR);
+    SETUP_VK_DEVICE_FUNC(vkDevice, device, vkCreateSwapchainKHR);
+    SETUP_VK_DEVICE_FUNC(vkDevice, device, vkDestroySwapchainKHR);
 
-    device->vkSetDebugUtilsObjectNameEXT =
-        (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkSetDebugUtilsObjectNameEXT");
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device,
+        vkDestroySurfaceKHR);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device,
+        vkGetPhysicalDeviceSurfaceSupportKHR);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device,
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device,
+        vkGetPhysicalDeviceSurfaceFormatsKHR);
 
-    device->vkQueueBeginDebugUtilsLabelEXT =
-        (PFN_vkQueueBeginDebugUtilsLabelEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkQueueBeginDebugUtilsLabelEXT");
-
-    device->vkQueueEndDebugUtilsLabelEXT =
-        (PFN_vkQueueEndDebugUtilsLabelEXT)vkGetInstanceProcAddr(
-        vkInstance,
-        "vkQueueEndDebugUtilsLabelEXT");
+#if defined(VK_USE_PLATFORM_WIN32_KHR)
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkCreateWin32SurfaceKHR);
+#elif defined(VK_USE_PLATFORM_XLIB_KHR)
+    SETUP_VK_INSTANCE_FUNC(vkInstance, device, vkCreateXlibSurfaceKHR);
+#endif
 }
 
 void

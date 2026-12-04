@@ -28,22 +28,33 @@ public:
     HGIGL_API
     ~HgiGLShaderProgram() override;
 
+    /// Returns whether the shaders compiled to a valid program.
+    /// Blocks on completion of program link.
     HGIGL_API
     bool IsValid() const override;
 
+    /// Returns any compile errors generated during program link.
+    /// Blocks on completion of program link.
     HGIGL_API
     std::string const& GetCompileErrors() override;
 
+    /// Returns input shader functions.
+    /// This does *not* block on program link.
     HGIGL_API
     HgiShaderFunctionHandleVector const& GetShaderFunctions() const override;
 
+    /// Returns the byte size of the shader program object.
+    /// Blocks on completion of program link.
     HGIGL_API
     size_t GetByteSizeOfResource() const override;
 
+    /// Returns the raw resource id of the program.
+    /// This does *not* block on program link.
     HGIGL_API
     uint64_t GetRawResource() const override;
 
     /// Returns the gl resource id of the program.
+    /// This does *not* block on program link.
     HGIGL_API
     uint32_t GetProgramId() const;
 
@@ -53,6 +64,7 @@ public:
     /// See also Hgi::SetConstantValues.
     /// 'sizeHint' is used to store the byte size of the uniform buffer, but
     /// this fn does not actually allocate the data storage for the buffer.
+    /// This does *not* block on program link.
     HGIGL_API
     uint32_t GetUniformBuffer(size_t sizeHint);
 
@@ -68,11 +80,16 @@ private:
     HgiGLShaderProgram(const HgiGLShaderProgram&) = delete;
 
 private:
-    std::string _errors;
-    uint32_t _programId;
-    size_t _programByteSize;
+    // Queries link status the first time it is needed, so that the
+    // driver may link in the background (KHR_parallel_shader_compile).
+    void _ResolveLinkStatus() const;
+
+    mutable std::string _errors;
+    mutable uint32_t _programId;
+    mutable size_t _programByteSize;
     uint32_t _uniformBuffer;
     size_t _uboByteSize;
+    mutable bool _linkStatusResolved;
 };
 
 

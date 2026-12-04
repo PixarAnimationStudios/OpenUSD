@@ -153,6 +153,7 @@ std::pair<T, VtIntArray> HdResampleRawTimeSamples(
 //
 // Return true if the value is changing on the interval from startTime to
 // endTime - or equivalently if we return two times.
+HD_API
 bool
 HdGetContributingSampleTimesForInterval(
     size_t count,

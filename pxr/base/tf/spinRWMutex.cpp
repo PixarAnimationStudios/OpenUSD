@@ -51,13 +51,13 @@ TfSpinRWMutex::_WaitForWriter() const
 void
 TfSpinRWMutex::_WaitForReaders() const
 {
-    // Wait until we see zero readers.  Relaxed ordering is correct here for the
-    // same reason as _WaitForWriter: we are polling for a condition, not
-    // establishing synchronization.  The release on the final ReleaseRead (or
-    // the undo fetch_sub in TryAcquireRead) pairs with the acquire on the write
-    // lock operation that follows this wait, not with this load.
+    // Wait until we see zero readers.  Unlike _WaitForWriter, this load needs
+    // acquire ordering.  The writer has already set WriterFlag, and no further
+    // acquire operation follows this wait, so this load must synchronize with
+    // the release on the final ReleaseRead (or the undo fetch_sub in
+    // TryAcquireRead).
     WaitWithBackoff([this]() {
-        return _lockState.load(std::memory_order_relaxed) == WriterFlag;
+        return _lockState.load(std::memory_order_acquire) == WriterFlag;
     });
 }
 

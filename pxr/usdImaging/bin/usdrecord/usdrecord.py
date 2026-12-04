@@ -79,6 +79,21 @@ def _SetupOpenGLContext(width=100, height=100):
 
     return glWidget
 
+class _TraceScope:
+    """Context manager for a named trace scope. No-op if collector is None."""
+    def __init__(self, name, collector):
+        self._name = name
+        self._collector = collector
+    def __enter__(self):
+        if self._collector:
+            self._collector.BeginEvent(self._name)
+        return self
+    def __exit__(self, *args):
+        if self._collector:
+            self._collector.EndEvent(self._name)
+        return False
+
+
 def _DumpMallocTags(stage, contextStr):
     if not Tf.MallocTag.IsInitialized():
         _Msg("Unable to accumulate memory usage since the Pxr MallocTag "
@@ -104,6 +119,49 @@ def _DumpMallocTags(stage, contextStr):
     _Msg("Memory consumption of %s for %s is %d Mb" %
         (contextStr, layerName, memInMb))
     _Msg("For detailed analysis, see " + reportName)
+
+def _WriteTraceForPhase(traceCollector, traceFormat, traceToFile, phaseName):
+    """Write a trace file for phaseName, then clear the collector and reporter.
+
+    This bounds memory usage when --splitTraces is used: each phase's events
+    are flushed to disk and discarded before the next phase starts collecting.
+    """
+    from pxr import Trace
+    traceCollector.enabled = False
+    base, ext = os.path.splitext(traceToFile)
+    path = '{}.{}{}'.format(base, phaseName, ext)
+    if traceFormat == 'trace':
+        Trace.Reporter.globalReporter.Report(path)
+    elif traceFormat == 'chrome':
+        Trace.Reporter.globalReporter.ReportChromeTracingToFile(path)
+    Trace.Reporter.globalReporter.ClearTree()
+    traceCollector.Clear()
+    traceCollector.enabled = True
+
+
+def _JoinDelegateOptionsValue(argv):
+    """
+    Returns argv with `--delegate-options "VALUE"` rewritten as
+    `--delegate-options="VALUE"`.
+
+    When the string value passed to `--delegate-options` begins with a `-`, it
+    may be interpreted by argparse as a top-level option flag instead of a value
+    despite being in quotes, having spaces, and being positioned after a flag
+    that takes an argument. So we must pre-process the unparsed args to convert
+    the `--delegate-options "value"` form into the `--delegate-options="value"`
+    form to prevent this kind of mis-parse. (We also handle the abbreviated
+    `--delegate` form argparse also accepts.)
+    """
+    joined = []
+    i = 0
+    while i < len(argv):
+        if argv[i] in ['--delegate-options', '--delegate'] and i + 1 < len(argv):
+            joined.append('--delegate-options=' + argv[i + 1])
+            i += 2
+        else:
+            joined.append(argv[i])
+            i += 1
+    return joined
 
 def main() -> int:
     programName = os.path.basename(sys.argv[0])
@@ -230,6 +288,17 @@ def main() -> int:
             'chrome, \'trace\' files are simple text reports. '
             '(default=%(default)s)'))
 
+    parser.add_argument('--splitTraces', action='store_true',
+        dest='splitTraces', default=False,
+        help=(
+            'When used with --traceToFile, write a separate trace file '
+            'for each major phase (stage open, hydra_setup, frame N) instead of one '
+            'combined file. The collector is cleared between phases to '
+            'bound memory usage. File names are derived from --traceToFile '
+            'with the phase name inserted before the extension, e.g. '
+            'foo.trace becomes foo.stage_open.trace, foo.hydra_setup.trace and '
+            'foo.frame_N.trace.'))
+
     parser.add_argument('--memstats', action='store_true',
         default=False, dest='memstats',
         help=(
@@ -244,7 +313,14 @@ def main() -> int:
             'Abort recording and return a non-zero exit code if a Tf '
             'error is raised during rendering.'))
 
-    args = parser.parse_args()
+    parser.add_argument('--delegate-options', action='store',
+        type=str, dest='delegateOptions', default='',
+        help=(
+            'String of command line options to pass directly to the '
+            'render delegate. Supported options vary by render delegate and '
+            'parsing them is the render delegate\'s responsibility.'))
+
+    args = parser.parse_args(_JoinDelegateOptionsValue(sys.argv[1:]))
 
     args.imageWidth = max(args.imageWidth, 1)
 
@@ -262,7 +338,8 @@ def main() -> int:
         traceCollector.enabled = True
 
     # Load the root layer.
-    rootLayer = Sdf.Layer.FindOrOpen(args.usdFilePath)
+    with _TraceScope('Open Root Layer', traceCollector):
+        rootLayer = Sdf.Layer.FindOrOpen(args.usdFilePath)
     if not rootLayer:
         _Err('Could not open layer: %s' % args.usdFilePath)
         return 1
@@ -284,20 +361,25 @@ def main() -> int:
         resolverContext = resolver.CreateDefaultContextForAsset(args.usdFilePath)
 
     # Open the USD stage, using a population mask if paths were given.
-    if args.populationMask:
-        populationMaskPaths = args.populationMask.replace(',', ' ').split()
+    with _TraceScope('Open Stage', traceCollector):
+        if args.populationMask:
+            populationMaskPaths = args.populationMask.replace(',', ' ').split()
 
-        populationMask = Usd.StagePopulationMask()
-        for maskPath in populationMaskPaths:
-            populationMask.Add(maskPath)
+            populationMask = Usd.StagePopulationMask()
+            for maskPath in populationMaskPaths:
+                populationMask.Add(maskPath)
 
-        usdStage = Usd.Stage.OpenMasked(rootLayer, sessionLayer, resolverContext, populationMask)
-    else:
-        usdStage = Usd.Stage.Open(rootLayer, sessionLayer, resolverContext)
+            usdStage = Usd.Stage.OpenMasked(rootLayer, sessionLayer, resolverContext, populationMask)
+        else:
+            usdStage = Usd.Stage.Open(rootLayer, sessionLayer, resolverContext)
 
     if not usdStage:
         _Err('Could not open USD stage: %s' % args.usdFilePath)
         return 1
+
+    if traceCollector and args.splitTraces:
+        _WriteTraceForPhase(traceCollector, args.traceFormat,
+                            args.traceToFile, 'stage_open')
 
     UsdAppUtils.framesArgs.ValidateCmdlineArgs(parser, args, usdStage,
         frameFormatArgName='outputImagePath')
@@ -369,31 +451,49 @@ def main() -> int:
     rendererPluginId = UsdAppUtils.rendererArgs.GetPluginIdFromArgument(
         rendererName) or ''
 
-    # Initialize FrameRecorder 
-    frameRecorder = UsdAppUtils.FrameRecorder(
-        rendererPluginId, args.gpuEnabled, args.drawModeEnabled)
-    if args.rpPrimPath:
-        frameRecorder.SetActiveRenderPassPrimPath(args.rpPrimPath)
-    if args.rsPrimPath:
-        frameRecorder.SetActiveRenderSettingsPrimPath(args.rsPrimPath)
-    frameRecorder.SetImageWidth(args.imageWidth)
-    frameRecorder.SetComplexity(args.complexity.value)
-    frameRecorder.SetCameraLightEnabled(args.cameraLightEnabled)
-    frameRecorder.SetColorCorrectionMode(args.colorCorrectionMode)
-    frameRecorder.SetIncludedPurposes(purposes)
-    frameRecorder.SetDomeLightVisibility(args.domeLightVisibility)
-    frameRecorder.SetPrimaryCameraPrimPath(usdCamera.GetPath())
+    # Initialize FrameRecorder.
+    # The trace scope below captures the cost of creating the renderer and
+    # the scene index graph. However, because the USD stage isn't provided
+    # until the Record() call, it does not capture the cost of processing the
+    # USD stage.
+    #
+    with _TraceScope('Initialize FrameRecorder', traceCollector):
+        frameRecorder = UsdAppUtils.FrameRecorder(
+            rendererPluginId, args.gpuEnabled, args.drawModeEnabled,
+        ["--delegate-options", args.delegateOptions] if args.delegateOptions else [])
+        if args.rpPrimPath:
+            frameRecorder.SetActiveRenderPassPrimPath(args.rpPrimPath)
+        if args.rsPrimPath:
+            frameRecorder.SetActiveRenderSettingsPrimPath(args.rsPrimPath)
+        frameRecorder.SetImageWidth(args.imageWidth)
+        frameRecorder.SetComplexity(args.complexity.value)
+        frameRecorder.SetCameraLightEnabled(args.cameraLightEnabled)
+        frameRecorder.SetColorCorrectionMode(args.colorCorrectionMode)
+        frameRecorder.SetIncludedPurposes(purposes)
+        frameRecorder.SetDomeLightVisibility(args.domeLightVisibility)
+        frameRecorder.SetPrimaryCameraPrimPath(usdCamera.GetPath())
+
+    if traceCollector and args.splitTraces:
+        _WriteTraceForPhase(traceCollector, args.traceFormat,
+                            args.traceToFile, 'hydra_setup')
 
     # XXX Disabled to reduce noise.
     # _Msg('Camera: %s' % usdCamera.GetPath().pathString)
     # _Msg('Renderer plugin: %s' % frameRecorder.GetCurrentRendererId())
 
     # Record requested frames.
+    # The trace scope below captures the the bulk of the work involved:
+    # - Traversal of the USD stage to generate Hydra added notices.
+    # - Notice processing by scene indexes in the graph.
+    # - Renderer execution (syncing prims and rendering).
+    #
     for timeCode in args.frames:
         _Msg('Recording time code: %f' % timeCode)
         outputImagePath = args.outputImagePath.format(frame=timeCode)
         try:
-            frameRecorder.Record(usdStage, usdCamera, timeCode, outputImagePath)
+            with _TraceScope('Record Frame %s' % timeCode, traceCollector):
+                frameRecorder.Record(
+                    usdStage, usdCamera, timeCode, outputImagePath)
         except Tf.ErrorException as e:
             if args.abortOnError:
                 _Err("Recording aborted due to the following failure at "
@@ -404,19 +504,25 @@ def main() -> int:
                 _Msg("Errors encountered at time code {0}: "
                      "{1}".format(timeCode, str(e)))
 
+        if traceCollector and args.splitTraces:
+            _WriteTraceForPhase(traceCollector, args.traceFormat,
+                                args.traceToFile,
+                                'frame_{:d}'.format(int(timeCode)))
+
     # End tracing and report results.
     if traceCollector:
         traceCollector.enabled = False
-        if args.traceFormat == 'trace':
-            Trace.Reporter.globalReporter.Report(
-                args.traceToFile)
-        elif args.traceFormat == 'chrome':
-            Trace.Reporter.globalReporter.ReportChromeTracingToFile(
-                args.traceToFile)
-        else:
-            Tf.RaiseCodingError("Invalid trace format option provided: %s -"
-                    "trace/chrome are the valid options" %
-                    args.traceFormat)
+        if not args.splitTraces:
+            if args.traceFormat == 'trace':
+                Trace.Reporter.globalReporter.Report(
+                    args.traceToFile)
+            elif args.traceFormat == 'chrome':
+                Trace.Reporter.globalReporter.ReportChromeTracingToFile(
+                    args.traceToFile)
+            else:
+                Tf.RaiseCodingError("Invalid trace format option provided: %s -"
+                        "trace/chrome are the valid options" %
+                        args.traceFormat)
     if args.memstats:
         _DumpMallocTags(usdStage, programName)
 

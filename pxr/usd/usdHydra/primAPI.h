@@ -37,7 +37,8 @@ class SdfAssetPath;
 ///
 /// Provides Hydra-specific prim settings.
 ///
-class UsdHydraPrimAPI : public UsdAPISchemaBase
+class USDHYDRA_API_TYPE UsdHydraPrimAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

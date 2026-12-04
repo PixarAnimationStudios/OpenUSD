@@ -19,10 +19,34 @@
 #include "pxr/imaging/hd/task.h"
 #include "pxr/imaging/hd/tokens.h"
 
+#include "pxr/base/arch/defines.h"
+
+#include <chrono>
+#include <ctime>
+#include <iomanip>
 #include <sstream>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+static std::string
+_GetTimestamp()
+{
+    using namespace std::chrono;
+    const auto now = system_clock::now();
+    const auto ms = duration_cast<milliseconds>(
+        now.time_since_epoch()) % 1000;
+    const std::time_t t = system_clock::to_time_t(now);
+    std::tm tm = {};
+#if defined(ARCH_OS_WINDOWS)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    std::ostringstream oss;
+    oss << std::put_time(&tm, "%H:%M:%S")
+        << '.' << std::setfill('0') << std::setw(3) << ms.count();
+    return oss.str();
+}
 
 HdEngine::HdEngine()
  : _taskContext()
@@ -85,6 +109,9 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
     // as the render delegate. For example some tasks use Hgi.
     _taskContext[HdTokens->drivers] = VtValue(index->GetDrivers());
 
+    HdRenderDelegate *renderDelegate = index->GetRenderDelegate();
+    renderDelegate->BeginExecute();
+
     // --------------------------------------------------------------------- //
     // DATA DISCOVERY PHASE
     // --------------------------------------------------------------------- //
@@ -100,8 +127,9 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
     TF_DEBUG(HD_ENGINE_PHASE_INFO).Msg(
             "\n"
             "==============================================================\n"
-            "      HdEngine [Data Discovery Phase](RenderIndex::SyncAll)   \n"
-            "--------------------------------------------------------------\n");
+            "  HdEngine [Data Discovery Phase](RenderIndex::SyncAll)  %s\n"
+            "--------------------------------------------------------------\n",
+            _GetTimestamp().c_str());
     index->SyncAll(tasks, &_taskContext);
 
     const size_t numTasks = tasks->size();
@@ -123,8 +151,9 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
     TF_DEBUG(HD_ENGINE_PHASE_INFO).Msg(
             "\n"
             "==============================================================\n"
-            "             HdEngine [Prepare Phase](Task::Prepare)          \n"
-            "--------------------------------------------------------------\n");
+            "          HdEngine [Prepare Phase](Task::Prepare)  %s\n"
+            "--------------------------------------------------------------\n",
+            _GetTimestamp().c_str());
     {
         TRACE_FUNCTION_SCOPE("Task Prepare");
         for (size_t taskNum = 0; taskNum < numTasks; ++taskNum) {
@@ -144,9 +173,9 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
     TF_DEBUG(HD_ENGINE_PHASE_INFO).Msg(
             "\n"
             "==============================================================\n"
-            " HdEngine [Data Commit Phase](RenderDelegate::CommitResources)\n"
-            "--------------------------------------------------------------\n");
-    HdRenderDelegate *renderDelegate = index->GetRenderDelegate();
+            " HdEngine [Data Commit Phase](RenderDelegate::CommitResources)  %s\n"
+            "--------------------------------------------------------------\n",
+            _GetTimestamp().c_str());
     renderDelegate->CommitResources(&index->GetChangeTracker());
 
     // --------------------------------------------------------------------- //
@@ -159,8 +188,9 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
         TF_DEBUG(HD_ENGINE_PHASE_INFO).Msg(
             "\n"
             "==============================================================\n"
-            "             HdEngine [Execute Phase](Task::Execute)          \n"
-            "--------------------------------------------------------------\n");
+            "          HdEngine [Execute Phase](Task::Execute)  %s\n"
+            "--------------------------------------------------------------\n",
+            _GetTimestamp().c_str());
 
         for (size_t taskNum = 0; taskNum < numTasks; ++taskNum) {
             const HdTaskSharedPtr &task = (*tasks)[taskNum];
@@ -168,6 +198,8 @@ HdEngine::Execute(HdRenderIndex *index, HdTaskSharedPtrVector *tasks)
             task->Execute(&_taskContext);
         }
     }
+
+    renderDelegate->EndExecute();
 }
 
 void

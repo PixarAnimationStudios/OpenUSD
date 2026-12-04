@@ -15,6 +15,7 @@ pxr_library(hgiGL
         hgi
         tf
         trace
+        work
 
     PRIVATE_CLASSES
         conversions
@@ -57,11 +58,6 @@ endif()
 
 if (APPLE)
     message(STATUS "Skipping ${PXR_PACKAGE} tests because they are currently unsupported on macOS")
-    return()
-endif()
-
-if (WIN32)
-    message(STATUS "Skipping ${PXR_PACKAGE} tests because they are currently unsupported on Windows")
     return()
 endif()
 

@@ -60,7 +60,6 @@ namespace
 
 static TsKnot* _WrapInit(
     const std::string &typeName,
-    const object &curveType,
     const object &time,
     const object &nextInterp,
     const object &value,
@@ -84,7 +83,6 @@ static TsKnot* _WrapInit(
     TsKnot *knot = new TsKnot(valueType);
 
     // Set fixed-type parameters.
-    SET(knot, SetCurveType, TsCurveType, curveType);  // deprecated
     SET(knot, SetTime, TsTime, time);
     SET(knot, SetNextInterpolation, TsInterpMode, nextInterp);
     SET(knot, SetCustomData, VtDictionary, customData);
@@ -141,6 +139,13 @@ static std::string _WrapGetValueTypeName(
     return Ts_GetTypeNameFromType(knot.GetValueType());
 }
 
+// Add a wrapper to disambiguate between GetCustomDataByKey overloads.
+static VtValue _WrapGetCustomDataByKey(
+    const TsKnot& knot,
+    const std::string& keyPath)
+{
+    return knot.GetCustomDataByKey(keyPath);
+}
 
 namespace
 {
@@ -192,7 +197,6 @@ void wrapKnot()
                 &_WrapInit,
                 default_call_policies(),
                 (arg("typeName") = "double",
-                 arg("curveType") = object(),
                  arg("time") = object(),
                  arg("nextInterp") = object(),
                  arg("value") = object(),
@@ -225,9 +229,6 @@ void wrapKnot()
         .def("GetPreValue", WRAP_GETTER(PreValue))
         .def("ClearPreValue", &This::ClearPreValue)
 
-        .def("SetCurveType", &This::SetCurveType)       // deprecated
-        .def("GetCurveType", &This::GetCurveType)       // deprecated
-
         .def("SetPreTanWidth", &This::SetPreTanWidth)
         .def("GetPreTanWidth", &This::GetPreTanWidth)
         .def("SetPreTanSlope", WRAP_SETTER(PreTanSlope))
@@ -245,7 +246,7 @@ void wrapKnot()
         .def("SetCustomData", &This::SetCustomData)
         .def("GetCustomData", &This::GetCustomData)
         .def("SetCustomDataByKey", &This::SetCustomDataByKey)
-        .def("GetCustomDataByKey", &This::GetCustomDataByKey)
+        .def("GetCustomDataByKey", &_WrapGetCustomDataByKey)
 
         .def("UpdateTangents", &_WrapUpdateTangents,
              (arg("prevKnot"),

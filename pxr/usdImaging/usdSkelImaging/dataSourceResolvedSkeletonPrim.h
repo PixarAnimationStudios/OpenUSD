@@ -50,6 +50,8 @@ public:
     /// instancer instead if it exists.
     VtArray<SdfPath> GetAnimationSource() const;
 
+    HdDurationArrayDataSourceHandle GetAnimationOffset() const;
+
     /// Schema(s) from skelAnimation at GetAnimationSource().
     VtArray<UsdSkelImagingAnimationSchema> GetAnimationSchema() const;
 
@@ -180,6 +182,23 @@ private:
     };
     _SkelGuideDataCache _skelGuideDataCache;
 
+    // Number of blend shapes authored on each animation schema from
+    // GetAnimationSchema(). blendShapes is declared uniform in the UsdSkel
+    // schema, so this is time-invariant and can be shared by every
+    // blendShapeRanges computation.
+    class _BlendShapeCountsCache
+        : public UsdSkelImagingSharedPtrThunk<std::vector<size_t>>
+    {
+    public:
+        _BlendShapeCountsCache(
+            UsdSkelImagingDataSourceResolvedSkeletonPrim * resolvedSkeleton);
+    protected:
+        Handle _Compute() override;
+    private:
+        UsdSkelImagingDataSourceResolvedSkeletonPrim * const _resolvedSkeleton;
+    };
+    mutable _BlendShapeCountsCache _blendShapeCountsCache;
+
     // Converts rest transforms to VtArray<GfMatrix4f>.
     //
     // Note that rest transforms is only needed if there is no animation or the
@@ -193,7 +212,8 @@ private:
     UsdSkelImagingDataSourceXformResolver _xformResolver;
 
     // Paths of skel animation prims bound to the instancer.
-    // They came in as skel:animationSource primvar on the instancer.
+    // They came in as sources attribute on the instancer 
+    // skelAnimationSources schema.
     const VtArray<SdfPath> _instanceAnimationSources;
     // Animation schema from the above skel animation prims.
     const VtArray<UsdSkelImagingAnimationSchema> _instanceAnimationSchemas;

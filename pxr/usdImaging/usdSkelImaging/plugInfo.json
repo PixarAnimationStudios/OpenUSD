@@ -39,6 +39,13 @@
                         "isInternal": true,
                         "primTypeName": "BlendShape"
                     },
+                    "UsdSkelImagingInstancedAnimationSourcesAPIAdapter": {
+                        "bases": [
+                            "UsdImagingAPISchemaAdapter"
+                        ],
+                        "isInternal": true,
+                        "apiSchemaName": "SkelInstancedAnimationSourcesAPI"
+                    },
                     "UsdSkelImagingResolvingSceneIndexPlugin": {
                         "bases": [
                             "UsdImagingSceneIndexPlugin"

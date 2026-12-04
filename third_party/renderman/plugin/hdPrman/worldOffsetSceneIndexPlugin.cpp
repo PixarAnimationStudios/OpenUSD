@@ -490,7 +490,9 @@ protected:
                     // ri:trace:worldoffset.
                     dirtiedEntries->push_back({ 
                         path, 
-                        HdRenderSettingsSchema::GetNamespacedSettingsLocator() 
+                        HdContainerDataSourceEditor::ComputeDirtyLocators(
+                            HdRenderSettingsSchema::
+                                GetNamespacedSettingsLocator() )
                     });
                 }
             }
@@ -579,7 +581,7 @@ protected:
             if (offsetDidChange) {
                 _ComputeDirtiedPrims(&extraDirtiedEntries);
             }
-    }
+        }
 
         _SendPrimsDirtied(entries);
         _SendPrimsDirtied(extraDirtiedEntries);
