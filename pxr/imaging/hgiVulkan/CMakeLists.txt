@@ -7,6 +7,24 @@ if (NOT ${PXR_BUILD_GPU_SUPPORT} OR NOT ${PXR_ENABLE_VULKAN_SUPPORT})
     return()
 endif()
 
+if (${PXR_ENABLE_VULKAN_DEBUG_WINDOW})
+    if (UNIX AND NOT APPLE)
+        find_package(X11 REQUIRED)
+        set(VULKAN_DEBUG_WINDOW_LIBS ${X11_LIBRARIES})
+    endif()
+    list(APPEND DEBUG_TOOLS "debugTooling/debugWindow")
+else()
+    set(VULKAN_DEBUG_WINDOW_LIBS "")
+endif()
+
+if (PXR_RENDERDOC_INCLUDE_PATH)
+    list(APPEND DEBUG_TOOLS "debugTooling/renderdoc")
+endif()
+
+if (PXR_NSIGHT_INCLUDE_PATH)
+    list(APPEND DEBUG_TOOLS "debugTooling/nsightGraphics")
+endif()
+
 pxr_library(hgiVulkan
     LIBRARIES
         arch
@@ -14,6 +32,7 @@ pxr_library(hgiVulkan
         tf
         trace
         ${VULKAN_LIBS}
+        ${VULKAN_DEBUG_WINDOW_LIBS}
 
     PUBLIC_CLASSES
         blitCmds
@@ -24,6 +43,7 @@ pxr_library(hgiVulkan
         computeCmds
         computePipeline
         conversions
+        debugTool
         descriptorSetLayouts
         device
         diagnostic
@@ -42,6 +62,11 @@ pxr_library(hgiVulkan
         shaderSection
         texture
         vk_mem_alloc
+        ${DEBUG_TOOLS}
+
+    INCLUDE_DIRS
+        ${PXR_RENDERDOC_INCLUDE_PATH}
+        ${PXR_NSIGHT_INCLUDE_PATH}
 
     PUBLIC_HEADERS
         api.h
@@ -52,6 +77,13 @@ pxr_library(hgiVulkan
 
     RESOURCE_FILES
         plugInfo.json
+)
+
+target_compile_definitions(hgiVulkan
+    PRIVATE
+        HGI_DEBUGTOOLING_RENDERDOC=$<BOOL:${PXR_RENDERDOC_INCLUDE_PATH}>
+        HGI_DEBUGTOOLING_NSIGHT=$<BOOL:${PXR_NSIGHT_INCLUDE_PATH}>
+        HGI_DEBUGTOOLING_DEBUG_WINDOW=$<BOOL:${PXR_ENABLE_VULKAN_DEBUG_WINDOW}>
 )
 
 if (${PXR_HEADLESS_TEST_MODE})

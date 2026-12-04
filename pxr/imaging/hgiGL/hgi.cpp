@@ -245,6 +245,12 @@ HgiGL::GetAPIName() const {
     return HgiTokens->OpenGL;
 }
 
+std::string
+HgiGL::GetDebugToolName() const
+{
+    return "";
+}
+
 HgiGLCapabilities const*
 HgiGL::GetCapabilities() const
 {

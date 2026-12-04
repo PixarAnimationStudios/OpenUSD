@@ -1340,6 +1340,16 @@ UsdImagingGLEngine::GetRendererHgiDisplayName() const
     return _hgi->GetAPIName();
 }
 
+std::string
+UsdImagingGLEngine::GetRendererHgiDebugTool() const
+{
+    if (!_hgi) {
+        return "";
+    }
+
+    return _hgi->GetDebugToolName();
+}
+
 bool
 UsdImagingGLEngine::GetGPUEnabled() const
 {

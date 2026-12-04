@@ -14,6 +14,7 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+class HgiVulkan;
 class HgiVulkanCommandBuffer;
 class HgiVulkanDevice;
 class HgiVulkanInstance;
@@ -26,6 +27,11 @@ bool HgiVulkanIsDebugEnabled();
 /// Returns true if validation is enabled (HGIVULKAN_DEBUG==1)
 HGIVULKAN_API
 bool HgiVulkanIsValidationEnabled();
+
+/// Returns true if debug window is enabled
+// (HGIVULKAN_ENABLE_DEBUG_WINDOW=1 && HGIVULKAN_DEBUG=1)
+HGIVULKAN_API
+bool HgiVulkanDebugWindowEnabled();
 
 /// Setup vulkan debug callbacks
 HGIVULKAN_API

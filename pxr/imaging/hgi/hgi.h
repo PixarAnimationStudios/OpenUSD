@@ -299,6 +299,11 @@ public:
     HGI_API
     virtual TfToken const& GetAPIName() const = 0;
 
+    /// Return the name of the debug tool in use (e.g. "Renderdoc")
+    /// Thread safety: This call is thread safe.
+    HGI_API
+    virtual std::string GetDebugToolName() const = 0;
+
     /// Returns the device-specific capabilities structure.
     /// Thread safety: This call is thread safe.
     HGI_API

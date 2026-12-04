@@ -145,6 +145,7 @@ void wrapEngine()
             .def("GetRendererDisplayName", &This::GetRendererDisplayName)
             .staticmethod("GetRendererDisplayName")
             .def("GetRendererHgiDisplayName", &This::GetRendererHgiDisplayName)
+            .def("GetRendererHgiDebugTool", &This::GetRendererHgiDebugTool)
             .def("GetCurrentRendererId", &This::GetCurrentRendererId)
             .def("SetRendererPlugin", &This::SetRendererPlugin)
             .def("GetRendererAovs", &This::GetRendererAovs,

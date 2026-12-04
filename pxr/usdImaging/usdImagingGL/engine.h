@@ -473,6 +473,12 @@ public:
     USDIMAGINGGL_API
     std::string GetRendererHgiDisplayName() const;
 
+    /// Return the user-friendly information about active debugging tools.
+    /// For example: RenderDoc, NSight, Metal Debugger. This is only available
+    /// if a render plugin was set and it uses Hgi.
+    USDIMAGINGGL_API
+    std::string GetRendererHgiDebugTool() const;
+
     /// Return if the GPU is enabled and can be used for any rendering tasks.
     USDIMAGINGGL_API
     bool GetGPUEnabled() const;

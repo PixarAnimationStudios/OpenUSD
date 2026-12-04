@@ -498,6 +498,10 @@ class StageView(QGLWidget):
         return self._rendererHgiDisplayName
 
     @property
+    def rendererHgiDebugTool(self):
+        return self._rendererHgiDebugTool
+
+    @property
     def rendererAovName(self):
         return self._rendererAovName
 
@@ -664,6 +668,8 @@ class StageView(QGLWidget):
         self._rendererDisplayName = self.GetRendererDisplayName(rendererId)
         self._rendererHgiDisplayName = (
             self.GetRendererHgiDisplayName())
+        self._rendererHgiDebugTool = (
+            self.GetRendererHgiDebugTool())
         self._rendererAovName = "color"
         self._renderPauseState = False
         self._renderStopState = False
@@ -695,6 +701,12 @@ class StageView(QGLWidget):
     def GetRendererHgiDisplayName(self):
         if self._renderer:
             return self._renderer.GetRendererHgiDisplayName()
+        else:
+            return ""
+
+    def GetRendererHgiDebugTool(self):
+        if self._renderer:
+            return self._renderer.GetRendererHgiDebugTool()
         else:
             return ""
 
@@ -1671,6 +1683,9 @@ class StageView(QGLWidget):
 
         if self._rendererHgiDisplayName:
             toPrint["  Hgi"] = self._rendererHgiDisplayName
+
+        if self._rendererHgiDebugTool:
+            toPrint["Debug"] = self._rendererHgiDebugTool
 
         if self._rendererAovName != "color":
             toPrint["  AOV"] = self._rendererAovName

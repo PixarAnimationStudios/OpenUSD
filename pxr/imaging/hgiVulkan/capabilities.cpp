@@ -147,7 +147,8 @@ _SupportsHostAccessibleDeviceMemory(
 HgiVulkanCapabilities::HgiVulkanCapabilities(HgiVulkanDevice* device)
     : supportsTimeStamps(false),
     supportsNativeInterop(false),
-    supportsHostImageCopy(false)
+    supportsHostImageCopy(false),
+    supportsNativeWindow(false)
 {
     VkPhysicalDevice physicalDevice = device->GetVulkanPhysicalDevice();
 
