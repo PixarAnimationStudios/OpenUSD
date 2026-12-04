@@ -109,12 +109,15 @@ HdSt_BasisCurvesIndexBuilderComputation::_BuildLineSegmentIndexArray()
     //       modes where each pair of adjacent vertices form a line.
     const TfToken basis = _topology->GetCurveBasis();
     const TfToken wrap = _topology->GetCurveWrap();
-    // Skip first and last segments for catRom when not using pinned wrap mode
-    // since the curve interpolates at all except the end points.
+    // A nonperiodic bspline or catmullRom curve starts and ends short of
+    // its end control points: at the second and second-to-last ones for
+    // catmullRom, and near them for bspline. Skipping the first and last
+    // segments keeps the drawn line from running past the ends of the curve.
     const bool skipFirstAndLastSegs =
-        (basis == HdTokens->catmullRom ||
+        (basis == HdTokens->bSpline ||
+         basis == HdTokens->catmullRom ||
          basis == HdTokens->centripetalCatmullRom) &&
-         wrap != HdTokens->pinned;
+        wrap == HdTokens->nonperiodic;
 
     std::vector<GfVec2i> indices;
     // primIndices stores the curve index that generated each line segment.
