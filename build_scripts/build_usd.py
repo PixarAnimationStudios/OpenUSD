@@ -1663,23 +1663,10 @@ def InstallMaterialX(context, force, buildArgs):
         cmakeOptions = ['-DMATERIALX_BUILD_TESTS=OFF']
 
         if MacOSTargetEmbedded(context):
-            # The materialXShaderGen in hdSt assumes the GLSL shadergen is
-            # available but MaterialX intertwines GLSL shadergen support with
-            # also requiring rendering support.
             cmakeOptions.extend([
                 '-DMATERIALX_BUILD_GEN_MSL=ON',
                 '-DMATERIALX_BUILD_GEN_GLSL=ON',
                 '-DMATERIALX_BUILD_IOS=ON'])
-            PatchFile("CMakeLists.txt",
-                      [('    set(MATERIALX_BUILD_GEN_GLSL OFF)',
-                        '    set(MATERIALX_BUILD_GEN_GLSL ON)'),
-                       ('    if (MATERIALX_BUILD_GEN_GLSL)\n' +
-                        '        add_subdirectory(source/MaterialXRenderGlsl)\n' +
-                        '    endif()',
-                        '    if (MATERIALX_BUILD_GEN_GLSL AND NOT MATERIALX_BUILD_IOS)\n' +
-                        '        add_subdirectory(source/MaterialXRenderGlsl)\n' +
-                        '    endif()')
-                       ], multiLineMatches=True)
         if MacOS() and context.buildAppleFramework:
             cmakeOptions.extend(["-DMATERIALX_BUILD_SHARED_LIBS=OFF"])
         else:
