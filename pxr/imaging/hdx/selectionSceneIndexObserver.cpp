@@ -7,16 +7,24 @@
 #include "pxr/imaging/hdx/selectionSceneIndexObserver.h"
 
 #include "pxr/imaging/hd/dataSourceTypeDefs.h"
+#include "pxr/imaging/hd/instanceSchema.h"
+#include "pxr/imaging/hd/instancedBySchema.h"
 #include "pxr/imaging/hd/instanceIndicesSchema.h"
 #include "pxr/imaging/hd/instancerTopologySchema.h"
 #include "pxr/imaging/hd/sceneIndex.h"
+#include "pxr/imaging/hd/sceneIndexPrimView.h"
 #include "pxr/imaging/hd/selectionSchema.h"
 #include "pxr/imaging/hd/selectionsSchema.h"
+#include "pxr/imaging/hd/tokens.h"
 #include "pxr/base/work/loops.h"
 
 #include "pxr/base/trace/trace.h"
 
+#include <algorithm>
+#include <map>
 #include <mutex>
+#include <numeric>
+#include <optional>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -85,6 +93,16 @@ private:
     std::optional<VtIntArray> _ids;
 };
 
+// [0, 1, ..., n - 1]
+//
+VtIntArray
+_Range(const int n)
+{
+    VtIntArray result(n);
+    std::iota(result.begin(), result.end(), 0);
+    return result;
+}
+
 void
 _AddPrimToSelection(
     const SdfPath &primPath,
@@ -120,7 +138,7 @@ _AddPrimToSelection(
     
 }
 
-static void
+static bool
 _AddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
@@ -139,18 +157,23 @@ _PopulateFromSceneIndex(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &path,
     HdSelectionSharedPtr const &result,
+    SdfPathSet * const primsWithSelectionsSchema,
     std::mutex &resultMutex)
 {
     TRACE_FUNCTION();
 
-    _AddToSelection(sceneIndex, path, result, resultMutex);
+    if (_AddToSelection(sceneIndex, path, result, resultMutex)) {
+        std::unique_lock lock(resultMutex);
+        primsWithSelectionsSchema->insert(path);
+    }
     const SdfPathVector childPaths = sceneIndex->GetChildPrimPaths(path);
     if (!childPaths.empty()) {
         WorkParallelForEach(
             childPaths.begin(), childPaths.end(),
             [&](SdfPath const& childPath) {
                 _PopulateFromSceneIndex(
-                    sceneIndex, childPath, result, resultMutex);
+                    sceneIndex, childPath, result, primsWithSelectionsSchema,
+                    resultMutex);
             });
     }
 }
@@ -173,13 +196,15 @@ HdxSelectionSceneIndexObserver::SetSceneIndex(
 
     _sceneIndex = sceneIndex;
     _selection = std::make_shared<HdSelection>();
+    _primsWithSelectionsSchema.clear();
     _dirtiedPrims.clear();
 
     if (_sceneIndex) {
         sceneIndex->AddObserver(self);
         std::mutex resultMutex;
         _PopulateFromSceneIndex(
-            sceneIndex, SdfPath::AbsoluteRootPath(), _selection, resultMutex);
+            sceneIndex, SdfPath::AbsoluteRootPath(), _selection,
+            &_primsWithSelectionsSchema, resultMutex);
     }
     
     _version++;
@@ -202,11 +227,13 @@ HdxSelectionSceneIndexObserver::GetSelection()
 }
 
 //
-// Wraps HdInstancerTopologySchema::ComputeInstanceIndicesForProto.
+// Returns the path of the prototype with the given index and the result
+// of HdInstancerTopologySchema::ComputeInstanceIndicesForProto for it.
+// The path is empty if there is no such prototype.
 //
 static
-VtIntArray
-_GetInstanceIndicesForPrototypeIndex(
+std::pair<SdfPath, VtIntArray>
+_GetPrototypeAndInstanceIndices(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &instancerPath,
     const int prototypeIndex)
@@ -229,8 +256,11 @@ _GetInstanceIndicesForPrototypeIndex(
         return {};
     }
 
-    return instancerTopologySchema.ComputeInstanceIndicesForProto(
-        prototypes[prototypeIndex]);
+    const SdfPath &prototype = prototypes[prototypeIndex];
+
+    return {
+        prototype,
+        instancerTopologySchema.ComputeInstanceIndicesForProto(prototype) };
 }
 
 //
@@ -261,10 +291,10 @@ _GetInstanceIndicesForPrototype(
         return { };
     }
 
-    return _GetInstanceIndicesForPrototypeIndex(
+    return _GetPrototypeAndInstanceIndices(
         sceneIndex,
         instancerPath,
-        prototypeIndexDs->GetTypedValue(0.0f));
+        prototypeIndexDs->GetTypedValue(0.0f)).second;
 }
 
 //
@@ -385,7 +415,254 @@ _GetEncodedSelectedNestedInstanceIds(
     return encodedNestedInstanceIds;
 }
 
-// Given one of the data sources under the selections locator
+// If the prim at path is the root of a prototype of an instancer
+// (that is the prim's instancedBy:prototypeRoots contains the prim
+// itself), return the number of instances of the prototype.
+//
+// Returns 0 if the instancer has instance locations (the instances are
+// selected through the prims at the instance locations instead).
+//
+// Returns std::nullopt if the prim is not a prototype root.
+//
+static
+std::optional<int>
+_GetNumInstancesIfPrototypeRoot(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const SdfPath &primPath,
+    HdContainerDataSourceHandle const &primSource)
+{
+    const HdInstancedBySchema instancedBySchema =
+        HdInstancedBySchema::GetFromParent(primSource);
+    HdPathArrayDataSourceHandle const instancersDs =
+        instancedBySchema.GetPaths();
+    HdPathArrayDataSourceHandle const prototypeRootsDs =
+        instancedBySchema.GetPrototypeRoots();
+    if (!instancersDs || !prototypeRootsDs) {
+        return std::nullopt;
+    }
+
+    const VtArray<SdfPath> prototypeRoots =
+        prototypeRootsDs->GetTypedValue(0.0f);
+    if (prototypeRoots.empty()) {
+        return std::nullopt;
+    }
+    if (prototypeRoots[0] != primPath) {
+        return std::nullopt;
+    }
+
+    const VtArray<SdfPath> instancers = instancersDs->GetTypedValue(0.0f);
+    if (instancers.empty()) {
+        return std::nullopt;
+    }
+    // TODO: In the future, we need to support multiple instancers
+    // in the instanced by schema.
+    const SdfPath &instancer = instancers[0];
+
+    const HdInstancerTopologySchema instancerTopologySchema =
+        HdInstancerTopologySchema::GetFromParent(
+            sceneIndex->GetPrim(instancer).dataSource);
+
+    if (instancerTopologySchema.GetInstanceLocations()) {
+        return 0;
+    }
+
+    return
+        instancerTopologySchema.ComputeInstanceIndicesForProto(primPath).size();
+}
+
+static
+void
+_ExpandAndAddToSelection(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const SdfPath &primPath,
+    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    HdSelectionSharedPtr const &result,
+    std::mutex &resultMutex);
+
+// Add all instances of all prototypes of the given instancer to result.
+//
+// If the instancer has instance locations (e.g., an instancer realizing
+// native instances), nothing is added: the instances are selected through
+// the prims at the instance locations.
+//
+// See EncodedNestedInstanceIds for encodedNestedInstanceIds.
+//
+static
+void
+_ProcessInstancer(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
+    HdContainerDataSourceHandle const &instancerSource,
+    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    HdSelectionSharedPtr const &result,
+    std::mutex &resultMutex)
+{
+    const HdInstancerTopologySchema schema =
+        HdInstancerTopologySchema::GetFromParent(instancerSource);
+    if (schema.GetInstanceLocations()) {
+        return;
+    }
+
+    HdPathArrayDataSourceHandle const prototypesDs = schema.GetPrototypes();
+    if (!prototypesDs) {
+        return;
+    }
+
+    const VtArray<SdfPath> prototypes = prototypesDs->GetTypedValue(0.0f);
+    for (const SdfPath &prototype : prototypes) {
+        const int numInstances =
+            schema.ComputeInstanceIndicesForProto(prototype).size();
+        if (numInstances > 0) {
+            _ExpandAndAddToSelection(
+                sceneIndex,
+                prototype,
+                encodedNestedInstanceIds.AppendInnerInstanceIds(
+                    _Range(numInstances),
+                    numInstances),
+                result,
+                resultMutex);
+        }
+    }
+}
+
+// Add prim at path and its namespace descendants to result.
+//
+// If a descendant is an instancer without instance locations (e.g., a
+// point instancer), all instances of all its prototypes are added.
+// If a descendant is an instance (e.g., a native instance), the
+// respective instance of the prototype is added.
+// If a descendant is a prototype root of an instancer without instance
+// locations, all instances of the prototype are added. Other prototype
+// roots are skipped.
+//
+// See EncodedNestedInstanceIds for encodedNestedInstanceIds.
+//
+static
+void
+_ExpandAndAddToSelection(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const SdfPath &primPath,
+    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    HdSelectionSharedPtr const &result,
+    std::mutex &resultMutex)
+{
+    TRACE_FUNCTION();
+
+    using InstancerAndPrototypeIndex = std::pair<SdfPath, int>;
+
+    // Instance indices of the instances we encountered during traversal
+    // aggregated by instancer and prototype index.
+    std::map<InstancerAndPrototypeIndex, VtIntArray>
+        instancerAndPrototypeIndexToInstanceIndices;
+
+    HdSceneIndexPrimView view(sceneIndex, primPath);
+    for (auto it = view.begin(); it != view.end(); ++it) {
+        const SdfPath &descendantPath = *it;
+        const HdSceneIndexPrim prim = sceneIndex->GetPrim(descendantPath);
+
+        // Check whether we hit the root of a prototype of an instancer
+        // (e.g., a prototype of a point instancer which is not necessarily
+        // a namespace descendant of the point instancer).
+        //
+        // Note that we do not check primPath itself: if we got here
+        // through an instancer or an instance, encodedNestedInstanceIds
+        // already contains the instance ids for this instancer.
+        // Similarly, if the selection was authored on the prototype root,
+        // its nestedInstanceIndices include the instance indices.
+        //
+        // Note that this check needs to happen before the instance check
+        // below since a prototype root can also be an instance (e.g., a
+        // point instancer prototype that is a native instance).
+        //
+        // Prototype roots of instancers with instance locations (or
+        // prototypes without any instances) are skipped: the former are
+        // selected through the prims at the instance locations (see
+        // HdSelectionSchema::GetIncludeNamespaceDescendants).
+        if (descendantPath != primPath) {
+            if (const std::optional<int> numInstances =
+                    _GetNumInstancesIfPrototypeRoot(
+                        sceneIndex, descendantPath, prim.dataSource)) {
+                if (*numInstances > 0) {
+                    _ExpandAndAddToSelection(
+                        sceneIndex,
+                        descendantPath,
+                        encodedNestedInstanceIds.AppendInnerInstanceIds(
+                            _Range(*numInstances),
+                            *numInstances),
+                        result,
+                        resultMutex);
+                }
+                it.SkipDescendants();
+                continue;
+            }
+        }
+
+        if (prim.primType == HdPrimTypeTokens->instancer) {
+            _ProcessInstancer(
+                sceneIndex,
+                prim.dataSource,
+                encodedNestedInstanceIds,
+                result,
+                resultMutex);
+            // Note that the prototypes of the instancer are typically
+            // namespace descendants of the instancer. We skip them since
+            // they need to be selected with the appropriate instance ids.
+            it.SkipDescendants();
+            continue;
+        }
+        if (const HdInstanceSchema schema =
+                HdInstanceSchema::GetFromParent(prim.dataSource)) {
+            const HdPathDataSourceHandle instancerDs =
+                schema.GetInstancer();
+            const HdIntDataSourceHandle prototypeIndexDs =
+                schema.GetPrototypeIndex();
+            const HdIntDataSourceHandle instanceIndexDs =
+                schema.GetInstanceIndex();
+            if (instancerDs && prototypeIndexDs && instanceIndexDs) {
+                const SdfPath instancer = instancerDs->GetTypedValue(0.0f);
+                const int prototypeIndex =
+                    prototypeIndexDs->GetTypedValue(0.0f);
+                const int instanceIndex = instanceIndexDs->GetTypedValue(0.0f);
+
+                instancerAndPrototypeIndexToInstanceIndices[
+                    { instancer, prototypeIndex }].push_back(instanceIndex);
+            }
+        }
+
+        if (HdPrimTypeIsGprim(prim.primType)) {
+            _AddPrimToSelection(
+                descendantPath,
+                encodedNestedInstanceIds,
+                result,
+                resultMutex);
+        }
+    }
+
+    for (const auto &[instancerAndPrototypeIndex, instanceIndices] :
+             instancerAndPrototypeIndexToInstanceIndices) {
+        const auto &[instancer, prototypeIndex] = instancerAndPrototypeIndex;
+
+        const auto [prototype, instanceIndicesForPrototype] =
+            _GetPrototypeAndInstanceIndices(
+                sceneIndex, instancer, prototypeIndex);
+        if (prototype.IsEmpty()) {
+            continue;
+        }
+
+        const auto [selectedInstanceIds, num] =
+            _GetSelectedInstanceIdsAndNumForPrototype(
+                instanceIndicesForPrototype, instanceIndices);
+
+        _ExpandAndAddToSelection(
+            sceneIndex,
+            prototype,
+            encodedNestedInstanceIds.AppendInnerInstanceIds(
+                selectedInstanceIds, num),
+            result,
+            resultMutex);
+    }
+}
+
+// Given one of the data source under the selections locator
 // for the prim at path in the scene index, process it and add
 // to result.
 static
@@ -409,33 +686,50 @@ _AddToSelection(
         return;
     }
 
-    _AddPrimToSelection(
-        primPath,
-        // Retrieve instancing information.
+    // Retrieve instancing information.
+    const _EncodedNestedInstanceIds encodedNestedInstanceIds =
         _GetEncodedSelectedNestedInstanceIds(
             sceneIndex,
-            selectionSchema.GetNestedInstanceIndices()),
-        result,
-        resultMutex);
+            selectionSchema.GetNestedInstanceIndices());
+
+    HdBoolDataSourceHandle const includeNamespaceDescendantsDs =
+        selectionSchema.GetIncludeNamespaceDescendants();
+    if (includeNamespaceDescendantsDs &&
+        includeNamespaceDescendantsDs->GetTypedValue(0.0f)) {
+        _ExpandAndAddToSelection(
+            sceneIndex,
+            primPath,
+            encodedNestedInstanceIds,
+            result,
+            resultMutex);
+    } else {
+        _AddPrimToSelection(
+            primPath,
+            encodedNestedInstanceIds,
+            result,
+            resultMutex);
+    }
 }
 
 // Query prim at path in scene index for selections data source
 // and add to result.
+//
+// Returns true if the prim has a selections data source.
 static
-void
+bool
 _AddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
-    HdSelectionSharedPtr const &result, 
+    HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
     TRACE_FUNCTION();
-    
+
     const HdSelectionsSchema selectionsSchema =
         HdSelectionsSchema::GetFromParent(
             sceneIndex->GetPrim(primPath).dataSource);
     if (!selectionsSchema) {
-        return;
+        return false;
     }
 
     {
@@ -449,11 +743,13 @@ _AddToSelection(
                 sceneIndex,
                 primPath,
                 selectionSchema,
-                result, 
+                result,
                 resultMutex);
         }
-    }    
-}    
+    }
+
+    return true;
+}
 
 HdSelectionSharedPtr
 HdxSelectionSceneIndexObserver::_ComputeSelection()
@@ -466,9 +762,13 @@ HdxSelectionSceneIndexObserver::_ComputeSelection()
         return result;
     }
 
-    const SdfPathVector prims = _selection->GetAllSelectedPrimPaths();
-
-    _dirtiedPrims.insert(prims.begin(), prims.end());
+    // Note that we cannot use _selection->GetAllSelectedPrimPaths() here:
+    // if a prim's selection has includeNamespaceDescendants, the paths in
+    // _selection are the paths of the descendants rather than the path of
+    // the prim with the selections data source.
+    _dirtiedPrims.insert(
+        _primsWithSelectionsSchema.begin(), _primsWithSelectionsSchema.end());
+    _primsWithSelectionsSchema.clear();
 
     if (!_dirtiedPrims.empty()) {
         TRACE_FUNCTION_SCOPE("Query prims for selection");
@@ -483,7 +783,10 @@ HdxSelectionSceneIndexObserver::_ComputeSelection()
         WorkParallelForEach(
             _dirtiedPrims.begin(), _dirtiedPrims.end(),
             [&](SdfPath const& path) {
-                _AddToSelection(_sceneIndex, path, result, resultMutex);
+                if (_AddToSelection(_sceneIndex, path, result, resultMutex)) {
+                    std::unique_lock lock(resultMutex);
+                    _primsWithSelectionsSchema.insert(path);
+                }
             });
 
         _dirtiedPrims.clear();
@@ -536,6 +839,16 @@ HdxSelectionSceneIndexObserver::PrimsRemoved(
     }
 
     ++_version;
+
+    // A removed prim might be a namespace descendant of a prim whose
+    // selection has includeNamespaceDescendants. Mark the selection as dirty
+    // so that it gets recomputed (_ComputeSelection re-queries all prims
+    // in _primsWithSelectionsSchema).
+    if (!_primsWithSelectionsSchema.empty()) {
+        for (const RemovedPrimEntry &entry : entries) {
+            _dirtiedPrims.insert(entry.primPath);
+        }
+    }
 }
 
 void

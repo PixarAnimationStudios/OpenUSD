@@ -38,6 +38,12 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+TF_DEFINE_ENV_SETTING(
+    USDIMAGING_SELECTION_USES_INCLUDE_NAMESPACE_DESCENDANTS, false,
+    "If true, the UsdImagingSelectionSceneIndex leaves traversing the "
+    "scene index to select the namespace descendants of a selected prim "
+    "path to clients, such as HdxSelectionSceneIndexObserver.");
+
 namespace UsdImagingSelectionSceneIndex_Impl
 {
 
@@ -134,12 +140,18 @@ _ToDs(const _InstanceIndicesVector &v)
 HdContainerDataSourceHandle
 _ToDs(const _Selection &s)
 {
+    static HdBoolDataSourceHandle const nsDs =
+        TfGetEnvSetting(USDIMAGING_SELECTION_USES_INCLUDE_NAMESPACE_DESCENDANTS)
+            ? HdRetainedTypedSampledDataSource<bool>::New(true)
+            : nullptr;
+
     return
         HdSelectionSchema::Builder()
             .SetFullySelected(
                 HdRetainedTypedSampledDataSource<bool>::New(true))
             .SetNestedInstanceIndices(
                 _ToDs(s.nestedInstanceIndices))
+            .SetIncludeNamespaceDescendants(nsDs)
             .Build();
 }
 
@@ -1122,21 +1134,29 @@ UsdImagingSelectionSceneIndex::AddSelection(
     TF_DESCRIBE_SCOPE("Selecting prims under %s", usdPath.GetText());
 
     TF_DEBUG(USDIMAGING_SELECTION).Msg(
-        "UsdImagingSelectionSceneInedx::AddSelection(usdPath = %s)\n",
+        "UsdImagingSelectionSceneIndex::AddSelection(usdPath = %s)\n",
         usdPath.GetText());
 
     // From the USD path, compute the corresponding selections for
     // the paths in the scene index - taking into account, e.g.,
     // that selecting a native instance in USD should translate into
-    // selecting the prototype and its descendants and add to the
-    // selections schema the index of the native instance.
-    const std::vector<_PrimAndNestedInstanceIndices> primsAndIndices =
-        _ExpandToDescendants(
-            _ComputeSceneIndexPrimsAndInstanceIndices(
-                _GetInputSceneIndex(),
-                usdPath),
-            _GetInputSceneIndex());
+    // selecting the prototype and add to the selections schema the
+    // index of the native instance.
+    std::vector<_PrimAndNestedInstanceIndices> primsAndIndices =
+        _ComputeSceneIndexPrimsAndInstanceIndices(
+            _GetInputSceneIndex(),
+            usdPath);
 
+    // Unless clients expand the selection to namespace descendants
+    // (through HdSelectionSchema::GetIncludeNamespaceDescendants),
+    // we need to do it here.
+    if (!TfGetEnvSetting(
+            USDIMAGING_SELECTION_USES_INCLUDE_NAMESPACE_DESCENDANTS)) {
+        primsAndIndices =
+            _ExpandToDescendants(
+                std::move(primsAndIndices),
+                _GetInputSceneIndex());
+    }
 
     SdfPathSet dirtiedPrims;
 

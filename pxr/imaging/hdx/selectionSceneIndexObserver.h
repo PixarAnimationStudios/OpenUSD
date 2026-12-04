@@ -64,6 +64,10 @@ private:
 
     int _version;
     HdSelectionSharedPtr _selection;
+    // Prims that had a selections data source when _selection was computed.
+    // Note that these can differ from the prims in _selection if a
+    // selection has includeNamespaceDescendants.
+    SdfPathSet _primsWithSelectionsSchema;
     SdfPathSet _dirtiedPrims;
 };
 

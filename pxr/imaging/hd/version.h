@@ -179,7 +179,8 @@
 // 112 -> 113: Renamed HdImplicitSurfaceGeomStyleRingsOnly/RingsOnSurf to
 //             EdgeOnly/EdgeOnSurf and HdImplicitSurfaceReprDesc::forceOpaqueRings
 //             to forceOpaqueEdges.
-#define HD_API_VERSION 113
+// 113 -> 114: Introduced HdSelectionSchema::includeNamespaceDescendants.
+#define HD_API_VERSION 114
 
 // 1  ->  2: SimpleLighting -> FallbackLighting
 // 2  ->  3: Use GetLightCount() instead of NUM_LIGHTS to get light count.

@@ -1612,6 +1612,22 @@
                 faces, for example. A future version of this schema will include
                 additional data sources to indicate that some faces, edges,
                 vertices of the prim are selected.''')),
+            ('includeNamespaceDescendants', T_BOOL,
+             dict(DOC = '''
+                If true, namespace descendants of this prim are also considered
+                to be selected. If a namespace descendant is an instance (that
+                is a prim with
+                HdInstanceSchema::GetFromParent(dataSource).IsValid()), the
+                client resolving the selection needs to select the respective
+                instance index for the respective prototype and continue
+                namespace traversal from the respective prototype.
+                Vice versa, if a namespace descendant is a prototype root
+                (that is its instancedBy:prototypeRoots data source contains
+                it), it should only be considered selected if the corresponding
+                instancer has no instance locations. Similarly, if a namespace
+                descendant is an instancer, traversal should either continue
+                with its prototypes or stop if the instancer has instance
+                locations.''')),
             ('nestedInstanceIndices', 'HdInstanceIndicesVectorSchema',
              dict(DOC = '''
                 Present if this prim has an instanced by schema pointing

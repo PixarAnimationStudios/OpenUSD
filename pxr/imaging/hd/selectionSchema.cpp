@@ -39,6 +39,13 @@ HdSelectionSchema::GetFullySelected() const
         HdSelectionSchemaTokens->fullySelected);
 }
 
+HdBoolDataSourceHandle
+HdSelectionSchema::GetIncludeNamespaceDescendants() const
+{
+    return _GetTypedDataSource<HdBoolDataSource>(
+        HdSelectionSchemaTokens->includeNamespaceDescendants);
+}
+
 HdInstanceIndicesVectorSchema
 HdSelectionSchema::GetNestedInstanceIndices() const
 {
@@ -50,17 +57,23 @@ HdSelectionSchema::GetNestedInstanceIndices() const
 HdContainerDataSourceHandle
 HdSelectionSchema::BuildRetained(
         const HdBoolDataSourceHandle &fullySelected,
+        const HdBoolDataSourceHandle &includeNamespaceDescendants,
         const HdVectorDataSourceHandle &nestedInstanceIndices
 )
 {
-    TfToken _names[2];
-    HdDataSourceBaseHandle _values[2];
+    TfToken _names[3];
+    HdDataSourceBaseHandle _values[3];
 
     size_t _count = 0;
 
     if (fullySelected) {
         _names[_count] = HdSelectionSchemaTokens->fullySelected;
         _values[_count++] = fullySelected;
+    }
+
+    if (includeNamespaceDescendants) {
+        _names[_count] = HdSelectionSchemaTokens->includeNamespaceDescendants;
+        _values[_count++] = includeNamespaceDescendants;
     }
 
     if (nestedInstanceIndices) {
@@ -79,6 +92,14 @@ HdSelectionSchema::Builder::SetFullySelected(
 }
 
 HdSelectionSchema::Builder &
+HdSelectionSchema::Builder::SetIncludeNamespaceDescendants(
+    const HdBoolDataSourceHandle &includeNamespaceDescendants)
+{
+    _includeNamespaceDescendants = includeNamespaceDescendants;
+    return *this;
+}
+
+HdSelectionSchema::Builder &
 HdSelectionSchema::Builder::SetNestedInstanceIndices(
     const HdVectorDataSourceHandle &nestedInstanceIndices)
 {
@@ -91,6 +112,7 @@ HdSelectionSchema::Builder::Build()
 {
     return HdSelectionSchema::BuildRetained(
         _fullySelected,
+        _includeNamespaceDescendants,
         _nestedInstanceIndices
     );
 } 
