@@ -61,9 +61,6 @@ TfPyObjWrapper::operator==(TfPyObjWrapper const &other) const
     // If they point to the exact same object instance, we know they're equal.
     if (_objectPtr == other._objectPtr)
         return true;
-    // If one object originated from a no-Python library, they are not equal.
-    if (!_objectPtr || !other._objectPtr)
-        return false;
 
     // Otherwise lock and let python determine equality.
     TfPyLock lock;
