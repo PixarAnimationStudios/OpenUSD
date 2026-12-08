@@ -14,9 +14,9 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-// Return the outermost namespace of an attribute name.
+// Return the outermost namespace of a property name.
 static std::string
-_GetAttrNamespace(std::string const& name)
+_GetNamespace(std::string const& name)
 {
     size_t pos = name.find(UsdObject::GetNamespaceDelimiter());
     if (pos != std::string::npos) {
@@ -29,57 +29,62 @@ _GetAttrNamespace(std::string const& name)
 static void
 _ReadNamespacedSettings(
     UsdPrim const& prim,
-    TfTokenVector const& requestedNamespaces, 
+    TfTokenVector const& requestedNamespaces,
     VtDictionary *namespacedSettings)
 {
-    for (UsdAttribute attr: prim.GetAuthoredAttributes()) {
-        const TfToken name = attr.GetName();
+    // TfToken auto-converts to std::string
+    std::unordered_set<std::string> requestedNamespaceSet {
+        requestedNamespaces.begin(), requestedNamespaces.end() };
 
-        // Use UsdShadeOutput to strip "outputs:"
-        UsdShadeOutput shadeOutput(attr);
-        const TfToken basename = shadeOutput ? shadeOutput.GetBaseName() : name;
-        const std::string attrNamespace = _GetAttrNamespace(basename);
+    for (const UsdProperty& prop : prim.GetAuthoredProperties()) {
+        const std::string& name = prop.GetName().GetString();
+
+        // Strip "outputs:" prefix if present
+        const std::string basename = SdfPath::StripPrefixNamespace(
+            name, UsdShadeTokens->outputs).first;
+
+        const std::string propNamespace = _GetNamespace(basename);
 
         // Only collect namespaced settings
-        if (attrNamespace.empty()) {
-            continue;
-        }
+        if (propNamespace.empty()) { continue; }
 
         // If specific namespaces were requested, require a match
-        if (!requestedNamespaces.empty() &&
-            std::find(requestedNamespaces.begin(), requestedNamespaces.end(),
-                      attrNamespace) == requestedNamespaces.end()) {
-            continue;
-        }
+        if (!requestedNamespaceSet.empty() &&
+            requestedNamespaceSet.count(propNamespace) == 0) { continue; }
 
-        // Connections are stronger than values authored on the attribute,
-        // so check for connections first.
-        if (shadeOutput) {
-            UsdShadeAttributeVector targets =
-                UsdShadeUtils::GetValueProducingAttributes(shadeOutput);
-            if (!targets.empty()) {
-                SdfPathVector outputConnectedPaths;
-                outputConnectedPaths.reserve(targets.size());
-                for (auto const& targetPath : targets) {
-                    outputConnectedPaths.push_back(targetPath.GetPrimPath());
+        // Handle attributes
+        if (const auto& attr = prop.As<UsdAttribute>()) {
+            // Connections are stronger than values on attributes, so check
+            // for connections first.
+            if (const auto& shadeOutput = UsdShadeOutput(attr)) {
+                UsdShadeAttributeVector targets =
+                    UsdShadeUtils::GetValueProducingAttributes(shadeOutput);
+                if (!targets.empty()) {
+                    SdfPathVector outputConnectedPaths;
+                    outputConnectedPaths.reserve(targets.size());
+                    for (const auto& targetPath : targets) {
+                        outputConnectedPaths.push_back(
+                            targetPath.GetPrimPath());
+                    }
+                    (*namespacedSettings)[name] = VtValue(outputConnectedPaths);
+                    continue;
                 }
-                (*namespacedSettings)[name] = VtValue(outputConnectedPaths);
-                continue;
+            }
+
+            // Base case: use the attribute value
+            VtValue val;
+            if (attr.Get(&val)) {
+                (*namespacedSettings)[name] = val;
+            }
+        } else if (const auto& rel = prop.As<UsdRelationship>()) {
+            SdfPathVector targets;
+            rel.GetTargets(&targets);
+            if (!targets.empty()) {
+                // NB: These could potentially be property paths, which should
+                // be preserved. Hence no map through GetPrimPath().
+                (*namespacedSettings)[name] = VtValue(targets);
             }
         }
-
-        // Base case: use the attribute value
-        VtValue val;
-        if (attr.Get(&val)) {
-            (*namespacedSettings)[name] = val;
-        }
-    }
-
-    for (const UsdRelationship& rel: prim.GetAuthoredRelationships()) {
-        const TfToken name = rel.GetName();
-        SdfPathVector outputTargetPaths;
-        rel.GetTargets(&outputTargetPaths);
-        (*namespacedSettings)[name] = VtValue(outputTargetPaths);
     }
 }
 
@@ -98,7 +103,7 @@ _ReadSettingsBase(UsdRenderSettingsBase const& rsBase,
                   UsdRenderSpec::Product *pd,
                   bool getDefault=true)
 {
-    SdfPathVector targets; 
+    SdfPathVector targets;
     rsBase.GetCameraRel().GetForwardedTargets(&targets);
     if (!targets.empty()) {
         pd->cameraPath = targets[0];
@@ -107,7 +112,7 @@ _ReadSettingsBase(UsdRenderSettingsBase const& rsBase,
     _Get(rsBase.GetPixelAspectRatioAttr(), &pd->pixelAspectRatio, getDefault);
     _Get(rsBase.GetAspectRatioConformPolicyAttr(),
         &pd->aspectRatioConformPolicy, getDefault);
-    
+
     {
         // Convert dataWindowNDC from vec4 to range2.
         GfVec4f dataWindowNDCVec;
@@ -131,7 +136,7 @@ _ReadSettingsBase(UsdRenderSettingsBase const& rsBase,
         }
     }
 
-    _Get(rsBase.GetDisableDepthOfFieldAttr(), 
+    _Get(rsBase.GetDisableDepthOfFieldAttr(),
         &pd->disableDepthOfField, getDefault);
 }
 
@@ -196,7 +201,7 @@ UsdRenderComputeSpec(
     _ReadSettingsBase(UsdRenderSettingsBase(rsPrim), &baseProduct);
 
     // Products
-    SdfPathVector targets; 
+    SdfPathVector targets;
     settings.GetProductsRel().GetForwardedTargets(&targets);
     for (SdfPath const& target: targets) {
         if (UsdRenderProduct rpPrim =
@@ -206,12 +211,12 @@ UsdRenderComputeSpec(
             rpSpec.renderProductPath = target;
 
             // Read product-specific overrides to base render settings.
-            _ReadSettingsBase(UsdRenderSettingsBase(rpPrim), &rpSpec, 
+            _ReadSettingsBase(UsdRenderSettingsBase(rpPrim), &rpSpec,
                 false /* only get Authored values*/);
 
             // Read camera aperture and apply aspectRatioConformPolicy.
             // Use the camera path from the rpSpec if authored, otherwise
-            // the camera path on the render settings prim. 
+            // the camera path on the render settings prim.
             const SdfPath camPath = rpSpec.cameraPath.IsEmpty()
                 ? baseProduct.cameraPath
                 : rpSpec.cameraPath;
