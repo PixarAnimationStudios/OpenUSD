@@ -58,7 +58,8 @@ class SdfAssetPath;
 /// \ref UsdSkel_SkelAnimation "Skel Animation" and
 /// \ref UsdSkel_SkelAnimation_Binding "Binding to Skeletons".
 ///
-class UsdSkelInstancedAnimationSourcesAPI : public UsdAPISchemaBase
+class USDSKEL_API_TYPE UsdSkelInstancedAnimationSourcesAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
