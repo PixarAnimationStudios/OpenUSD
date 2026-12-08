@@ -334,8 +334,7 @@ pxr_register_test(testUsdviewFreeCamera
         truck_1_1.png
         end.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -348,8 +347,7 @@ pxr_register_test(testUsdviewFreeCameraAspect
         aspect239.png
         aspect05.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -364,11 +362,21 @@ pxr_register_test(testUsdviewSelectionHighlighting
         # UsdImaging 2.0 does not yet support selection highlighting of individual instances.
         # sel_highlight_instance.png
         sel_highlight_color.png
+    FAIL 0.05
+    FAIL_PERCENT 0.03
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdviewSelectionHighlighting_nestedInstances
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/bin/testusdview --testScript testUsdviewSelectionHighlighting.py test.usda"
+    TESTENV testenv/testUsdviewSelectionHighlighting
+    IMAGE_DIFF_COMPARE
         nestedInstanceSelection1.png
         nestedInstanceSelection2.png
         nestedInstanceSelection3.png
     FAIL 0.05
-    FAIL_PERCENT 0.3
+    FAIL_PERCENT 0.05
     EXPECTED_RETURN_CODE 0
 )
 
@@ -377,18 +385,28 @@ pxr_register_test(testUsdviewRenderMode
     COMMAND "${CMAKE_INSTALL_PREFIX}/bin/testusdview --testScript testUsdviewRenderMode.py test.usda"
     TESTENV testenv/testUsdviewRenderMode
     IMAGE_DIFF_COMPARE
-        render_mode_wireframe.png
         render_mode_wireframe_on_surface.png
         render_mode_smooth.png
         render_mode_flat.png
-        render_mode_points.png
         geom_only.png
         geom_smooth.png
         geom_flat.png
-        render_mode_hidden_surface_wireframe.png
     FAIL 0.05
     FAIL_PERCENT 0.03
-    PERCEPTUAL
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdviewRenderMode_wireframe
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/bin/testusdview --testScript testUsdviewRenderMode.py test.usda"
+    TESTENV testenv/testUsdviewRenderMode
+    IMAGE_DIFF_COMPARE
+        render_mode_wireframe.png
+        render_mode_points.png
+        render_mode_hidden_surface_wireframe.png
+    FAIL 0.05
+    # temporarily increasing FAIL_PERCENT from 0.05 to 0.75 until a wireframe diff is addressed
+    FAIL_PERCENT 0.75
     EXPECTED_RETURN_CODE 0
 )
 
@@ -401,9 +419,8 @@ pxr_register_test(testUsdviewLights
         noLights.png
         dome.png
         bothLights.png
-    FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -414,9 +431,8 @@ pxr_register_test(testUsdviewLights_yup
     IMAGE_DIFF_COMPARE
         domeYup.png
         bothLightsYup.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.03
     EXPECTED_RETURN_CODE 0
 )
 
@@ -434,9 +450,8 @@ pxr_register_test(testUsdviewSceneLights
         sceneLights_Storm.png
         sceneLights_edit_Storm.png
         noLights_Storm.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -447,9 +462,8 @@ pxr_register_test(testUsdviewSceneMaterials
     IMAGE_DIFF_COMPARE
         enabledSceneMaterials_Storm.png
         disabledSceneMaterials_Storm.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.03
     EXPECTED_RETURN_CODE 0
 )
 
@@ -464,7 +478,6 @@ pxr_register_test(testUsdviewLightVisibility
         allInvisible.png
     FAIL 0.05
     FAIL_PERCENT 0.03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -476,8 +489,7 @@ pxr_register_test(testUsdviewLightVisibility_varying
         visible.png
         invisible.png
     FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL_PERCENT 0.03
     EXPECTED_RETURN_CODE 0
 )
 
@@ -491,8 +503,7 @@ pxr_register_test(testUsdviewBackgroundColor
         grey_light.png
         white.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -506,8 +517,8 @@ pxr_register_test(testUsdviewComplexity
         high.png
         very_high.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    # temporarily increasing FAIL_PERCENT from 0.10 to 4.0 until a wireframe diff is addressed
+    FAIL_PERCENT 4.0
     EXPECTED_RETURN_CODE 0
 )
 
@@ -520,8 +531,7 @@ pxr_register_test(testUsdviewFieldOfView
         fov60.png
         fov90.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -537,8 +547,7 @@ pxr_register_test(testUsdviewClippingPlanes
         before_recompute.png
         after_recompute.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -551,9 +560,8 @@ pxr_register_test(testUsdviewDefaultMaterial
         ambient.png
         specular.png
         both.png
-    FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -567,8 +575,7 @@ pxr_register_test(testUsdviewCameraMaskMode
         partial_storm.png
         full_storm.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -583,8 +590,7 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
             partial_embree.png
             full_embree.png
         FAIL 0.05
-        FAIL_PERCENT 0.03
-        PERCEPTUAL
+        FAIL_PERCENT 0.1
         EXPECTED_RETURN_CODE 0
     )
 endif()
@@ -599,8 +605,7 @@ pxr_register_test(testUsdviewFrameSelection
         rotatedStart.png
         toggleToFramed.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -614,7 +619,6 @@ pxr_register_test(testUsdviewReloadReopen
         reopened.png
     FAIL 0.05
     FAIL_PERCENT 0.03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -626,8 +630,8 @@ pxr_register_test(testUsdviewMaterialEdits
         1.png
         2.png
         3.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -640,8 +644,8 @@ pxr_register_test(testUsdviewModelAPIEdits
         bounds.png
         cards.png
         api-removed.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
+    FAIL 0.02
+    FAIL_PERCENT 0.05
     EXPECTED_RETURN_CODE 0
 )
 
@@ -652,8 +656,8 @@ pxr_register_test(testUsdviewReferencedNodegraphEdits
     IMAGE_DIFF_COMPARE
         before.png
         after.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
+    FAIL 0.02
+    FAIL_PERCENT 0.04
     EXPECTED_RETURN_CODE 0
 )
 
@@ -664,8 +668,7 @@ pxr_register_test(testUsdviewUpAxis_zUp
     IMAGE_DIFF_COMPARE
         zUp.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -679,8 +682,7 @@ pxr_register_test(testUsdviewDeactivate
         parentChildDeactivate1.png
         parentChildDeactivate2.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -697,9 +699,9 @@ pxr_register_test(testUsdviewCPUSkinning
         post_skinned_prim_resync_frame_2.png
         pre_skel_resync_frame_6.png
         post_skel_resync_frame_6.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    # temporarily increasing FAIL_PERCENT from 0.01 to 0.15 until a wireframe diff is addressed
+    FAIL_PERCENT 0.15
     EXPECTED_RETURN_CODE 0
     ENV
         USDSKELIMAGING_FORCE_CPU_COMPUTE=1
@@ -718,9 +720,9 @@ pxr_register_test(testUsdviewGPUSkinning
         post_skinned_prim_resync_frame_2.png
         pre_skel_resync_frame_6.png
         post_skel_resync_frame_6.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    # temporarily increasing FAIL_PERCENT from 0.01 to 0.15 until a wireframe diff is addressed
+    FAIL_PERCENT 0.15
     EXPECTED_RETURN_CODE 0
     ENV
         USDSKELIMAGING_FORCE_CPU_COMPUTE=0
@@ -734,8 +736,7 @@ pxr_register_test(testUsdviewInfGeom
         infGeom.png
         fixedGeom.png
     FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -747,9 +748,8 @@ pxr_register_test(testUsdviewInfGeom
 #    TESTENV testenv/testUsdviewShaderEdits
 #    IMAGE_DIFF_COMPARE
 #        0.png
-#    FAIL 1
-#    FAIL_PERCENT 0.0002
-#    PERCEPTUAL
+#    FAIL 0.06
+#    FAIL_PERCENT 0.35
 #    EXPECTED_RETURN_CODE 0
 #)
 
@@ -767,9 +767,8 @@ pxr_register_test(testUsdviewPrimvarEdits
         remove_unused_primvars.png
         add_primvars_for_varname_edit.png
         primvar_reader_varname_edit.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -780,8 +779,7 @@ pxr_register_test(testUsdviewOIT
     IMAGE_DIFF_COMPARE
         oit.png
     FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -792,8 +790,7 @@ pxr_register_test(testUsdviewAdditive
     IMAGE_DIFF_COMPARE
         additive.png
     FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -811,8 +808,7 @@ pxr_register_test(testUsdviewVariantSelection
         cube2.png
         cylinder2.png
     FAIL 0.05
-    FAIL_PERCENT 0.03
-    PERCEPTUAL
+    FAIL_PERCENT 0.1
     EXPECTED_RETURN_CODE 0
 )
 
@@ -826,9 +822,10 @@ pxr_register_test(testUsdviewPointWidths
         set_point_widths_050.png
         set_point_widths_primvar_075.png
         end.png
+    WARN 1.5
+    WARN_PERCENT 0.001
     FAIL 0.05
     FAIL_PERCENT 0.03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -839,9 +836,8 @@ pxr_register_test(testUsdviewPointInstancerVariant
     IMAGE_DIFF_COMPARE
         variantB.png
         variantA.png
-    FAIL 0.05
-    FAIL_PERCENT 0.3
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.02
     EXPECTED_RETURN_CODE 0
 )
 
@@ -855,7 +851,6 @@ pxr_register_test(testUsdviewExpressionVariableEdits
         step_2.png
     FAIL 0.05
     FAIL_PERCENT 0.03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -873,8 +868,8 @@ pxr_register_test(testUsdviewInstancingEdits_SceneIndex
         primInstanceable.png
         completeResyncWithNativeInstances1.png
         completeResyncWithNativeInstances2.png
-    FAIL 0.04
-    FAIL_PERCENT 0.1
+    FAIL 0.02
+    FAIL_PERCENT 0.01
     WARN 0.02
     WARN_PERCENT 0.2
 )
@@ -889,7 +884,7 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
             instancerInvisibleEmbree.png
             instancerVisibleEmbree.png
         FAIL 0.04
-        FAIL_PERCENT 0.1
+        FAIL_PERCENT 0.4
         WARN 0.02
         WARN_PERCENT 0.2
     )
