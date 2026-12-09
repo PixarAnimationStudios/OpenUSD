@@ -22,7 +22,30 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-using Work_DiagnosticTransports = tbb::concurrent_vector<TfDiagnosticTransport>;
+// Holds diagnostics transported from loop tasks, and posts them to the calling
+// thread on destruction, so that they are delivered even if a task throws.
+class Work_ScopedDiagnosticTransports
+{
+public:
+    Work_ScopedDiagnosticTransports() = default;
+    Work_ScopedDiagnosticTransports(
+        Work_ScopedDiagnosticTransports const &) = delete;
+    Work_ScopedDiagnosticTransports &operator=(
+        Work_ScopedDiagnosticTransports const &) = delete;
+
+    ~Work_ScopedDiagnosticTransports() {
+        for (auto &dt: _transports) {
+            dt.Post();
+        }
+    }
+
+    Work_DiagnosticTransports *Get() {
+        return &_transports;
+    }
+
+private:
+    Work_DiagnosticTransports _transports;
+};
 
 template <class Fn>
 class Work_LoopsTaskWrapper
@@ -36,11 +59,8 @@ public:
 
     template <typename ... Args>
     void operator()(Args&&... args) const {
-        TfDiagnosticTrap trap;
-        _callback(std::forward<Args>(args)...);
-        if (!trap.IsClean()) {
-            *_diagnostics->grow_by(1) = trap.Transport();
-        }
+        Work_InvokeAndTransportDiagnostics(
+            _diagnostics, _callback, std::forward<Args>(args)...);
     }
 
 private:
@@ -61,12 +81,9 @@ public:
 
     template <typename ... Args>
     void operator()(Args&&... args) const {
-        TfDiagnosticTrap trap;
         TfMallocTag::StackOverride ovr(_mallocTagStack);
-        _callback(std::forward<Args>(args)...);
-        if (!trap.IsClean()) {
-            *_diagnostics->grow_by(1) = trap.Transport();
-        }
+        Work_InvokeAndTransportDiagnostics(
+            _diagnostics, _callback, std::forward<Args>(args)...);
     }
 
 private:
@@ -87,11 +104,8 @@ public:
 
     template <typename Arg>
     void operator()(Arg &&arg) const {
-        TfDiagnosticTrap trap;
-        _callback(std::forward<Arg>(arg));
-        if (!trap.IsClean()) {
-            *_diagnostics->grow_by(1) = trap.Transport();
-        }
+        Work_InvokeAndTransportDiagnostics(
+            _diagnostics, _callback, std::forward<Arg>(arg));
     }
 
 private:
@@ -112,12 +126,9 @@ public:
 
     template <typename Arg>
     void operator()(Arg &&arg) const {
-        TfDiagnosticTrap trap;
         TfMallocTag::StackOverride ovr(_mallocTagStack);
-        _callback(std::forward<Arg>(arg));
-        if (!trap.IsClean()) {
-            *_diagnostics->grow_by(1) = trap.Transport();
-        }
+        Work_InvokeAndTransportDiagnostics(
+            _diagnostics, _callback, std::forward<Arg>(arg));
     }
 
 private:
@@ -160,6 +171,9 @@ WorkSerialForN(size_t n, Fn &&fn)
 /// you want to have at least 10,000 instructions to count for the overhead of
 /// launching a thread.
 ///
+/// If \p callback throws, the exception propagates to the caller.  See
+/// \ref work_Exceptions.
+///
 template <typename Fn>
 void
 WorkParallelForN(size_t n, Fn &&callback, size_t grainSize)
@@ -170,20 +184,16 @@ WorkParallelForN(size_t n, Fn &&callback, size_t grainSize)
     // Don't bother with parallel_for, if concurrency is limited to 1.
     if (WorkHasConcurrency()) {
         PXR_WORK_IMPL_NAMESPACE_USING_DIRECTIVE;
-        Work_DiagnosticTransports diagnosticTransports;
+        Work_ScopedDiagnosticTransports diagnosticTransports;
         if (TfMallocTag::IsInitialized()) {
             Work_MallocTagsLoopsTaskWrapper<Fn>
-                task(std::forward<Fn>(callback), &diagnosticTransports);
+                task(std::forward<Fn>(callback), diagnosticTransports.Get());
             WorkImpl_ParallelForN(n, task, grainSize);
         }
         else {
             Work_LoopsTaskWrapper<Fn>
-                task(std::forward<Fn>(callback), &diagnosticTransports);
+                task(std::forward<Fn>(callback), diagnosticTransports.Get());
             WorkImpl_ParallelForN(n, task, grainSize);
-        }
-
-        for (auto &dt: diagnosticTransports) {
-            dt.Post();
         }
     } else {
         // If concurrency is limited to 1, execute serially.
@@ -201,6 +211,9 @@ WorkParallelForN(size_t n, Fn &&callback, size_t grainSize)
 ///
 ///     void LoopCallback(size_t begin, size_t end);
 ///
+///
+/// If \p callback throws, the exception propagates to the caller.  See
+/// \ref work_Exceptions.
 ///
 template <typename Fn>
 void
@@ -222,6 +235,9 @@ WorkParallelForN(size_t n, Fn &&callback)
 ///     void LoopCallback(RangeType range);
 ///
 ///
+/// If \p callback throws, the exception propagates to the caller.  See
+/// \ref work_Exceptions.
+///
 template <typename RangeType, typename Fn>
 void
 WorkParallelForTBBRange(const RangeType &range, Fn &&callback)
@@ -233,19 +249,16 @@ WorkParallelForTBBRange(const RangeType &range, Fn &&callback)
         // otherwise use the default implementation below that builds off of the 
         // dispatcher.
 #if defined WORK_IMPL_HAS_PARALLEL_FOR_TBB_RANGE
-        Work_DiagnosticTransports diagnosticTransports;
+        Work_ScopedDiagnosticTransports diagnosticTransports;
         if (TfMallocTag::IsInitialized()) {
             Work_MallocTagsLoopsTaskWrapper<Fn>
-                task(std::forward<Fn>(callback), &diagnosticTransports);
+                task(std::forward<Fn>(callback), diagnosticTransports.Get());
             WorkImpl_ParallelForTBBRange(range, task);
         }
         else {
             Work_LoopsTaskWrapper<Fn>
-                task(std::forward<Fn>(callback), &diagnosticTransports);
+                task(std::forward<Fn>(callback), diagnosticTransports.Get());
             WorkImpl_ParallelForTBBRange(range, task);
-        }
-        for (auto &dt: diagnosticTransports) {
-            dt.Post();
         }
 #else
         // The parallel task responsible for recursively sub-dividing the range
@@ -284,10 +297,11 @@ WorkParallelForTBBRange(const RangeType &range, Fn &&callback)
             const Fn &_callback;
         };
 
+        // Wait() explicitly rather than in the dispatcher's destructor, so
+        // that an exception thrown by the callback propagates to the caller.
         WorkDispatcher dispatcher;
-        RangeType range = range;
-        dispatcher.Run(_RangeTask(
-            dispatcher, range, std::forward<Fn>(callback)));
+        dispatcher.Run(_RangeTask(dispatcher, RangeType(range), callback));
+        dispatcher.Wait();
 #endif
     } else {
         // If concurrency is limited to 1, execute serially.
@@ -306,7 +320,9 @@ WorkParallelForTBBRange(const RangeType &range, Fn &&callback)
 /// where the type T is deduced from the type of the InputIterator template
 /// argument.
 ///
-/// 
+/// If \p fn throws, the exception propagates to the caller.  See
+/// \ref work_Exceptions.
+///
 template <typename InputIterator, typename Fn>
 inline void
 WorkParallelForEach(
@@ -314,19 +330,16 @@ WorkParallelForEach(
 {
     if (WorkHasConcurrency()) {
         PXR_WORK_IMPL_NAMESPACE_USING_DIRECTIVE;
-        Work_DiagnosticTransports diagnosticTransports;
+        Work_ScopedDiagnosticTransports diagnosticTransports;
         if (TfMallocTag::IsInitialized()) {
             Work_MallocTagsLoopsForEachTaskWrapper<Fn>
-                task(std::forward<Fn>(fn), &diagnosticTransports);
+                task(std::forward<Fn>(fn), diagnosticTransports.Get());
             WorkImpl_ParallelForEach(first, last, task);
         }
         else {
             Work_LoopsForEachTaskWrapper<Fn>
-                task(std::forward<Fn>(fn), &diagnosticTransports);
+                task(std::forward<Fn>(fn), diagnosticTransports.Get());
             WorkImpl_ParallelForEach(first, last, task);
-        }
-        for (auto &dt: diagnosticTransports) {
-            dt.Post();
         }
     } else {
         std::for_each(first, last, std::forward<Fn>(fn));

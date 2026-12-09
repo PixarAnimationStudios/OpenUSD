@@ -29,21 +29,32 @@ template <class Impl>
 void
 Work_Dispatcher<Impl>::Wait()
 {
-    // Wait for tasks to complete.
-    _dispatcher.Wait();
+    const auto cleanup = [this]() {
+        // If we take the flag from false -> true, we do the cleanup.
+        if (_waitCleanupFlag.test_and_set() == false) {
+            _dispatcher.Reset();
 
-    // If we take the flag from false -> true, we do the cleanup.
-    if (_waitCleanupFlag.test_and_set() == false) {
-        _dispatcher.Reset();
-
-        // Post all diagnostics to this thread's list.
-        for (auto &dt: _diagnostics) {
-            dt.Post();
+            // Post all diagnostics to this thread's list.
+            for (auto &dt: _diagnostics) {
+                dt.Post();
+            }
+            _diagnostics.clear();
+            _waitCleanupFlag.clear();
+            _isCancelled = false;
         }
-        _diagnostics.clear();
-        _waitCleanupFlag.clear();
-        _isCancelled = false;
+    };
+
+    // Wait for tasks to complete.  If a task threw, the impl rethrows its
+    // exception here.  Clean up in that case too, so that the dispatcher is
+    // reusable and the diagnostics are posted, then propagate the exception.
+    try {
+        _dispatcher.Wait();
     }
+    catch (...) {
+        cleanup();
+        throw;
+    }
+    cleanup();
 }
 
 template <class Impl>
@@ -61,11 +72,9 @@ Work_Dispatcher<Impl>::Cancel()
     _dispatcher.Cancel();
 }
 
-/* static */
-template <class Impl>
 void
-Work_Dispatcher<Impl>::_TransportDiagnostics(TfDiagnosticTrap *trap,
-                                             _DiagnosticTransports *diagnostics)
+Work_TransportDiagnostics(
+    TfDiagnosticTrap *trap, Work_DiagnosticTransports *diagnostics)
 {
     *diagnostics->grow_by(1) = trap->Transport();
 }

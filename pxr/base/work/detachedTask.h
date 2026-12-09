@@ -27,15 +27,21 @@ struct Work_DetachedTask
     explicit Work_DetachedTask(Fn const &fn) : _fn(fn) {}
     void operator()() const {
         TfErrorMark m;
-        _fn();
+        try {
+            _fn();
+        }
+        catch (...) {
+            // Discard exceptions, like errors.  There is no waiting caller to
+            // propagate them to.
+        }
         m.Clear();
     }
 private:
     Fn _fn;
 };
 
-/// Invoke \p fn asynchronously, discard any errors it produces, and provide
-/// no way to wait for it to complete.
+/// Invoke \p fn asynchronously, discard any errors it produces and any
+/// exception it throws, and provide no way to wait for it to complete.
 template <class Fn>
 void WorkRunDetachedTask(Fn &&fn)
 {

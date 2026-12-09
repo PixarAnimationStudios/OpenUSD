@@ -96,6 +96,44 @@ static void DoubleInParallel(std::vector<int> *v)
 
 You can avoid the std::bind and provide your own functor object as well.
 
+\section work_Exceptions Exceptions
+
+OpenUSD code generally avoids exceptions, but a callback passed to work can
+still throw. A callback that calls a third-party library that throws is the most
+common way. Work handles an exception that escapes a callback the same way a
+serial loop or function call would: it propagates the exception to the thread
+that is waiting for the work.  Specifically:
+
+    <ul>
+    <li> The parallel loops, WorkParallelReduceN(), WorkParallelSort() and
+    WorkWithScopedParallelism() rethrow the exception to their caller.
+    WorkDispatcher::Wait() rethrows an exception thrown by any of the
+    dispatcher's tasks.
+    <li> If more than one callback throws, one of the exceptions is rethrown
+    and the others are discarded.  Which one is unspecified.
+    <li> Once a callback throws, work may skip callbacks that have not yet
+    started.  Whether any of them still run is unspecified.  Callbacks that are
+    already running are not interrupted, and the exception is not rethrown
+    until they have finished.
+    <li> Diagnostics issued by the callbacks of a parallel loop or a
+    WorkDispatcher's tasks, including the one that threw, are delivered to the
+    waiting thread just as they are when no callback throws.
+    <li> A WorkDispatcher remains usable after Wait() rethrows: Wait() resets
+    its cancellation state, and tasks added afterward run normally.
+    <li> WorkDispatcher's destructor waits for pending tasks but cannot
+    propagate an exception, so if a task throws and the dispatcher is destroyed
+    without calling Wait(), std::terminate() is called.  Call Wait() explicitly
+    to observe exceptions.  WorkWithScopedDispatcher() does this.
+    <li> WorkRunDetachedTask() discards exceptions, just as it discards errors.
+    <li> WorkTaskGraph tasks must not throw.  See WorkTaskGraph::BaseTask.
+    </ul>
+
+These rules follow TBB's conventions, and alternate work backends must
+implement them as well (see \ref work_Implementation).  They also hold when
+concurrency is limited to 1.  In that case the loops, WorkParallelReduceN() and
+WorkParallelSort() invoke their callbacks serially on the calling thread, so
+an exception stops the work at the throwing callback.
+
 \section work_Implementation Providing an Alternate Work Implementation
 
 You can provide your own work backend that uses your preferred dispatching 
@@ -130,7 +168,8 @@ template <typename Fn, typename Rn, typename V>
 V WorkImpl_ParallelReduceN(const V &identity,
                            size_t n,
                            Fn &&loopCallback,
-                           Rn &&reductionCallback);
+                           Rn &&reductionCallback,
+                           size_t grainSize);
 
 \endcode
 
@@ -142,19 +181,33 @@ the WorkDispatcher. If you do wish to supply your own
 `WorkImpl_ParallelForTBBRange` then you must also define 
 `WORK_IMPL_HAS_PARALLEL_FOR_TBB_RANGE` in your implementation.
 
+`WorkImpl_ParallelReduceN` may assume only that `reductionCallback` is
+associative, not that it is commutative, so it must preserve the order of the
+elements.  Each call to `reductionCallback(lhs, rhs)` must pass an `lhs` that
+is the result for elements that immediately precede those of `rhs`.  The value
+passed to `loopCallback(begin, end, init)` must be either `identity` or the
+result for elements that immediately precede `begin`.  For example, a worker
+that runs `loopCallback` on several subranges may pass the result for one
+subrange as `init` for the next only if the two subranges are adjacent.
+
+These functions must implement the semantics described in \ref
+work_Exceptions: if a callback throws, rethrow one such exception to the
+caller, after all callbacks that are running have finished.  Work transports
+diagnostics itself, so the implementation need not.
+
 \subsection work_Impl_Limiting Concurrency Limiting API
 
 \code
 
 unsigned WorkImpl_GetPhysicalConcurrencyLimit();
 
-void WorkImpl_InitializeThreading(int threadLimit);
+void WorkImpl_InitializeThreading(unsigned threadLimit);
 
 bool WorkImpl_SupportsGranularThreadLimits();
 
 unsigned WorkImpl_GetConcurrencyLimit();
 
-unsigned WorkImpl_SetConcurrencyLimit();
+void WorkImpl_SetConcurrencyLimit(unsigned threadLimit);
 
 \endcode
 
@@ -202,12 +255,26 @@ class WorkImpl_Dispatcher {
 
 \endcode
 
-When running a detached task, you must ensure that the program does not end
-while a detached task could still be running.  An example of how this could be 
-done is in `/pxr/extras/usd/examples/workTaskflowExample/detachedTask.cpp`.
+Nothing waits for a detached task, so you must ensure that detached tasks run
+without anyone waiting for them, and that the state they use remains valid if
+they are still running when main() returns.  The TBB implementation in
+`pxr/base/work/workTBB/detachedTask_impl.cpp` uses a waiter thread and a
+deliberately leaked dispatcher.  The example in
+`extras/usd/examples/workTaskflowExample/detachedTask.h` runs them on a
+deliberately leaked executor whose worker threads always make progress.
 
 When executing with scoped parallelism, the callable `fn` must be executed in the
-same calling thread as `WorkImpl_WithScopedParallelism`.
+same calling thread as `WorkImpl_WithScopedParallelism`, and an exception that
+`fn` throws must propagate to the caller.
+
+If a task added by `WorkImpl_Dispatcher::Run()` throws, `Wait()` must rethrow
+one such exception, after all of the dispatcher's tasks have finished or been
+skipped.  Afterward, `Reset()` must restore the dispatcher to a usable state,
+so that later tasks run and later calls to `Wait()` do not rethrow.  If the
+implementation skips a task, for example because the dispatcher was cancelled
+or a task threw, it must still destroy the task's callable before `Wait()`
+returns.  WorkSingularTask relies on this.  `WorkImpl_RunDetachedTask()` is
+never passed a callable that throws.
 
 On top of the documented requirements for WorkDispatcher, you must ensure 
 that `WorkImpl_Dispatcher` can execute serially and that `Run(Callable &&c)` 

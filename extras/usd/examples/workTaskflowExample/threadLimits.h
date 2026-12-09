@@ -7,45 +7,35 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_THREAD_LIMITS_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_THREAD_LIMITS_H
 
-#include <thread>
+#include "workTaskflowExample/api.h"
 
 /// Taskflow Thread Limit Implementations
-
-static int _threadLimit = 0;
+///
+/// An executor's thread count is fixed when it is created, so this
+/// implementation does not support granular thread limits: the limit is either
+/// 1, meaning single-threaded, or the physical concurrency limit.
 
 /// Implements WorkGetPhysicalConcurrencyLimit
-inline unsigned
-WorkImpl_GetPhysicalConcurrencyLimit()
-{
-    return std::thread::hardware_concurrency();
-}
+WORK_TASKFLOW_EXAMPLE_API
+unsigned
+WorkImpl_GetPhysicalConcurrencyLimit();
 
 /// Helps implement Work_InitializeThreading
-inline void 
-WorkImpl_InitializeThreading(int threadLimit)
-{
-    return;
-}
+WORK_TASKFLOW_EXAMPLE_API
+void
+WorkImpl_InitializeThreading(unsigned threadLimit);
 
 /// Implements WorkSetConcurrencyLimit
-inline void
-WorkImpl_SetConcurrencyLimit(int threadLimit)
-{
-    int numCores = static_cast<int>(std::thread::hardware_concurrency());
-    if (threadLimit == 1 || threadLimit < -numCores) {
-        _threadLimit = 1;
-    } else {
-        _threadLimit = numCores;
-    }
-}
+WORK_TASKFLOW_EXAMPLE_API
+void
+WorkImpl_SetConcurrencyLimit(unsigned threadLimit);
 
-// Implements WorkGetConcurrencyLimit
-inline int WorkImpl_GetConcurrencyLimit()
-{
-    return _threadLimit;
-}
+/// Implements WorkGetConcurrencyLimit
+WORK_TASKFLOW_EXAMPLE_API
+unsigned
+WorkImpl_GetConcurrencyLimit();
 
-/// Implements SupportsGranularThreadLimits
+/// Implements WorkSupportsGranularThreadLimits
 inline bool
 WorkImpl_SupportsGranularThreadLimits()
 {
