@@ -193,12 +193,68 @@ TestProfilesInfoRoundTrip()
     api.SetProfilesInfo(info);
 
     VtDictionary got = api.GetProfilesInfo();
+
+    // GetProfilesInfo() returns the dictionary stored under the registered
+    // top-level "profiles" metadata field, so "capabilityUsages" is directly
+    // a top-level key of 'got'.  customData.profilesInfo is not used.
     TF_AXIOM(got.count("capabilityUsages"));
+
+    VtValue stored;
+    TF_AXIOM(api.GetPrim().GetMetadata(TfToken("profiles"), &stored));
+    TF_AXIOM(stored.IsHolding<VtDictionary>());
+    TF_AXIOM(stored.UncheckedGet<VtDictionary>().count("capabilityUsages"));
+
+    VtValue customData;
+    api.GetPrim().GetMetadata(TfToken("customData"), &customData);
+    if (customData.IsHolding<VtDictionary>()) {
+        TF_AXIOM(!customData.UncheckedGet<VtDictionary>().count(
+            "profilesInfo"));
+    }
+
+    const VtValue* val = got.GetValueAtPath("capabilityUsages");
+    TF_AXIOM(val && val->IsHolding<VtDictionary>());
+    TF_AXIOM(val->UncheckedGet<VtDictionary>().count("usd.geom.mesh"));
 
     // The high-level API reads through the same storage
     TF_AXIOM(api.GetCapabilityUsage(TfToken("usd.geom.mesh")) == TfToken("hard"));
 
     printf("  TestProfilesInfoRoundTrip passed\n");
+}
+
+//----------------------------------------------------------------------------
+// TestUnappliedAccess
+//
+// The ClaimsAPI schema is a typed convenience over prim metadata, like
+// UsdClipsAPI. Applying the schema is not required to read or write profiles
+// metadata.
+//----------------------------------------------------------------------------
+
+static void
+TestUnappliedAccess()
+{
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    UsdPrim prim = stage->DefinePrim(SdfPath("/Unapplied"));
+    TF_AXIOM(!prim.HasAPI<UsdProfilesClaimsAPI>());
+
+    UsdProfilesClaimsAPI api(prim);
+    TF_AXIOM(api.GetPrim() == prim);
+    api.SetCapabilityUsage(TfToken("usd.geom.mesh"), TfToken("hard"));
+    TF_AXIOM(api.GetCapabilityUsage(TfToken("usd.geom.mesh"))
+             == TfToken("hard"));
+    TF_AXIOM(!prim.HasAPI<UsdProfilesClaimsAPI>());
+
+    VtValue stored;
+    TF_AXIOM(prim.GetMetadata(TfToken("profiles"), &stored));
+    TF_AXIOM(stored.IsHolding<VtDictionary>());
+
+    UsdProfilesClaimsAPI got =
+        UsdProfilesClaimsAPI::Get(stage, SdfPath("/Unapplied"));
+    TF_AXIOM(got.GetPrim() == prim);
+    got.SetProfileCompatible(TfToken("profile.a"));
+    TF_AXIOM(got.GetCompatibleProfiles().size() == 1);
+    TF_AXIOM(!prim.HasAPI<UsdProfilesClaimsAPI>());
+
+    printf("  TestUnappliedAccess passed\n");
 }
 
 //----------------------------------------------------------------------------
@@ -214,6 +270,7 @@ main(int argc, char* argv[])
     TestCapabilityUsages();
     TestProfileCompatibilityDeclarations();
     TestProfilesInfoRoundTrip();
+    TestUnappliedAccess();
 
     printf("All tests passed\n");
     return 0;
