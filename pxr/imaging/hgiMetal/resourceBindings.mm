@@ -37,68 +37,72 @@ HgiMetalResourceBindings::BindResources(
     //
 
     for (HgiTextureBindDesc const& texDesc : _descriptor.textures) {
-        if (!TF_VERIFY(texDesc.textures.size() == 1)) continue;
+        // Each element of an array of textures has its own argument buffer
+        // slot, starting at bindingIndex.
+        for (size_t i = 0; i < texDesc.textures.size(); ++i) {
+            size_t const slot = texDesc.bindingIndex + i;
 
-        id<MTLTexture> metalTexture = nil;
-        HgiTextureHandle const& texHandle = texDesc.textures.front();
-        HgiMetalTexture* hgiMetalTexture =
-            static_cast<HgiMetalTexture*>(texHandle.Get());
-        if (hgiMetalTexture) {
-            metalTexture = hgiMetalTexture->GetTextureId();
-        }
-
-        id<MTLSamplerState> metalSampler = nil;
-        if (texDesc.samplers.size()) {
-            HgiSamplerHandle const& smpHandle = texDesc.samplers.front();
-            HgiMetalSampler* hgiMetalSampler =
-                static_cast<HgiMetalSampler*>(smpHandle.Get());
-            if (hgiMetalSampler) {
-                metalSampler = hgiMetalSampler->GetSamplerId();
+            id<MTLTexture> metalTexture = nil;
+            HgiTextureHandle const& texHandle = texDesc.textures[i];
+            HgiMetalTexture* hgiMetalTexture =
+                static_cast<HgiMetalTexture*>(texHandle.Get());
+            if (hgiMetalTexture) {
+                metalTexture = hgiMetalTexture->GetTextureId();
             }
-        }
-        
-        if ((texDesc.stageUsage & HgiShaderStageVertex) ||
-                texDesc.stageUsage & HgiShaderStagePostTessellationVertex) {
-            size_t offsetSampler = HgiMetalArgumentOffsetSamplerVS
-                                 + (texDesc.bindingIndex * sizeof(void*));
-            [argEncoderSampler setArgumentBuffer:argBuffer
-                                          offset:offsetSampler];
-            [argEncoderSampler setSamplerState:metalSampler
-                                       atIndex:0];
 
-            size_t offsetTexture = HgiMetalArgumentOffsetTextureVS
-                                 + (texDesc.bindingIndex * sizeof(void*));
-            [argEncoderTexture setArgumentBuffer:argBuffer
-                                          offset:offsetTexture];
-            [argEncoderTexture setTexture:metalTexture
-                                  atIndex:0];
-        }
-
-        if (texDesc.stageUsage & HgiShaderStageFragment) {
-            size_t offsetSampler = HgiMetalArgumentOffsetSamplerFS
-                                 + (texDesc.bindingIndex * sizeof(void*));
-            [argEncoderSampler setArgumentBuffer:argBuffer
-                                          offset:offsetSampler];
-            [argEncoderSampler setSamplerState:metalSampler
-                                       atIndex:0];
-
-            size_t offsetTexture = HgiMetalArgumentOffsetTextureFS
-                                 + (texDesc.bindingIndex * sizeof(void*));
-            [argEncoderTexture setArgumentBuffer:argBuffer
-                                          offset:offsetTexture];
-            [argEncoderTexture setTexture:metalTexture
-                                  atIndex:0];
-        }
-        if (metalTexture) {
-            MTLResourceUsage usageFlags = MTLResourceUsageRead;
-            if (metalSampler) {
-                usageFlags |= MTLResourceUsageSample;
+            id<MTLSamplerState> metalSampler = nil;
+            if (i < texDesc.samplers.size()) {
+                HgiSamplerHandle const& smpHandle = texDesc.samplers[i];
+                HgiMetalSampler* hgiMetalSampler =
+                    static_cast<HgiMetalSampler*>(smpHandle.Get());
+                if (hgiMetalSampler) {
+                    metalSampler = hgiMetalSampler->GetSamplerId();
+                }
             }
-            if (texDesc.writable) {
-                usageFlags |= MTLResourceUsageWrite;
+
+            if ((texDesc.stageUsage & HgiShaderStageVertex) ||
+                    texDesc.stageUsage & HgiShaderStagePostTessellationVertex) {
+                size_t offsetSampler = HgiMetalArgumentOffsetSamplerVS
+                                     + (slot * sizeof(void*));
+                [argEncoderSampler setArgumentBuffer:argBuffer
+                                              offset:offsetSampler];
+                [argEncoderSampler setSamplerState:metalSampler
+                                           atIndex:0];
+
+                size_t offsetTexture = HgiMetalArgumentOffsetTextureVS
+                                     + (slot * sizeof(void*));
+                [argEncoderTexture setArgumentBuffer:argBuffer
+                                              offset:offsetTexture];
+                [argEncoderTexture setTexture:metalTexture
+                                      atIndex:0];
             }
-            [renderEncoder useResource:metalTexture
-                                 usage:usageFlags];
+
+            if (texDesc.stageUsage & HgiShaderStageFragment) {
+                size_t offsetSampler = HgiMetalArgumentOffsetSamplerFS
+                                     + (slot * sizeof(void*));
+                [argEncoderSampler setArgumentBuffer:argBuffer
+                                              offset:offsetSampler];
+                [argEncoderSampler setSamplerState:metalSampler
+                                           atIndex:0];
+
+                size_t offsetTexture = HgiMetalArgumentOffsetTextureFS
+                                     + (slot * sizeof(void*));
+                [argEncoderTexture setArgumentBuffer:argBuffer
+                                              offset:offsetTexture];
+                [argEncoderTexture setTexture:metalTexture
+                                      atIndex:0];
+            }
+            if (metalTexture) {
+                MTLResourceUsage usageFlags = MTLResourceUsageRead;
+                if (metalSampler) {
+                    usageFlags |= MTLResourceUsageSample;
+                }
+                if (texDesc.writable) {
+                    usageFlags |= MTLResourceUsageWrite;
+                }
+                [renderEncoder useResource:metalTexture
+                                     usage:usageFlags];
+            }
         }
     }
 
