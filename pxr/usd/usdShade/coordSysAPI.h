@@ -260,42 +260,11 @@ public:
         SdfPath coordSysPrimPath;
     } Binding;
 
-    /// Returns true if the prim has local coordinate system relationship exists. 
-    ///
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, if prim has
-    /// appropriate API applied, that is conforming to the new behavior.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to see if
-    /// multi-apply API compliant local bindings are present for the prim, if 
-    /// not fallback to backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    bool HasLocalBindings() const;
-
     /// Returns true if the prim has UsdShadeCoordSysAPI applied. Which implies
     /// it has the appropriate binding relationship(s).
     ///
     USDSHADE_API
     static bool HasLocalBindingsForPrim(const UsdPrim &prim);
-
-    /// Get the list of coordinate system bindings local to this prim. This 
-    /// does not process inherited bindings.  It does not validate that a prim 
-    /// exists at the indicated path. If the binding relationship has multiple 
-    /// targets, only the first is used.
-    /// 
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, returns 
-    /// bindings conforming to the new multi-apply UsdShadeCoordSysAPI schema.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to get 
-    /// multi-apply API compliant local bindings for the prim, if none 
-    /// fallback to backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    std::vector<Binding> GetLocalBindings() const;
 
     /// Get the list of coordinate system bindings local to this prim, across
     /// all multi-apply instanceNames. This does not process inherited bindings.
@@ -315,30 +284,6 @@ public:
     /// 
     USDSHADE_API
     Binding GetLocalBinding() const;
-
-    /// Find the list of coordinate system bindings that apply to this prim,
-    /// including inherited bindings.
-    ///
-    /// This computation examines this prim and ancestors for the strongest
-    /// binding for each name. A binding expressed by a child prim supercedes
-    /// bindings on ancestors.
-    ///
-    /// Note that this API does not validate the prims at the target paths;
-    /// they may be of incorrect type, or missing entirely.
-    ///
-    /// Binding relationships with no resolved targets are skipped.
-    /// 
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, returns 
-    /// bindings conforming to the new multi-apply UsdShadeCoordSysAPI schema.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to get 
-    /// multi-apply API compliant local bindings for the prim, if none 
-    /// fallback to backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    std::vector<Binding> FindBindingsWithInheritance() const;
 
     /// Find the list of coordinate system bindings that apply to this prim,
     /// including inherited bindings.
@@ -375,51 +320,8 @@ public:
     /// to be UsdGeomXformable, in order for the binding to be succesfully
     /// resolved.
     ///
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, adds a binding
-    /// conforming to the new multi-apply UsdShadeCoordSysAPI schema.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to also 
-    /// bind to multi-apply API compliant relationship for the prim, along with
-    /// backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    bool Bind(const TfToken &name, const SdfPath &path) const;
-
-    /// A convinience API for clients to use to Apply schema in accordance with
-    /// new UsdShadeCoordSysAPI schema constructs and appropriate Bind the
-    /// target. Note that this is only for clients using old behavior.
-    ///
-    /// \deprecated
-    USDSHADE_API
-    bool ApplyAndBind(const TfToken &name, const SdfPath &path) const;
-
-    /// Bind the name to the given path. The prim at the given path is expected
-    /// to be UsdGeomXformable, in order for the binding to be succesfully
-    /// resolved.
-    ///
     USDSHADE_API
     bool Bind(const SdfPath &path) const;
-
-    /// Clear the indicated coordinate system binding on this prim from the
-    /// current edit target.
-    ///
-    /// Only remove the spec if \p removeSpec is true (leave the spec to 
-    /// preserve meta-data we may have intentionally authored on the 
-    /// relationship)
-    ///
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, clears a binding
-    /// conforming to the new multi-apply UsdShadeCoordSysAPI schema.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to also 
-    /// clear binding for multi-apply API compliant relationship for the prim, 
-    /// along with backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    bool ClearBinding(const TfToken &name, bool removeSpec) const;
 
     /// Clear the coordinate system binding on the prim corresponding to the
     /// instanceName of this UsdShadeCoordSysAPI, from the current edit target.
@@ -434,33 +336,8 @@ public:
     /// Block the indicated coordinate system binding on this prim by blocking
     /// targets on the underlying relationship.
     ///
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True, blocks binding
-    /// conforming to the new multi-apply UsdShadeCoordSysAPI schema.
-    /// If USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to also 
-    /// block binding for multi-apply API compliant relationship for the prim, 
-    /// along with backward compatible deprecated behavior.
-    ///
-    USDSHADE_API
-    bool BlockBinding(const TfToken &name) const;
-
-    /// Block the indicated coordinate system binding on this prim by blocking
-    /// targets on the underlying relationship.
-    ///
     USDSHADE_API
     bool BlockBinding() const;
-
-    /// Returns the fully namespaced coordinate system relationship
-    /// name, given the coordinate system name.
-    //
-    /// \deprecated 
-    /// This method is deprecated as it operates on the old non-applied
-    /// UsdShadeCoordSysAPI
-    //
-    USDSHADE_API
-    static TfToken GetCoordSysRelationshipName(const std::string &coordSysName);
 
     /// Test whether a given \p name contains the "coordSys:" prefix
     USDSHADE_API
@@ -482,14 +359,6 @@ private:
             std::vector<Binding> &result, bool checkExistingBindings=false);
 
 };
-
-PXR_NAMESPACE_CLOSE_SCOPE
-
-#include "pxr/base/tf/envSetting.h"
-
-PXR_NAMESPACE_OPEN_SCOPE
-USDSHADE_API
-extern TfEnvSetting<std::string> USD_SHADE_COORD_SYS_IS_MULTI_APPLY;
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

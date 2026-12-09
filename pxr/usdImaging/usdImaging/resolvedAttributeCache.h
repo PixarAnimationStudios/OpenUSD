@@ -1007,15 +1007,11 @@ struct UsdImaging_CoordSysBindingStrategy
             }
         };
 
-        // XXX: Make sure to update the following code when
-        // UsdShadeCoordSysAPI's old non-applied mode is completely removed.
-        UsdShadeCoordSysAPI coordSysAPI = UsdShadeCoordSysAPI(prim, 
-                TfToken("noop"));
-        bool hasLocalBindings = coordSysAPI.HasLocalBindings();
-        UsdBindingVec localBindings = coordSysAPI.GetLocalBindings();
+        const UsdBindingVec localBindings =
+            UsdShadeCoordSysAPI::GetLocalBindingsForPrim(prim);
 
-        //Merge any local bindings.
-        if (hasLocalBindings && !localBindings.empty()) {
+        // Merge any local bindings.
+        if (!localBindings.empty()) {
             SdfPathVector hdIds;
             UsdBindingVec usdBindings;
             if (v.idVecPtr) {

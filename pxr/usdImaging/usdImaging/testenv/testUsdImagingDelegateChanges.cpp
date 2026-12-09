@@ -996,123 +996,6 @@ CoordSysMultiApplyTest()
     TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, customSpace));
 }
 
-static void
-CoordSysTestDeprecated()
-{
-    std::cout << "-------------------------------------------------------\n";
-    std::cout << "CoordSysTestDeprecated\n";
-    std::cout << "-------------------------------------------------------\n";
-
-    UsdStageRefPtr stage = UsdStage::CreateInMemory();
-
-    Hd_UnitTestNullRenderDelegate renderDelegate;
-    std::unique_ptr<HdRenderIndex>
-        renderIndex(HdRenderIndex::New(&renderDelegate, HdDriverVector()));
-    TF_AXIOM(renderIndex);
-    TF_AXIOM(renderIndex->IsSprimTypeSupported(HdPrimTypeTokens->coordSys));
-    std::unique_ptr<UsdImagingDelegate> delegate(
-        new UsdImagingDelegate(renderIndex.get(),
-                               SdfPath::AbsoluteRootPath()));
-
-    // Populate with an empty stage
-    delegate->Populate(stage->GetPseudoRoot());
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    UsdGeomXform model = UsdGeomXform::Define(stage, SdfPath("/model"));
-    UsdGeomSphere sphere =
-        UsdGeomSphere::Define(stage, SdfPath("/model/sphere"));
-    UsdGeomCube cube =
-        UsdGeomCube::Define(stage, SdfPath("/model/cube"));
-    // In order to conform to UsdShadeCoordSysAPI constructor as its a
-    // multi-apply API schema now!
-    UsdShadeCoordSysAPI modelCoordAPI(model.GetPrim(), TfToken("modelSpace"));
-    UsdShadeCoordSysAPI sphereCoordAPI(sphere.GetPrim(), TfToken("sphereSpace"));
-    SdfPath modelSpace("/model.coordSys:modelSpace");
-    SdfPath customSpace("/model.coordSys:customSpace");
-    SdfPath missingSpace("/model.coordSys:missingSpace");
-    SdfPath sphereSpace("/model/sphere.coordSys:sphereSpace");
-
-    delegate->ApplyPendingUpdates();
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    // No sprims yet
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, modelSpace));
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, sphereSpace));
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, missingSpace));
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, customSpace));
-
-    // No bindings either
-    TF_AXIOM(!delegate->GetCoordSysBindings(sphere.GetPath()));
-    TF_AXIOM(!delegate->GetCoordSysBindings(cube.GetPath()));
-
-    // Bind coordinate systems
-    modelCoordAPI.Bind(TfToken("modelSpace"), SdfPath("/model"));
-    modelCoordAPI.Bind(TfToken("customSpace"), SdfPath("/model/cube"));
-    modelCoordAPI.Bind(TfToken("missingSpace"), SdfPath("/model/missing"));
-    sphereCoordAPI.Bind(TfToken("sphereSpace"), SdfPath("/model/sphere"));
-
-    delegate->ApplyPendingUpdates();
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    // Sprims should now exist, and have expected names
-    TF_AXIOM(renderIndex->GetSprim(HdPrimTypeTokens->coordSys, sphereSpace));
-    TF_AXIOM(renderIndex->GetSprim(HdPrimTypeTokens->coordSys, customSpace));
-    TF_AXIOM(
-        dynamic_cast<const HdCoordSys*>(
-            renderIndex->GetSprim(HdPrimTypeTokens->coordSys, sphereSpace))
-          ->GetName() == TfToken("sphereSpace"));
-    TF_AXIOM(
-        dynamic_cast<const HdCoordSys*>(
-            renderIndex->GetSprim(HdPrimTypeTokens->coordSys, customSpace))
-          ->GetName() == TfToken("customSpace"));
-
-    // Missing coordSys should be disregarded (but produces a warning)
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, missingSpace));
-
-    // Sprim initial xforms are identity
-    TF_AXIOM(delegate->GetTransform(customSpace) == GfMatrix4d(1.0));
-    TF_AXIOM(delegate->GetTransform(sphereSpace) == GfMatrix4d(1.0));
-
-    // Cube sees: modelSphere, customSpace
-    TF_AXIOM(delegate->GetCoordSysBindings(cube.GetPath())->size() == 2);
-    // Sphere sees: modelSphere, customSpace, sphereSpace
-    TF_AXIOM(delegate->GetCoordSysBindings(sphere.GetPath())->size() == 3);
-
-    // Set transform values
-    model.AddTranslateOp().Set(GfVec3d(1, 0, 0));
-    sphere.AddTranslateOp().Set(GfVec3d(0, 1, 0));
-    cube.AddTranslateOp().Set(GfVec3d(0, 0, 1));
-
-    delegate->ApplyPendingUpdates();
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    // Sprim xforms should now reflect inherited xforms
-    GfMatrix4d xf;
-    xf.SetTranslate(GfVec3d(1, 1, 0));
-    TF_AXIOM(delegate->GetTransform(sphereSpace) == xf);
-    xf.SetTranslate(GfVec3d(1, 0, 1));
-    TF_AXIOM(delegate->GetTransform(customSpace) == xf);
-
-    // Remove bindings
-    modelCoordAPI.ClearBinding(TfToken("modelSpace"), true);
-    modelCoordAPI.ClearBinding(TfToken("customSpace"), true);
-    modelCoordAPI.ClearBinding(TfToken("missingSpace"), true);
-    sphereCoordAPI.ClearBinding(TfToken("sphereSpace"), true);
-
-    delegate->ApplyPendingUpdates();
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    // Sprims should be gone
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, modelSpace));
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, sphereSpace));
-    TF_AXIOM(!renderIndex->GetSprim(HdPrimTypeTokens->coordSys, customSpace));
-}
-
 // This is a specific regression test for a bug that would occur when a CoordSys
 // is bound to an Xform prim with a renderable (Rprim) descendants and a scene 
 // description change occurs that requires the both the Xform and its 
@@ -1163,43 +1046,23 @@ CoordSysInHierarchyTest()
     // the root Model prim and the Geom child prim and the geom descendant 
     // CubeChild prim.
     SdfPath modelPath("/Model");
-    SdfPath modelSpacePath("/Model.coordSys:ModelSpace");
+    SdfPath modelSpacePath("/Model.coordSys:ModelSpace:binding");
     SdfPath geomPath("/Model/Geom");
-    SdfPath geomSpacePath("/Model.coordSys:GeomSpace");
+    SdfPath geomSpacePath("/Model.coordSys:GeomSpace:binding");
     SdfPath cubeChildPath("/Model/Geom/Cube/CubeChild");
-    SdfPath cubeChildSpacePath("/Model.coordSys:CubeChildSpace");
+    SdfPath cubeChildSpacePath("/Model.coordSys:CubeChildSpace:binding");
 
-    // XXX: This test is only retrofitted to compile with updated
-    // UsdShadeCoordSysAPI API but still uses the deprecated workflow.
-    // When RenderIndex code is updated as part of HYD-2754, this test must be
-    // cleaned, including its test usda file.
-    UsdPrim modelPrim = stage->GetPrimAtPath(modelPath);
-    UsdShadeCoordSysAPI::Apply(modelPrim, TfToken("ModelSpace"));
-
-    // consume this prim change to not dirty subsequent changes
-    delegate->ApplyPendingUpdates();
-    delegate->SetTime(0);
-    delegate->SyncAll(true);
-
-    UsdShadeCoordSysAPI csysAPI(stage->GetPrimAtPath(modelPath), 
-            TfToken("ModelSpace"));
-    TF_AXIOM(csysAPI);
-    TF_AXIOM(csysAPI.GetLocalBindings().size() == 3);
-    {
-        UsdShadeCoordSysAPI::Binding csysBinding = csysAPI.GetLocalBindings()[0];
-        TF_AXIOM(csysBinding.bindingRelPath == cubeChildSpacePath);
-        TF_AXIOM(csysBinding.coordSysPrimPath == cubeChildPath);
-    }
-    {
-        UsdShadeCoordSysAPI::Binding csysBinding = csysAPI.GetLocalBindings()[1];
-        TF_AXIOM(csysBinding.bindingRelPath == geomSpacePath);
-        TF_AXIOM(csysBinding.coordSysPrimPath == geomPath);
-    }
-    {
-        UsdShadeCoordSysAPI::Binding csysBinding = csysAPI.GetLocalBindings()[2];
-        TF_AXIOM(csysBinding.bindingRelPath == modelSpacePath);
-        TF_AXIOM(csysBinding.coordSysPrimPath == modelPath);
-    }
+    // Bindings are returned in apiSchemas instance order.
+    const std::vector<UsdShadeCoordSysAPI::Binding> csysBindings =
+        UsdShadeCoordSysAPI::GetLocalBindingsForPrim(
+            stage->GetPrimAtPath(modelPath));
+    TF_AXIOM(csysBindings.size() == 3);
+    TF_AXIOM(csysBindings[0].bindingRelPath == modelSpacePath);
+    TF_AXIOM(csysBindings[0].coordSysPrimPath == modelPath);
+    TF_AXIOM(csysBindings[1].bindingRelPath == geomSpacePath);
+    TF_AXIOM(csysBindings[1].coordSysPrimPath == geomPath);
+    TF_AXIOM(csysBindings[2].bindingRelPath == cubeChildSpacePath);
+    TF_AXIOM(csysBindings[2].coordSysPrimPath == cubeChildPath);
 
     // Verify all CoordSys Sprim exists in the render index and mark them clean.
     TF_AXIOM(renderIndex->GetSprim(HdPrimTypeTokens->coordSys, 
@@ -1859,7 +1722,6 @@ int main()
     SparsePrimResyncTest();
     MaterialRebindTest();
     CoordSysMultiApplyTest();
-    CoordSysTestDeprecated();
     CoordSysInHierarchyTest();
     NestedInstancerCrashTest();
     InstanceTransformTest();
