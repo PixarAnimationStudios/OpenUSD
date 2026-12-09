@@ -23,6 +23,7 @@
 	#define HGI_COMPILER_ATTR_FLATTEN
 	#define HGI_COMPILER_ATTR_DONT_FLATTEN
 #endif
+
 #extension GL_ARB_shader_draw_parameters : require
 int HgiGetBaseVertex() {
   return gl_BaseVertexARB;
@@ -1174,6 +1175,7 @@ bool IsPointSelected(int pointId)
 	#define HGI_COMPILER_ATTR_FLATTEN
 	#define HGI_COMPILER_ATTR_DONT_FLATTEN
 #endif
+
 #extension GL_EXT_fragment_shader_barycentric: require
 #define REF(space,type) inout type
 #define FORWARD_DECL(func_decl) func_decl

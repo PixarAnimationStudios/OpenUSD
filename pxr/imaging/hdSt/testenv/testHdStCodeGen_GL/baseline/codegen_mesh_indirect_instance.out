@@ -12,6 +12,7 @@
   VERTEX SHADER                                        
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -1052,6 +1053,7 @@ void main(void)
   GEOMETRY SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -1920,6 +1922,7 @@ void main(void)
   FRAGMENT SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -3212,6 +3215,7 @@ void main(void)
   VERTEX SHADER                                        
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -4252,6 +4256,7 @@ void main(void)
   GEOMETRY SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -5149,6 +5154,7 @@ void main(void)
   FRAGMENT SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
