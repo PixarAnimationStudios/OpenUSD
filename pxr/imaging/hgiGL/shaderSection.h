@@ -195,6 +195,11 @@ public:
     HGIGL_API
     void WriteType(std::ostream &ss) const override;
 
+    /// Writes the name of the sampler or image variable; see
+    /// HgiGetTextureVariableName.
+    HGIGL_API
+    void WriteIdentifier(std::ostream &ss) const override;
+
     HGIGL_API
     bool VisitGlobalMemberDeclarations(std::ostream &ss) override;
     HGIGL_API

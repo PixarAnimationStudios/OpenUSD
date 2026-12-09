@@ -309,6 +309,13 @@ HgiVulkanTextureShaderSection::WriteType(std::ostream &ss) const
     _WriteSamplerType(ss); // e.g. sampler<N>D, isampler<N>D, usampler<N>D
 }
 
+void
+HgiVulkanTextureShaderSection::WriteIdentifier(std::ostream &ss) const
+{
+    ss << HgiGetTextureVariableName(
+        GetIdentifier(), _dimensions, _textureType, _writable);
+}
+
 bool
 HgiVulkanTextureShaderSection::VisitGlobalMemberDeclarations(std::ostream &ss)
 {
@@ -342,13 +349,13 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
 
     if (_arraySize > 0) {
         ss << "#define HgiGetSampler_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(index) ";
         WriteIdentifier(ss);
         ss << "[index]\n";
     } else {
         ss << "#define HgiGetSampler_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "() ";
         WriteIdentifier(ss);
         ss << "\n";
@@ -358,7 +365,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // Write a function that lets you write to the texture with 
         // HgiSet_texName(uv, data).
         ss << "void HgiSet_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << intCoordType << " uv, vec4 data) {\n";
         ss << "    ";
         ss << "imageStore(";
@@ -369,7 +376,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // Write a function that lets you read from the texture with
         // HgiGet_texName(uv, data).
         ss << "vec4 HgiGet_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << intCoordType << " uv) {\n";
         ss << "    ";
         ss << "return imageLoad(";
@@ -379,7 +386,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
 
         // HgiGetSize_texName()
         ss << sizeType << " HgiGetSize_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "() {\n";
         ss << "    ";
         ss << "return imageSize(";
@@ -394,7 +401,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // HgiGet_texName(uv).
         _WriteSampledDataType(ss); // e.g., vec4, ivec4, uvec4
         ss << " HgiGet_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << arrayInput << floatCoordType << " uv) {\n";
         ss << "    ";
         _WriteSampledDataType(ss);
@@ -406,7 +413,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         
         // HgiGetSize_texName()
         ss << sizeType << " HgiGetSize_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << ((_arraySize > 0) ? "uint index" : "")  << ") {\n";
         ss << "    ";
         ss << "return textureSize(";
@@ -417,7 +424,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // HgiTextureLod_texName()
         _WriteSampledDataType(ss);
         ss << " HgiTextureLod_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << arrayInput << floatCoordType << " coord, float lod) {\n";
         ss << "    ";
         ss << "return textureLod(";
@@ -430,7 +437,7 @@ HgiVulkanTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
             _textureType != HgiShaderTextureTypeCubemapTexture) {
             _WriteSampledDataType(ss);
             ss << " HgiTexelFetch_";
-            WriteIdentifier(ss);
+            ss << GetIdentifier();
             ss << "(" << arrayInput << intCoordType << " coord) {\n";
             ss << "    ";
             _WriteSampledDataType(ss);

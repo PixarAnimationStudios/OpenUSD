@@ -194,6 +194,11 @@ public:
     HGIVULKAN_API
     void WriteType(std::ostream &ss) const override;
 
+    /// Writes the name of the sampler or image variable; see
+    /// HgiGetTextureVariableName.
+    HGIVULKAN_API
+    void WriteIdentifier(std::ostream &ss) const override;
+
     HGIVULKAN_API
     bool VisitGlobalMemberDeclarations(std::ostream &ss) override;
     HGIVULKAN_API

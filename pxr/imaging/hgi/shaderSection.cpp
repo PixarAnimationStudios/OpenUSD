@@ -81,4 +81,24 @@ HgiShaderSection::_GetDefaultValue() const
 }
 
 
+std::string
+HgiGetTextureVariableName(
+    std::string const &name,
+    uint32_t const dimensions,
+    HgiShaderTextureType const textureType,
+    bool const writable)
+{
+    // For an Hgi texture <name>, we derive a name for the sampler/image
+    // variable that looks like "sampler<N>d_<name>"/"samplerCube_<name>";
+    // or "image<N>d_<name>"/"imageCube_<name>" if writeable.
+    // This adds clarity, matches legacy codegen behavior, and prevents awkwardness
+    // if someone happens to #define <name> HgiGetSampler_<name> ...
+
+    std::string const kind = writable ? "image" : "sampler";
+    if (textureType == HgiShaderTextureTypeCubemapTexture) {
+        return kind + "Cube_" + name;
+    }
+    return kind + std::to_string(dimensions) + "d_" + name;
+}
+
 PXR_NAMESPACE_CLOSE_SCOPE
