@@ -33,65 +33,102 @@ namespace
 {
 
 //
-// If we have nested instancers we obtain an instance id for
-// each level. For HdSelection::AddInstance, we encode this sequence
-// of nested instance ids in a single integer.
+// Identify instances by the index into the arrays that are assigned to, for
+// example, UsdGeom's PointInstancer.protoIndices, PointInstancer.positions,
+// ... or instance-rate primvars of either UsdGeom's PointInstancer or the
+// Hydra instancer.
+//
+struct _InstanceIndicesWithinInstancer
+{
+    VtIntArray indices;
+};
+
+//
+// Identify instances by the index into the result of
+// HdInstancerTopologySchema::ComputeInstanceIndicesForProto.
+//
+struct _InstanceIndicesWithinPrototype
+{
+    VtIntArray indices;
+    // Total number of visible instances of the prototype.
+    int numInstances;
+};
+
+//
+// Information about a instancer and prototype pair necessary to convert
+// between the above instance indices.
+//
+struct _InstancerPrototypeInfo
+{
+    SdfPath prototype;
+    _InstanceIndicesWithinInstancer instanceIndicesForPrototype;
+};
+
+//
+// If we have nested instancers, we obtain an instance index for each level
+// (using the _InstanceIndicesWithinPrototype semantics).
+// For HdSelection::AddInstance, we encode this sequence of nested instance
+// indices in a single integer.
 //
 // For example, assume we selected
-//     the instances with ids 5 and 6 of 10 in the outermost instancer
-//     the instance with id 3 of 12 in the next instancer
-//     the instances with ids 7 and 8 of 15 in the innermost instancer.
+//     the instances with indices 5 and 6 of 10 in the outermost instancer
+//     the instance with index 3 of 12 in the next instancer
+//     the instances with indices 7 and 8 of 15 in the innermost instancer.
 // So in total, we have 2 * 1 * 2 = 4 nested instances selected. The
-// corresponding encoded nested instance ids are:
+// corresponding encoded nested instance indices are:
 //
 //  [ (5 * 12 + 3) * 15 + 7,
 //    (5 * 12 + 3) * 15 + 8,
 //    (6 * 12 + 3) * 15 + 7,
 //    (6 * 12 + 3) * 15 + 8 ].
 //
-class _EncodedNestedInstanceIds
+class _EncodedNestedInstanceIndices
 {
 public:
-    // Given selected instance ids for the next inner level
-    // of instancing and the number of instances at that level,
-    // compute the new encoded nested instance ids.
+    // Given selected instance indices (and the number of instances) for the
+    // next inner level of instancing, compute the new encoded nested
+    // instance indices.
     //
-    _EncodedNestedInstanceIds
-    AppendInnerInstanceIds(
-        const VtIntArray &instanceIds,
-        const int numInstances) const
+    _EncodedNestedInstanceIndices
+    AppendInnerInstanceIndices(
+        const _InstanceIndicesWithinPrototype &instanceIndices) const
     {
-        _EncodedNestedInstanceIds result;
-        if (_ids) {
-            const size_t n = _ids->size();
-            const size_t m = instanceIds.size();
+        TRACE_FUNCTION();
 
-            result._ids = VtIntArray(n * m);
+        const VtIntArray &indices = instanceIndices.indices;
+        const int numInstances = instanceIndices.numInstances;
 
-            VtIntArray &resultIds = *result._ids;
+        _EncodedNestedInstanceIndices result;
+        if (_indices) {
+            const size_t n = _indices->size();
+            const size_t m = indices.size();
+
+            result._indices = VtIntArray(n * m);
+
+            VtIntArray &resultIndices = *result._indices;
 
             for (size_t i = 0; i < n; i++) {
-                const int b = numInstances * (*_ids)[i];
+                const int b = numInstances * (*_indices)[i];
                 for (size_t j = 0; j < m; j++) {
-                    resultIds[i * m + j] = b + instanceIds[j];
+                    resultIndices[i * m + j] = b + indices[j];
                 }
             }
         } else {
-            result._ids = instanceIds;
+            result._indices = indices;
         }
         return result;
     }
 
-    // The encoded nested instance ids.
+    // The encoded nested instance indices.
     //
     // std::nullopt for a prim that has no instancers.
     //
-    const std::optional<VtIntArray> &GetIds() const {
-        return _ids;
+    const std::optional<VtIntArray> &GetIndices() const {
+        return _indices;
     }
 
 private:
-    std::optional<VtIntArray> _ids;
+    std::optional<VtIntArray> _indices;
 };
 
 // [0, 1, ..., n - 1]
@@ -107,27 +144,30 @@ _Range(const int n)
 void
 _AddPrimToSelection(
     const SdfPath &primPath,
-    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIndices &encodedNestedInstanceIndices,
     const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
-    if (encodedNestedInstanceIds.GetIds()) {
-        // HdSelection::AddInstance expects nested instance ids.
-        // See explanation for _EncodedNestedInstanceIds.
+
+    TRACE_FUNCTION();
+
+    if (encodedNestedInstanceIndices.GetIndices()) {
+        // HdSelection::AddInstance expects encoded nested instance indices.
+        // See explanation for _EncodedNestedInstanceIndices.
         //
         // For HdSelection::AddInstance, nothing is everything.
         // That is, passing an empty array selects all instances.
         // This is not what we intend here. An empty array can result from
         // the user selecting an instance proxy path to an invisible
         // instance.
-        if (!encodedNestedInstanceIds.GetIds()->empty()) {
+        if (!encodedNestedInstanceIndices.GetIndices()->empty()) {
             std::unique_lock lock(resultMutex);
 
             result->AddInstance(
                 mode,
                 primPath,
-                *encodedNestedInstanceIds.GetIds());
+                *encodedNestedInstanceIndices.GetIndices());
         }
     } else {
         std::unique_lock lock(resultMutex);
@@ -137,7 +177,17 @@ _AddPrimToSelection(
             primPath);
     }
 }
-    
+
+template<typename T>
+T
+_GetWithDefault(typename HdTypedSampledDataSource<T>::Handle const &ds)
+{
+    if (!ds) {
+        return T();
+    }
+    return ds->GetTypedValue(0.0f);
+}
+
 }
 
 static bool
@@ -208,7 +258,7 @@ HdxSelectionSceneIndexObserver::SetSceneIndex(
             sceneIndex, SdfPath::AbsoluteRootPath(), _selection,
             &_primsWithSelectionsSchema, resultMutex);
     }
-    
+
     _version++;
 }
 
@@ -234,8 +284,8 @@ HdxSelectionSceneIndexObserver::GetSelection()
 // The path is empty if there is no such prototype.
 //
 static
-std::pair<SdfPath, VtIntArray>
-_GetPrototypeAndInstanceIndices(
+_InstancerPrototypeInfo
+_GetInstancerPrototypeInfo(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &instancerPath,
     const int prototypeIndex)
@@ -262,16 +312,16 @@ _GetPrototypeAndInstanceIndices(
 
     return {
         prototype,
-        instancerTopologySchema.ComputeInstanceIndicesForProto(prototype) };
+        { instancerTopologySchema.ComputeInstanceIndicesForProto(prototype) } };
 }
 
 //
-// Calls HdInstancerTopologySchema::ComputeInstanceIndicesForProto
-// using the instancer and prototype from the HdInstanceIndicesSchema.
+// Same as above but using the instancer and prototype index from the
+// HdInstanceIndicesSchema.
 //
 static
-VtIntArray
-_GetInstanceIndicesForPrototype(
+_InstancerPrototypeInfo
+_GetInstancerPrototypeInfo(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const HdInstanceIndicesSchema &instanceIndicesSchema)
 {
@@ -293,107 +343,63 @@ _GetInstanceIndicesForPrototype(
         return { };
     }
 
-    return _GetPrototypeAndInstanceIndices(
+    return _GetInstancerPrototypeInfo(
         sceneIndex,
         instancerPath,
-        prototypeIndexDs->GetTypedValue(0.0f)).second;
+        prototypeIndexDs->GetTypedValue(0.0f));
 }
 
-//
-// Instance indices from instance indices schema. 
-//
-static
-VtIntArray
-_GetSelectedInstanceIndices(
-    const HdInstanceIndicesSchema &selectedInstanceIndicesSchema)
-{
-    HdIntArrayDataSourceHandle const dataSource =
-        selectedInstanceIndicesSchema.GetInstanceIndices();
-    if (!dataSource) {
-        return {};
-    }
-    return dataSource->GetTypedValue(0.0f);
-}
-
-//
-// Note: There are two ways to identify an instance by an integer.
-//
-// We say instance index if the index is into the arrays that
-// are assigned to, for example, UsdGeom's PointInstancer.protoIndices,
-// PointInstancer.positions, ... or instance-rate primvars of either
-// UsdGeom's PointInstancer or the Hydra instancer.
-//
-// The HdInstancerTopologySchema::ComputeInstanceIndicesForProto
-// returns the indices of the visible instances of a given prototype
-// as a VtArray<int>.
-//
-// If we identify an instance as an index into the result of
-// HdInstancerTopologySchema::ComputeInstanceIndicesForProto, we
-// call it an instance id.
-//
-// This function converts from instance indices to instance ids.
-// It also gives the number of instance ids, that is the number of
-// visible instances of the given prototype.
+// This function converts from instance indices within instancer to
+// instance indices within prototype.
+// It also gives the number of instance indices within prototype, that is
+// the number of visible instances of the given prototype.
 //
 static
-std::pair<VtIntArray, int>
-_GetSelectedInstanceIdsAndNumForPrototype(
-    const VtIntArray &instanceIndicesForPrototype,
-    const VtIntArray &selectedInstanceIndices)
+_InstanceIndicesWithinPrototype
+_ConvertInstanceIndices(
+    const _InstancerPrototypeInfo &instancerPrototypeInfo,
+    const _InstanceIndicesWithinInstancer &instanceIndices)
 {
     TRACE_FUNCTION();
 
-    VtIntArray sorted(selectedInstanceIndices);
+    const _InstanceIndicesWithinInstancer &instanceIndicesForPrototype =
+        instancerPrototypeInfo.instanceIndicesForPrototype;
+    const VtIntArray &all = instanceIndicesForPrototype.indices;
+    const size_t n = all.size();
+
+    _InstanceIndicesWithinPrototype result{ {}, static_cast<int>(n) };
+
+    if (instanceIndices.indices.empty()) {
+        return result;
+    }
+
+    VtIntArray sorted(instanceIndices.indices);
     std::sort(sorted.begin(), sorted.end());
 
-    VtIntArray selectedInstanceIds;
-
-    const size_t n = instanceIndicesForPrototype.size();
     for (size_t i = 0; i < n; i++) {
-        if (std::binary_search(sorted.cbegin(), sorted.cend(),
-                               instanceIndicesForPrototype[i])) {
-            selectedInstanceIds.push_back(i);
+        if (std::binary_search(sorted.cbegin(), sorted.cend(), all[i])) {
+            result.indices.push_back(i);
         }
     }
 
-    return { selectedInstanceIds, n };
+    return result;
 }
 
-//
-// Convert data in schema to instance ids.
-//
 static
-std::pair<VtIntArray, int>
-_GetSelectedInstanceIdsAndNumForPrototype(
-    HdSceneIndexBaseRefPtr const &sceneIndex,
-    const HdInstanceIndicesSchema &selectedInstanceIndicesSchema)
-{
-    TRACE_FUNCTION();
-
-    return
-        _GetSelectedInstanceIdsAndNumForPrototype(
-            _GetInstanceIndicesForPrototype(
-                sceneIndex,
-                selectedInstanceIndicesSchema),
-            _GetSelectedInstanceIndices(
-                selectedInstanceIndicesSchema));
-}    
-
-static
-_EncodedNestedInstanceIds
-_GetEncodedSelectedNestedInstanceIds(
+_EncodedNestedInstanceIndices
+_GetEncodedSelectedNestedInstanceIndices(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const HdInstanceIndicesVectorSchema &selectedNestedInstanceIndices)
 {
     TRACE_FUNCTION();
 
-    _EncodedNestedInstanceIds encodedNestedInstanceIds;
+    _EncodedNestedInstanceIndices encodedNestedInstanceIndices;
 
     const size_t depth = selectedNestedInstanceIndices.GetNumElements();
 
     // Going from outermost to innermost instancer.
 
-    // Continuing with the example from _EncodedNestedInstanceIds,
+    // Continuing with the example from _EncodedNestedInstanceIndices,
     // the numbers after the
     // first iteration:
     // [5, 6],
@@ -403,18 +409,22 @@ _GetEncodedSelectedNestedInstanceIds(
     // the final result given in that example.
 
     for (size_t d = 0; d < depth; d++) {
- 
-        auto [ selectedInstanceIdsForPrototype, num ] =
-            _GetSelectedInstanceIdsAndNumForPrototype(
-                sceneIndex,
-                selectedNestedInstanceIndices.GetElement(d));
+        const HdInstanceIndicesSchema selectedInstanceIndicesSchema =
+            selectedNestedInstanceIndices.GetElement(d);
 
-        encodedNestedInstanceIds =
-            encodedNestedInstanceIds.AppendInnerInstanceIds(
-                selectedInstanceIdsForPrototype, num);
+        encodedNestedInstanceIndices =
+            encodedNestedInstanceIndices
+                .AppendInnerInstanceIndices(
+                    _ConvertInstanceIndices(
+                        _GetInstancerPrototypeInfo(
+                            sceneIndex,
+                            selectedInstanceIndicesSchema),
+                        _InstanceIndicesWithinInstancer{
+                            _GetWithDefault<VtIntArray>(
+                                selectedInstanceIndicesSchema.GetInstanceIndices())}));
     }
 
-    return encodedNestedInstanceIds;
+    return encodedNestedInstanceIndices;
 }
 
 // If the prim at path is the root of a prototype of an instancer
@@ -433,6 +443,8 @@ _GetNumInstancesIfPrototypeRoot(
     const SdfPath &primPath,
     HdContainerDataSourceHandle const &primSource)
 {
+    TRACE_FUNCTION();
+
     const HdInstancedBySchema instancedBySchema =
         HdInstancedBySchema::GetFromParent(primSource);
     HdPathArrayDataSourceHandle const instancersDs =
@@ -477,7 +489,7 @@ void
 _ExpandAndAddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
-    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIndices &encodedNestedInstanceIndices,
     const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex);
@@ -488,18 +500,20 @@ _ExpandAndAddToSelection(
 // native instances), nothing is added: the instances are selected through
 // the prims at the instance locations.
 //
-// See EncodedNestedInstanceIds for encodedNestedInstanceIds.
+// See _EncodedNestedInstanceIndices for encodedNestedInstanceIndices.
 //
 static
 void
 _ProcessInstancer(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     HdContainerDataSourceHandle const &instancerSource,
-    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIndices &encodedNestedInstanceIndices,
     const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
+    TRACE_FUNCTION();
+
     const HdInstancerTopologySchema schema =
         HdInstancerTopologySchema::GetFromParent(instancerSource);
     if (schema.GetInstanceLocations()) {
@@ -519,9 +533,9 @@ _ProcessInstancer(
             _ExpandAndAddToSelection(
                 sceneIndex,
                 prototype,
-                encodedNestedInstanceIds.AppendInnerInstanceIds(
-                    _Range(numInstances),
-                    numInstances),
+                encodedNestedInstanceIndices
+                    .AppendInnerInstanceIndices(
+                        { _Range(numInstances), numInstances }),
                 mode,
                 result,
                 resultMutex);
@@ -539,14 +553,14 @@ _ProcessInstancer(
 // locations, all instances of the prototype are added. Other prototype
 // roots are skipped.
 //
-// See EncodedNestedInstanceIds for encodedNestedInstanceIds.
+// See _EncodedNestedInstanceIndices for encodedNestedInstanceIndices.
 //
 static
 void
 _ExpandAndAddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
-    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIndices &encodedNestedInstanceIndices,
     const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
@@ -555,10 +569,11 @@ _ExpandAndAddToSelection(
 
     using InstancerAndPrototypeIndex = std::pair<SdfPath, int>;
 
-    // Instance indices of the instances we encountered during traversal
+    // Instance indices within instancer of the instances we encountered
+    // during traversal
     // aggregated by instancer and prototype index.
-    std::map<InstancerAndPrototypeIndex, VtIntArray>
-        instancerAndPrototypeIndexToInstanceIndices;
+    std::map<InstancerAndPrototypeIndex, _InstanceIndicesWithinInstancer>
+        instancerAndPrototypeIndexToInstanceIndicesWithinInstancer;
 
     HdSceneIndexPrimView view(sceneIndex, primPath);
     for (auto it = view.begin(); it != view.end(); ++it) {
@@ -570,10 +585,12 @@ _ExpandAndAddToSelection(
         // a namespace descendant of the point instancer).
         //
         // Note that we do not check primPath itself: if we got here
-        // through an instancer or an instance, encodedNestedInstanceIds
-        // already contains the instance ids for this instancer.
+        // through an instancer or an instance, encodedNestedInstanceIndices
+        // already contains the instance indices within prototype for this
+        // instancer.
         // Similarly, if the selection was authored on the prototype root,
-        // its nestedInstanceIndices include the instance indices.
+        // its nestedInstanceIndices include the instance indices within
+        // instancer.
         //
         // Note that this check needs to happen before the instance check
         // below since a prototype root can also be an instance (e.g., a
@@ -591,9 +608,10 @@ _ExpandAndAddToSelection(
                     _ExpandAndAddToSelection(
                         sceneIndex,
                         descendantPath,
-                        encodedNestedInstanceIds.AppendInnerInstanceIds(
-                            _Range(*numInstances),
-                            *numInstances),
+                        encodedNestedInstanceIndices
+                            .AppendInnerInstanceIndices(
+                                { _Range(*numInstances),
+                                  *numInstances }),
                         mode,
                         result,
                         resultMutex);
@@ -607,13 +625,14 @@ _ExpandAndAddToSelection(
             _ProcessInstancer(
                 sceneIndex,
                 prim.dataSource,
-                encodedNestedInstanceIds,
+                encodedNestedInstanceIndices,
                 mode,
                 result,
                 resultMutex);
             // Note that the prototypes of the instancer are typically
             // namespace descendants of the instancer. We skip them since
-            // they need to be selected with the appropriate instance ids.
+            // they need to be selected with the appropriate instance
+            // indices within prototype.
             it.SkipDescendants();
             continue;
         }
@@ -629,43 +648,45 @@ _ExpandAndAddToSelection(
                 const SdfPath instancer = instancerDs->GetTypedValue(0.0f);
                 const int prototypeIndex =
                     prototypeIndexDs->GetTypedValue(0.0f);
-                const int instanceIndex = instanceIndexDs->GetTypedValue(0.0f);
+                const int instanceIndexWithinInstancer =
+                    instanceIndexDs->GetTypedValue(0.0f);
 
-                instancerAndPrototypeIndexToInstanceIndices[
-                    { instancer, prototypeIndex }].push_back(instanceIndex);
+                instancerAndPrototypeIndexToInstanceIndicesWithinInstancer[
+                    { instancer, prototypeIndex }].indices.push_back(
+                        instanceIndexWithinInstancer);
             }
         }
 
         if (HdPrimTypeIsGprim(prim.primType)) {
             _AddPrimToSelection(
                 descendantPath,
-                encodedNestedInstanceIds,
+                encodedNestedInstanceIndices,
                 mode,
                 result,
                 resultMutex);
         }
     }
 
-    for (const auto &[instancerAndPrototypeIndex, instanceIndices] :
-             instancerAndPrototypeIndexToInstanceIndices) {
+    for (const auto &[instancerAndPrototypeIndex,
+                      instanceIndicesWithinInstancer] :
+             instancerAndPrototypeIndexToInstanceIndicesWithinInstancer) {
         const auto &[instancer, prototypeIndex] = instancerAndPrototypeIndex;
 
-        const auto [prototype, instanceIndicesForPrototype] =
-            _GetPrototypeAndInstanceIndices(
+        const _InstancerPrototypeInfo instancerPrototypeInfo =
+            _GetInstancerPrototypeInfo(
                 sceneIndex, instancer, prototypeIndex);
-        if (prototype.IsEmpty()) {
+        if (instancerPrototypeInfo.prototype.IsEmpty()) {
             continue;
         }
 
-        const auto [selectedInstanceIds, num] =
-            _GetSelectedInstanceIdsAndNumForPrototype(
-                instanceIndicesForPrototype, instanceIndices);
-
         _ExpandAndAddToSelection(
             sceneIndex,
-            prototype,
-            encodedNestedInstanceIds.AppendInnerInstanceIds(
-                selectedInstanceIds, num),
+            instancerPrototypeInfo.prototype,
+            encodedNestedInstanceIndices
+                .AppendInnerInstanceIndices(
+                    _ConvertInstanceIndices(
+                        instancerPrototypeInfo,
+                        instanceIndicesWithinInstancer)),
             mode,
             result,
             resultMutex);
@@ -698,15 +719,15 @@ _AddGeomSubsetToSelection(
     const SdfPath &primPath,
     const HdSelectionSchema &selectionSchema,
     const HdGeomSubsetSchema &geomSubsetSchema,
-    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const _EncodedNestedInstanceIndices &encodedNestedInstanceIndices,
     const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
     // An empty array can result from the user selecting an instance proxy
     // path to an invisible instance. See _AddPrimToSelection.
-    if (encodedNestedInstanceIds.GetIds() &&
-        encodedNestedInstanceIds.GetIds()->empty()) {
+    if (encodedNestedInstanceIndices.GetIndices() &&
+        encodedNestedInstanceIndices.GetIndices()->empty()) {
         return;
     }
 
@@ -757,8 +778,8 @@ _AddToSelection(
     const HdSelection::HighlightMode mode = _GetHighlightMode(selectionSchema);
 
     // Retrieve instancing information.
-    const _EncodedNestedInstanceIds encodedNestedInstanceIds =
-        _GetEncodedSelectedNestedInstanceIds(
+    const _EncodedNestedInstanceIndices encodedNestedInstanceIndices =
+        _GetEncodedSelectedNestedInstanceIndices(
             sceneIndex,
             selectionSchema.GetNestedInstanceIndices());
 
@@ -771,7 +792,7 @@ _AddToSelection(
             primPath,
             selectionSchema,
             geomSubsetSchema,
-            encodedNestedInstanceIds,
+            encodedNestedInstanceIndices,
             mode,
             result,
             resultMutex);
@@ -785,14 +806,14 @@ _AddToSelection(
         _ExpandAndAddToSelection(
             sceneIndex,
             primPath,
-            encodedNestedInstanceIds,
+            encodedNestedInstanceIndices,
             mode,
             result,
             resultMutex);
     } else {
         _AddPrimToSelection(
             primPath,
-            encodedNestedInstanceIds,
+            encodedNestedInstanceIndices,
             mode,
             result,
             resultMutex);
@@ -861,7 +882,7 @@ HdxSelectionSceneIndexObserver::_ComputeSelection()
 
     if (!_dirtiedPrims.empty()) {
         TRACE_FUNCTION_SCOPE("Query prims for selection");
-        
+
         std::mutex resultMutex;
 
         // On comparison with using WorkParallelForN with both a path set and
@@ -923,6 +944,8 @@ HdxSelectionSceneIndexObserver::PrimsRemoved(
     const HdSceneIndexBase &sender,
     const RemovedPrimEntries &entries)
 {
+    TRACE_FUNCTION();
+
     if (entries.empty()) {
         return;
     }
