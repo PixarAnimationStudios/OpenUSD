@@ -816,14 +816,15 @@ _AddToSelection(
     const HdSelectionsSchema selectionsSchema =
         HdSelectionsSchema::GetFromParent(
             sceneIndex->GetPrim(primPath).dataSource);
-    if (!selectionsSchema) {
+    const size_t n = selectionsSchema.GetNumElements();
+
+    if (n == 0) {
         return false;
     }
 
     {
         TRACE_FUNCTION_SCOPE("Resolving selection schema");
 
-        const size_t n = selectionsSchema.GetNumElements();
         for (size_t i = 0; i < n; ++i) {
             const HdSelectionSchema selectionSchema =
                 selectionsSchema.GetElement(i);
