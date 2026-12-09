@@ -884,7 +884,7 @@ bool
 UsdProfileRegistry::_LoadCapabilitiesFromProfileData(
     const JsObject& profileData)
 {
-    // --- Merge styles and groups ---
+    // --- Merge styles ---
 
     JsObject stylesData;
     if (_GetKey(profileData, _tokens->CapabilityStylesKey, &stylesData)) {

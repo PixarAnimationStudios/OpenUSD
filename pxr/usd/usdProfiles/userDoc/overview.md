@@ -144,7 +144,8 @@ class "ColorSpaceAPI"
         }
     }
 )
-{ ... }
+{
+}
 ```
 
 `impliesCapabilities` is a plain string array of capability names, like

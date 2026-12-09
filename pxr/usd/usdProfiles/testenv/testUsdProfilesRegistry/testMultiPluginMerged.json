@@ -20,9 +20,6 @@
                     },
                     "CapabilityStyles": {
                         "plugA": "fill:#cce5ff,stroke:#004085"
-                    },
-                    "CapabilityGroups": {
-                        "PluginA": {"label": "Plugin A Capabilities", "order": 1}
                     }
                 }
             },
@@ -50,9 +47,6 @@
                     },
                     "CapabilityStyles": {
                         "plugB": "fill:#ffeeba,stroke:#856404"
-                    },
-                    "CapabilityGroups": {
-                        "PluginB": {"label": "Plugin B Capabilities", "order": 2}
                     }
                 }
             },

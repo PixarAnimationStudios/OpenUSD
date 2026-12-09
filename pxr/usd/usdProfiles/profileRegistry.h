@@ -256,7 +256,7 @@ private:
     class _CapabilityGraph;
     std::unique_ptr<_CapabilityGraph> _capabilityGraph;
 
-    // Store styles and groups defined in plugins
+    // Store styles defined in plugins
     std::map<TfToken, std::string> _capabilityStyles;
 };
 
