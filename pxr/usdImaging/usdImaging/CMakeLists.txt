@@ -169,7 +169,7 @@ pxr_library(usdImaging
         version.h
 
     PRIVATE_HEADERS
-        dataSourceImplicits-Impl.h
+        dataSourceImplicits.h
     
     CPPFILES
         renderPassPruneSceneIndexPlugin.cpp
