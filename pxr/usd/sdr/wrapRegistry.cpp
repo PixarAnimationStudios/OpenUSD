@@ -147,6 +147,7 @@ void wrapRegistry()
             (args("family") = TfToken(),
              args("filter") = SdrVersionFilterDefaultOnly))
         .def("GetAllShaderNodeSourceTypes", &This::GetAllShaderNodeSourceTypes)
+        .def("GetAllShaderNodeShadingSystems", &This::GetAllShaderNodeShadingSystems)
         .def("RunQuery", &This::RunQuery)
         .def("ParseAll", &This::ParseAll)
         .def("GetAllShaderNodes", &This::GetAllShaderNodes)

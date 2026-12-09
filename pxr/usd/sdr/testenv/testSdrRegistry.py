@@ -18,9 +18,9 @@ testRoot = os.path.join(os.path.dirname(__file__), 'SdrPlugins')
 testPluginsDsoSearch = testRoot + '/lib/*/Resources/'
 
 class TestShaderNode(unittest.TestCase):
-    # The following source types are what we expect to discover from
-    # _SdrTestDiscoveryPlugin and _SdrTestDiscoveryPlugin2.  Note that there
-    # is no glslfx parser plugin provided in this test.
+    # The following source types/shading systems are what we expect to discover
+    # from _SdrTestDiscoveryPlugin and _SdrTestDiscoveryPlugin2.  Note that
+    # there is no glslfx parser plugin provided in this test.
     argsType = "RmanCpp"
     oslType = "OSL"
     glslfxType = "glslfx"
@@ -72,9 +72,11 @@ class TestShaderNode(unittest.TestCase):
         # that discover nodes of the same source type
 
         # The _SdrTestDiscoveryPlugin should find discovery results that have
-        # source types of RmanCpp and OSL
+        # source types/shading systems of RmanCpp and OSL
         cls.reg.SetExtraDiscoveryPlugins([cls.tdpType])
         assert sorted(cls.reg.GetAllShaderNodeSourceTypes()) == \
+            [cls.oslType, cls.argsType]
+        assert sorted(cls.reg.GetAllShaderNodeShadingSystems()) == \
             [cls.oslType, cls.argsType]
 
         # The _SdrTestDiscoveryPlugin2 should find discovery results that have
@@ -87,9 +89,12 @@ class TestShaderNode(unittest.TestCase):
         works correctly.
         """
 
-        # Test that the registry does not see 'RmanCpp' twice as a source type,
-        # and that it finds 'glslfx' as a source type
+        # Test that the registry does not see 'RmanCpp' twice as a source
+        # type/shading system, and that it finds 'glslfx' as a source
+        # type/shading sytem.
         assert sorted(self.reg.GetAllShaderNodeSourceTypes()) == \
+            [self.oslType, self.argsType, self.glslfxType]
+        assert sorted(self.reg.GetAllShaderNodeShadingSystems()) == \
             [self.oslType, self.argsType, self.glslfxType]
 
         # Calling SdrRegistry::GetShaderNodesByFamily() will actually parse the
