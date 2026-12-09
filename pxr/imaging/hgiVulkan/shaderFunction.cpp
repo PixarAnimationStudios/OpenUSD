@@ -14,6 +14,7 @@
 #include "pxr/imaging/hgiVulkan/shaderGenerator.h"
 
 #include "pxr/base/tf/diagnostic.h"
+#include "pxr/base/trace/trace.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -57,13 +58,16 @@ HgiVulkanShaderFunction::HgiVulkanShaderFunction(
         shaderCreateInfo.codeSize = _spirvByteSize;
         shaderCreateInfo.pCode = (uint32_t*) spirv.data();
 
-        HGIVULKAN_VERIFY_VK_RESULT(
-            vkCreateShaderModule(
-                device->GetVulkanDevice(),
-                &shaderCreateInfo,
-                HgiVulkanAllocator(),
-                &_vkShaderModule)
-        );
+        {
+            TRACE_SCOPE("vkCreateShaderModule");
+            HGIVULKAN_VERIFY_VK_RESULT(
+                vkCreateShaderModule(
+                    device->GetVulkanDevice(),
+                    &shaderCreateInfo,
+                    HgiVulkanAllocator(),
+                    &_vkShaderModule)
+            );
+        }
 
         // Debug label
         if (!_descriptor.debugName.empty()) {
