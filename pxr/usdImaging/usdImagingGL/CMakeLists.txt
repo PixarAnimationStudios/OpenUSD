@@ -185,7 +185,7 @@ pxr_register_test(testUsdImagingGLBackPlate
 )
 
 pxr_register_test(testUsdImagingGLBackPlate_changingCam
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -camera /cam -times 0 1 2 -stage changingCam.usda -write testUsdImagingGLBackPlate_changingCam.png"
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -offscreen -camera /cam -times 0 1 2 -stage changingCam.usda -write testUsdImagingGLBackPlate_changingCam.png"
     IMAGE_DIFF_COMPARE
         testUsdImagingGLBackPlate_changingCam_000.png
         testUsdImagingGLBackPlate_changingCam_001.png
