@@ -1930,10 +1930,6 @@ def InstallUSD(context, force, buildArgs):
         else:
             extraArgs.append('-DPXR_BUILD_PMC_PLUGIN=OFF')
 
-        if Windows() and not context.targetWasm:
-            # Increase the precompiled header buffer limit.
-            extraArgs.append('-DCMAKE_CXX_FLAGS="/Zm150"')
-
         if MacOS():
             if context.buildAppleFramework:
                 extraArgs.append('-DPXR_BUILD_APPLE_FRAMEWORK=ON')
