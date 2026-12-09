@@ -36,10 +36,25 @@ TF_DEFINE_PRIVATE_TOKENS(
 
 UsdValidationRegistry::UsdValidationRegistry()
 {
-    // Do any plugin processing before subscription starts.
-    _PopulateMetadataFromPlugInfo();
+    // GetAllPlugins() may register plugins for the first time and send
+    // PlugNotice::DidRegisterPlugins on this thread, re-entering
+    // _DidRegisterPlugins, whose notice listeners may call GetInstance().
+    // That only succeeds on this thread after SetInstanceConstructed().
     TfSingleton<UsdValidationRegistry>::SetInstanceConstructed(*this);
+
+    // Listen for plugin registration before taking the snapshot of all
+    // plugins, so a plugin registered while the registry initializes is seen
+    // by the snapshot, the listener, or both; _PopulateMetadataFromPlugInfo
+    // skips plugins it has already seen.
+    TfNotice::Register(TfCreateWeakPtr(this),
+                       &UsdValidationRegistry::_DidRegisterPlugins);
+    _PopulateMetadataFromPlugInfo(PlugRegistry::GetInstance().GetAllPlugins());
+
+    // Subscribe to TF_REGISTRY_FUNCTIONs after parsing plugInfo, as they
+    // register validators whose metadata must already be present.
     TfRegistryManager::GetInstance().SubscribeTo<UsdValidationRegistry>();
+
+    _initialized = true;
 }
 
 // Helper to return a TfTokenVector from a json string array
@@ -86,12 +101,10 @@ _ParseStringArrayValue(const JsObject &object, const TfToken &token,
     return TfTokenVector {};
 }
 
-void
-UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
+TfTokenVector
+UsdValidationRegistry::_PopulateMetadataFromPlugInfo(
+    const PlugPluginPtrVector &plugins)
 {
-    const PlugPluginPtrVector &plugins
-        = PlugRegistry::GetInstance().GetAllPlugins();
-
     auto _GetKey
         = [](const JsObject &dict, const std::string &key, JsObject *value) {
               const JsObject::const_iterator i = dict.find(key);
@@ -101,6 +114,15 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
               }
               return false;
           };
+
+    // Parse without holding _mutex, so that parsing errors are not posted
+    // under the lock. Every plugin with a Validators dict is recorded, even
+    // when none of its entries parse, so that it is skipped if seen again.
+    struct _PluginMetadata {
+        TfToken pluginName;
+        std::vector<UsdValidationValidatorMetadata> metadata;
+    };
+    std::vector<_PluginMetadata> parsedPlugins;
 
     for (const PlugPluginPtr &plugin : plugins) {
         JsObject validators;
@@ -115,7 +137,9 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
             = _ParseStringArrayValue(validators, _tokens->Keywords);
 
         const TfToken pluginName = TfToken(plugin->GetName());
-        TfTokenVector validatorNames;
+        std::vector<UsdValidationValidatorMetadata> &pluginMetadata
+            = parsedPlugins.emplace_back(_PluginMetadata { pluginName, {} })
+                  .metadata;
         // Parse all validator names and respective plugMetadata
         for (const auto &validatorEntry : validators) {
             // Skip keywords, move to validator entries
@@ -200,17 +224,66 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
                 continue;
             }
 
-            validatorNames.push_back(metadata.name);
+            pluginMetadata.push_back(std::move(metadata));
+        }
+    }
 
-            // we need no protection of shared resource here, because this
-            // member function is only called from within the constructor, and
-            // that's guaranteed to run only once by TfSingleton initialization.
-            _AddValidatorMetadata(metadata);
+    // Validator names whose plugInfo metadata was dropped because the name
+    // was already taken, paired with the plugin declaring them. Errors are
+    // posted after releasing _mutex.
+    std::vector<std::pair<TfToken, TfToken>> collisions;
+    TfTokenVector addedValidatorNames;
+    {
+        std::unique_lock lock(_mutex);
+        for (_PluginMetadata &parsed : parsedPlugins) {
+            // A plugin may be delivered more than once, by the initial parse
+            // and by a DidRegisterPlugins notice; only the first is used.
+            const auto [itr, inserted]
+                = _pluginNameToValidatorNames.try_emplace(parsed.pluginName);
+            if (!inserted) {
+                continue;
+            }
+            TfTokenVector &pluginValidatorNames = itr->second;
+            for (const UsdValidationValidatorMetadata &metadata :
+                 parsed.metadata) {
+                if (!_AddValidatorMetadata(metadata)) {
+                    collisions.emplace_back(metadata.name, parsed.pluginName);
+                    continue;
+                }
+                pluginValidatorNames.push_back(metadata.name);
+                addedValidatorNames.push_back(metadata.name);
+            }
         }
-        if (!validatorNames.empty()) {
-            _pluginNameToValidatorNames.emplace(plugin->GetName(),
-                                                validatorNames);
-        }
+    }
+
+    for (const auto &[validatorName, pluginName] : collisions) {
+        TF_CODING_ERROR("Ignoring validator metadata for '%s' from plugin "
+                        "'%s': a validator or suite with this name is already "
+                        "registered (for example by RegisterValidator using "
+                        "the plugin's namespace).",
+                        validatorName.GetText(), pluginName.GetText());
+    }
+
+    return addedValidatorNames;
+}
+
+void
+UsdValidationRegistry::_DidRegisterPlugins(
+    const PlugNotice::DidRegisterPlugins &notice)
+{
+    TfTokenVector validatorNames
+        = _PopulateMetadataFromPlugInfo(notice.GetNewPlugins());
+
+    // Skip the notice for metadata added during registry initialization,
+    // either re-entrantly from the constructor's GetAllPlugins() or by
+    // another thread. If _initialized is still false here, the metadata was
+    // added before the constructor finished, and so before GetInstance()
+    // returns on any other thread. Checking after parsing, with sequentially
+    // consistent ordering, ensures every added name is either present when
+    // clients can first query the registry or reported by the notice.
+    if (!validatorNames.empty() && _initialized) {
+        UsdValidationNotice::DidRegisterPluginValidatorMetadata(
+            std::move(validatorNames)).Send();
     }
 }
 
@@ -726,10 +799,8 @@ UsdValidationValidatorMetadataVector
 UsdValidationRegistry::GetValidatorMetadataForPlugins(
     const TfTokenVector &pluginNames) const
 {
-    // _pluginNameToValidatorNames is populated during registry initialization
-    // and never updated, but _validatorNameToMetadata, which the helper reads,
-    // is updated as validators are registered dynamically, so we need to hold a
-    // shared lock on _mutex here.
+    // _pluginNameToValidatorNames and _validatorNameToMetadata are updated as
+    // plugins and validators are registered, so hold a shared lock on _mutex.
     std::shared_lock lock(_mutex);
     return _GetValidatorMetadataForToken(_pluginNameToValidatorNames,
                                          pluginNames);

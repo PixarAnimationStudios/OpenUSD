@@ -356,11 +356,22 @@ on success. The target layer must be file-backed (not anonymous).
 When validators or suites are registered via the explicit APIs
 (`RegisterValidator`, `RegisterValidatorSuite`) and not plugin registration
 APIs, the registry sends a `TfNotice`-based notification. Clients can
-subscribe to be notified when new validators become available. No notice is
-sent for plugin-based registration, since plugin metadata is already
-available at registry initialization time.
+subscribe to be notified when new validators become available. No such notice
+is sent for plugin-based registration, since plugin metadata is available from
+the plugInfo before the plugin is loaded.
 
-This is useful in scenarios such as:
+Plugin metadata is parsed when the registry is initialized, for the plugins
+known at that time, and when a plugin is registered later with
+`PlugRegistry::RegisterPlugins`. For the latter, the registry sends a
+`DidRegisterPluginValidatorMetadata` notice whose `GetValidatorNames()` returns
+the names of the added validators and suites. Note that this plugin is not
+loaded yet; use `GetOrLoadValidatorByName` or `GetOrLoadValidatorSuiteByName`
+to load it. Names of the form `<plugin>:<name>` are reserved for validators
+declared in that plugin's plugInfo: if one is already registered with
+`RegisterValidator` when the plugin is registered, the plugInfo entry is
+ignored with a coding error.
+
+Listening to validator registration is useful in scenarios such as:
 
 - **Validation UI population**: A UI that lists available validators can
   populate itself from the registry at initialization time (covering all
@@ -368,7 +379,9 @@ This is useful in scenarios such as:
   registered explicitly at runtime — for example, by a script or tool
   running in the same session — the UI can listen for
   `DidRegisterValidator` / `DidRegisterValidatorSuite` notices to add
-  newly registered validators without requiring a full refresh.
+  newly registered validators without requiring a full refresh, and for
+  `DidRegisterPluginValidatorMetadata` to add validators from plugins registered
+  later.
 - **Dynamic context management**: A client that maintains a
   `UsdValidationContext` can listen for registration notices to detect
   when new validators matching its criteria have been added, and
@@ -425,7 +438,8 @@ registration paths described in
   `RegisterPluginStageValidator`, `RegisterPluginPrimValidator`) — 
   the caller provides only the validator name as a `TfToken`.
   Metadata comes from the plugin's `plugInfo.json` and is parsed
-  automatically during registry initialization.
+  automatically during registry initialization, or when the plugin is
+  registered, if that happens later.
 
 * **Explicit registration** (`RegisterLayerValidator`,
   `RegisterStageValidator`, `RegisterPrimValidator`) —  the caller
@@ -633,9 +647,9 @@ code in `__init__.py` instead of `TF_REGISTRY_FUNCTION`.
 
 The lazy-load flow for a Python plugin:
 
-1. **Startup**: `ValidationRegistry` parses `plugInfo.json` for all
-   discovered plugins. Validator metadata (name, doc, keywords,
-   schemaTypes) is available immediately, before any code is loaded.
+1. **Startup**: `ValidationRegistry` parses `plugInfo.json` for all discovered
+   plugins, and for plugins registered later. Validator metadata (name, doc,
+   keywords, schemaTypes) is available immediately, before any code is loaded.
 
 2. **Query**: Client code calls
    `registry.GetOrLoadValidatorByName("myPlugin:CheckUpAxis")`.
