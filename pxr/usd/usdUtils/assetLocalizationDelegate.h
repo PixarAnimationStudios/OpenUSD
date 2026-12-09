@@ -34,27 +34,70 @@ enum class UsdUtils_DependencyType {
 // This is the base class for localization clients and defines the interface
 // used by UsdUtils_LocalizationContext to facilitate the processing of
 // scene description.
-// Methods which directly process asset paths return a vector of std::string.
-// The return value for these functions indicates additional asset paths
-// that should be enqueued for traversal and processing by the localization
-// context.
+// Methods which directly process asset paths return a UsdUtilsDependencyInfo
+// per authored item. The asset path and dependencies of the returned info
+// will be enqueued for traversal and processing by the localization context.
+// If the asset path of the returned info is empty, the item will not be
+// traversed.
 class UsdUtils_LocalizationClient {
 public:
     virtual ~UsdUtils_LocalizationClient() = default;
 
-    virtual std::vector<std::string> ProcessSublayers(
-        const SdfLayerRefPtr &layer,
-        const VtDictionary &expressionVariables) { return {}; }
+    // Signals the start of sublayer processing for a layer.
+    virtual void BeginProcessingSublayers(
+        const SdfLayerRefPtr &layer) {}
 
-    virtual std::vector<std::string> ProcessPayloads(
+    // Processes a single authored sublayer path.  If the asset path of the
+    // returned info is empty, the sublayer will not be recursively traversed.
+    virtual UsdUtilsDependencyInfo ProcessSublayer(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
-        const SdfPrimSpecHandle &primSpec) { return {}; }
+        const std::string &sublayerPath) { return {}; }
 
-    virtual std::vector<std::string> ProcessReferences(
+    // Signals that all sublayers of a layer have been processed.  It is safe
+    // to modify the layer's sublayer paths in this callback.
+    virtual void EndProcessingSublayers(
+        const SdfLayerRefPtr &layer) {}
+
+    // Signals the start of payload processing for a prim.
+    virtual void BeginProcessingPayloads(
+        const SdfLayerRefPtr &layer,
+        const SdfPrimSpecHandle &primSpec) {}
+
+    // Processes a single applied payload with a non-empty asset path.  If the
+    // asset path of the returned info is empty, the payload will not be
+    // recursively traversed.
+    virtual UsdUtilsDependencyInfo ProcessPayload(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
-        const SdfPrimSpecHandle &primSpec) { return {}; }
+        const SdfPayload &payload) { return {}; }
+
+    // Signals that all payloads of a prim have been processed.  It is safe
+    // to modify the prim's payloads in this callback.
+    virtual void EndProcessingPayloads(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfPrimSpecHandle &primSpec) {}
+
+    // Signals the start of reference processing for a prim.
+    virtual void BeginProcessingReferences(
+        const SdfLayerRefPtr &layer,
+        const SdfPrimSpecHandle &primSpec) {}
+
+    // Processes a single applied reference with a non-empty asset path.  If
+    // the asset path of the returned info is empty, the reference will not be
+    // recursively traversed.
+    virtual UsdUtilsDependencyInfo ProcessReference(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfReference &reference) { return {}; }
+
+    // Signals that all references of a prim have been processed.  It is safe
+    // to modify the prim's references in this callback.
+    virtual void EndProcessingReferences(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfPrimSpecHandle &primSpec) {}
 
     // Signals the start of a new value.  This will only be triggered if the 
     // value is relevant for localization.  Therefore it will be either a
@@ -63,7 +106,9 @@ public:
         const SdfLayerRefPtr &layer,
         const VtValue &val) {}
 
-    virtual std::vector<std::string> ProcessValuePath(
+    // Processes a single asset path value. If the asset path of the returned
+    // info is empty, the authored path will not be recursively traversed.
+    virtual UsdUtilsDependencyInfo ProcessValuePath(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
@@ -72,7 +117,10 @@ public:
         const bool processingMetadata = false,
         const bool processingDictionary = false) { return {}; }
 
-    virtual std::vector<std::string> ProcessValuePathArrayElement(
+    // Processes a single asset path value in an array. If the asset path of the
+    // returned info is empty, the authored path will not be recursively
+    // traversed.
+    virtual UsdUtilsDependencyInfo ProcessValuePathArrayElement(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
@@ -97,7 +145,9 @@ public:
         const TfToken &key,
         const VtValue &val) {};
 
-    virtual std::vector<std::string> ProcessClipTemplateAssetPath(
+    // If the asset path of the returned info is empty, the clips will not be
+    // traversed.
+    virtual UsdUtilsDependencyInfo ProcessClipTemplateAssetPath(
         const SdfLayerRefPtr &layer,
         const SdfPrimSpecHandle &primSpec,
         const std::string &clipSetName,
@@ -108,14 +158,6 @@ public:
     // An example case where resolution would not be expected is if it
     // is a remapped path (such as in a USDZ archive)
     virtual bool PathShouldResolve(const std::string &path) { return true; }
-
-    // Returns true if the layer at the supplied anchored path should be
-    // opened and traversed for further dependencies.  Clients can return
-    // false for dependencies they have chosen to exclude.
-    virtual bool ShouldTraverse(const std::string &anchoredPath)
-    {
-        return true;
-    }
 
 protected:
     virtual UsdUtilsDependencyInfo _ProcessDependency( 
@@ -143,6 +185,15 @@ public:
         const UsdUtilsDependencyInfo &dependencyInfo,
         UsdUtils_DependencyType dependencyType);
 
+protected:
+    // Evaluates any variable expressions in the asset path of the supplied
+    // reference or payload and returns its processed info.
+    template <class RefOrPayloadType, UsdUtils_DependencyType DEP_TYPE>
+    UsdUtilsDependencyInfo _GetProcessedRefOrPayloadInfo(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const RefOrPayloadType &refOrPayload);
+
 private:
     using PathKey = std::tuple<std::string, std::string>;
 
@@ -164,16 +215,33 @@ class UsdUtils_WritableLocalizationClient
     : public UsdUtils_CachedPathLocalizationClient
 {
 public:
-    virtual std::vector<std::string> ProcessSublayers(
-        const SdfLayerRefPtr &layer,
-        const VtDictionary &expressionVariables) override;
+    virtual void BeginProcessingSublayers(
+        const SdfLayerRefPtr &layer) override;
 
-    virtual std::vector<std::string> ProcessPayloads(
+    virtual UsdUtilsDependencyInfo ProcessSublayer(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const std::string &sublayerPath) override;
+
+    virtual void EndProcessingSublayers(
+        const SdfLayerRefPtr &layer) override;
+
+    virtual UsdUtilsDependencyInfo ProcessPayload(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfPayload &payload) override;
+
+    virtual void EndProcessingPayloads(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const SdfPrimSpecHandle &primSpec) override;
 
-    virtual std::vector<std::string> ProcessReferences(
+    virtual UsdUtilsDependencyInfo ProcessReference(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfReference &reference) override;
+
+    virtual void EndProcessingReferences(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const SdfPrimSpecHandle &primSpec) override;
@@ -182,7 +250,7 @@ public:
         const SdfLayerRefPtr &layer,
         const VtValue &val) override;
 
-    virtual std::vector<std::string> ProcessValuePath(
+    virtual UsdUtilsDependencyInfo ProcessValuePath(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
@@ -191,7 +259,7 @@ public:
         const bool processingMetadata = false,
         const bool processingDictionary = false) override;
 
-    virtual std::vector<std::string> ProcessValuePathArrayElement(
+    virtual UsdUtilsDependencyInfo ProcessValuePathArrayElement(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
@@ -214,7 +282,7 @@ public:
         double t,
         const VtValue &val) override;
 
-    virtual std::vector<std::string> ProcessClipTemplateAssetPath(
+    virtual UsdUtilsDependencyInfo ProcessClipTemplateAssetPath(
         const SdfLayerRefPtr &layer,
         const SdfPrimSpecHandle &primSpec,
         const std::string &clipSetName,
@@ -251,7 +319,7 @@ public:
     
 private:
     template <class ListOpType, UsdUtils_DependencyType DEP_TYPE>
-    std::vector<std::string> _ProcessReferencesOrPayloads(
+    void _ProcessReferencesOrPayloads(
         const SdfLayerRefPtr &layer,
         const VtDictionary& expressionVariables,
         const SdfPrimSpecHandle &primSpec,
@@ -261,8 +329,7 @@ private:
     std::optional<RefOrPayloadType> _ProcessRefOrPayload(
         const SdfLayerRefPtr &layer,
         const VtDictionary& expressionVariables,
-        const RefOrPayloadType& refOrPayload,
-        std::vector<std::string>* dependencies);
+        const RefOrPayloadType& refOrPayload);
 
     VtValue _GetUpdatedValue(const VtValue &val);
 
@@ -284,6 +351,9 @@ private:
     // Current state of the asset[] being processed
     VtArray<SdfAssetPath> _currentPathArray;
 
+    // Current state of the sublayer paths being processed
+    std::vector<std::string> _currentSublayerPaths;
+
     bool _editLayersInPlace = false;
 
     bool _keepEmptyPathsInArrays = false;
@@ -302,21 +372,22 @@ class UsdUtils_ReadOnlyLocalizationClient
 : public UsdUtils_CachedPathLocalizationClient
 {
 public:
-    virtual std::vector<std::string> ProcessSublayers(
-        const SdfLayerRefPtr &layer,
-        const VtDictionary &expressionVariables) override;
-
-    virtual std::vector<std::string> ProcessPayloads(
+    virtual UsdUtilsDependencyInfo ProcessSublayer(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
-        const SdfPrimSpecHandle &primSpec) override;
+        const std::string &sublayerPath) override;
 
-    virtual std::vector<std::string> ProcessReferences(
+    virtual UsdUtilsDependencyInfo ProcessPayload(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
-        const SdfPrimSpecHandle &primSpec) override;
+        const SdfPayload &payload) override;
 
-    virtual std::vector<std::string> ProcessValuePath(
+    virtual UsdUtilsDependencyInfo ProcessReference(
+        const SdfLayerRefPtr &layer,
+        const VtDictionary &expressionVariables,
+        const SdfReference &reference) override;
+
+    virtual UsdUtilsDependencyInfo ProcessValuePath(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
@@ -325,26 +396,19 @@ public:
         const bool processingMetadata = false,
         const bool processingDictionary = false) override;
 
-    virtual std::vector<std::string> ProcessValuePathArrayElement(
+    virtual UsdUtilsDependencyInfo ProcessValuePathArrayElement(
         const SdfLayerRefPtr &layer,
         const VtDictionary &expressionVariables,
         const std::string &keyPath,
         const std::string &authoredPath,
         const std::vector<std::string> &dependencies) override;
 
-    virtual std::vector<std::string> ProcessClipTemplateAssetPath(
+    virtual UsdUtilsDependencyInfo ProcessClipTemplateAssetPath(
         const SdfLayerRefPtr &layer,
         const SdfPrimSpecHandle &primSpec,
         const std::string &clipSetName,
         const std::string &templateAssetPath,
         std::vector<std::string> dependencies) override;
-
-private:
-    template <typename RefOrPayloadType, UsdUtils_DependencyType DepType>
-    std::vector<std::string> ProcessReferencesOrPayloads(
-        const SdfLayerRefPtr &layer,
-        const VtDictionary &expressionVariables,
-        const std::vector<RefOrPayloadType>& appliedItems);
 };
 
 // Evaluates any variable expressions in a path. If this function returns an

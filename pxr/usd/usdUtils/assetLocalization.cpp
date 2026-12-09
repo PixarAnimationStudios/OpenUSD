@@ -63,10 +63,6 @@ UsdUtils_LocalizationContext::Process(
             continue;
         }
 
-        if (!_delegate->ShouldTraverse(item.anchoredPath)) {
-            continue;
-        }
-
         SdfLayerRefPtr layer = SdfLayer::FindOrOpen(item.anchoredPath);
         if (!layer) {
             continue;
@@ -229,20 +225,34 @@ UsdUtils_LocalizationContext::_ProcessSublayers(
     const SdfLayerRefPtr& layer,
     size_t expressionVariablesIndex)
 {
-    SdfSubLayerProxy sublayers = layer->GetSubLayerPaths();
+    const std::vector<std::string> sublayers = layer->GetSubLayerPaths();
 
-    if (sublayers.size() == 0) {
+    if (sublayers.empty()) {
         return;
     }
 
-    for (const auto& sublayerPath : sublayers) {
+    const VtDictionary& expressionVariables =
+        _composedExpressionVariables[expressionVariablesIndex];
+
+    _delegate->BeginProcessingSublayers(layer);
+
+    for (const std::string& sublayerPath : sublayers) {
+        const UsdUtilsDependencyInfo info = _delegate->ProcessSublayer(
+            layer, expressionVariables, sublayerPath);
+
+        // Do not traverse sublayers that have been removed by the delegate.
+        if (info.GetAssetPath().empty()) {
+            continue;
+        }
+
         _EnqueueDependency(layer, expressionVariablesIndex, sublayerPath);
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, info.GetAssetPath());
+        _EnqueueDependencies(
+            layer, expressionVariablesIndex, info.GetDependencies());
     }
-    
-    const std::vector<std::string> processedDeps = 
-        _delegate->ProcessSublayers(layer,
-            _composedExpressionVariables[expressionVariablesIndex]);
-    _EnqueueDependencies(layer, expressionVariablesIndex, processedDeps);
+
+    _delegate->EndProcessingSublayers(layer);
 }
 
 static 
@@ -331,11 +341,19 @@ UsdUtils_LocalizationContext::_ProcessMetadata(
         const std::vector<std::string> clipFiles = 
             _GetTemplatedClips(layer, templatePath);
 
-        const std::vector<std::string> dependencies =
-            _delegate->ProcessClipTemplateAssetPath(layer, primSpec, clipSet, 
+        const UsdUtilsDependencyInfo info =
+            _delegate->ProcessClipTemplateAssetPath(layer, primSpec, clipSet,
                 templatePath, clipFiles);
 
-        _EnqueueDependencies(layer, expressionVariablesIndex, dependencies);
+        // Do not traverse clips that have been removed by the delegate.
+        if (info.GetAssetPath().empty()) {
+            continue;
+        }
+
+        _EnqueueDependencies(
+            layer, expressionVariablesIndex, info.GetDependencies());
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, info.GetAssetPath());
     }
 }
 
@@ -402,19 +420,37 @@ UsdUtils_LocalizationContext::_ProcessPayloads(
         return;
     }
 
-    for (auto const& payload : payloads.GetAppliedItems()) {
-        if (!payload.GetAssetPath().empty()) {
-            _EnqueueDependency(
-                layer, expressionVariablesIndex, payload.GetAssetPath(),
-                /*composeExpressionVariables*/ true);
+    const VtDictionary& expressionVariables =
+        _composedExpressionVariables[expressionVariablesIndex];
+
+    _delegate->BeginProcessingPayloads(layer, primSpec);
+
+    for (const SdfPayload& payload : payloads.GetAppliedItems()) {
+        // Local payloads refer to this layer and need no processing.
+        if (payload.GetAssetPath().empty()) {
+            continue;
         }
+
+        const UsdUtilsDependencyInfo info = _delegate->ProcessPayload(
+            layer, expressionVariables, payload);
+
+        // Do not traverse payloads that have been removed by the delegate.
+        if (info.GetAssetPath().empty()) {
+            continue;
+        }
+
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, payload.GetAssetPath(),
+            /*composeExpressionVariables*/ true);
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, info.GetAssetPath(),
+            /*composeExpressionVariables*/ true);
+        _EnqueueDependencies(
+            layer, expressionVariablesIndex, info.GetDependencies(),
+            /*composeExpressionVariables*/ true);
     }
 
-    const std::vector<std::string> processedDeps = 
-        _delegate->ProcessPayloads(layer, 
-            _composedExpressionVariables[expressionVariablesIndex], primSpec);
-    _EnqueueDependencies(layer, expressionVariablesIndex, processedDeps,
-                         /*composeExpressionVariables*/ true);
+    _delegate->EndProcessingPayloads(layer, expressionVariables, primSpec);
 }
 
 void
@@ -428,19 +464,37 @@ UsdUtils_LocalizationContext::_ProcessReferences(
         return;
     }
 
-    for (SdfReference const& reference : references.GetAppliedItems()) {
-        if (!reference.GetAssetPath().empty()) {
-            _EnqueueDependency(
-                layer, expressionVariablesIndex, reference.GetAssetPath(),
-                /*composeExpressionVariables*/ true);
+    const VtDictionary& expressionVariables =
+        _composedExpressionVariables[expressionVariablesIndex];
+
+    _delegate->BeginProcessingReferences(layer, primSpec);
+
+    for (const SdfReference& reference : references.GetAppliedItems()) {
+        // Local references refer to this layer and need no processing.
+        if (reference.GetAssetPath().empty()) {
+            continue;
         }
+
+        const UsdUtilsDependencyInfo info = _delegate->ProcessReference(
+            layer, expressionVariables, reference);
+
+        // Do not traverse references that have been removed by the delegate.
+        if (info.GetAssetPath().empty()) {
+            continue;
+        }
+
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, reference.GetAssetPath(),
+            /*composeExpressionVariables*/ true);
+        _EnqueueDependency(
+            layer, expressionVariablesIndex, info.GetAssetPath(),
+            /*composeExpressionVariables*/ true);
+        _EnqueueDependencies(
+            layer, expressionVariablesIndex, info.GetDependencies(),
+            /*composeExpressionVariables*/ true);
     }
 
-    const std::vector<std::string> processedDeps = 
-        _delegate->ProcessReferences(layer,
-            _composedExpressionVariables[expressionVariablesIndex], primSpec);
-    _EnqueueDependencies(layer, expressionVariablesIndex, processedDeps,
-                         /*composeExpressionVariables*/ true);
+    _delegate->EndProcessingReferences(layer, expressionVariables, primSpec);
 }
 
 void
@@ -564,13 +618,19 @@ UsdUtils_LocalizationContext::_ProcessAssetValue(
         const std::vector<std::string> dependencies = 
             _GetDependencies(layer, rawAssetPath);
 
-        const std::vector<std::string> processedDeps = 
+        const UsdUtilsDependencyInfo info =
             _delegate->ProcessValuePath(
                     layer, expressionVariables, keyPath, rawAssetPath,
                     dependencies, processingMetadata, processingDictionary);
-        
-        _EnqueueDependency(layer, expressionVariablesIndex, rawAssetPath);
-        _EnqueueDependencies(layer, expressionVariablesIndex, processedDeps);
+
+        // Do not traverse asset paths that have been removed by the delegate.
+        if (!info.GetAssetPath().empty()) {
+            _EnqueueDependency(layer, expressionVariablesIndex, rawAssetPath);
+            _EnqueueDependencies(
+                layer, expressionVariablesIndex, info.GetDependencies());
+            _EnqueueDependency(
+                layer, expressionVariablesIndex, info.GetAssetPath());
+        }
     } else if (val.IsHolding<VtArray<SdfAssetPath>>()) {
         const VtArray<SdfAssetPath>& originalArray = 
             val.UncheckedGet< VtArray<SdfAssetPath> >();
@@ -585,14 +645,22 @@ UsdUtils_LocalizationContext::_ProcessAssetValue(
             const std::vector<std::string> dependencies = 
                 _GetDependencies(layer, rawAssetPath);
 
-            const std::vector<std::string> processedDeps = 
-                _delegate->ProcessValuePathArrayElement(layer, 
+            const UsdUtilsDependencyInfo info =
+                _delegate->ProcessValuePathArrayElement(layer,
                         expressionVariables, keyPath, rawAssetPath,
                         dependencies);
-            
+
+            // Do not traverse asset paths that have been removed by the
+            // delegate.
+            if (info.GetAssetPath().empty()) {
+                continue;
+            }
+
             _EnqueueDependency(layer, expressionVariablesIndex, rawAssetPath);
-            _EnqueueDependencies(layer, expressionVariablesIndex, 
-                                 processedDeps);
+            _EnqueueDependencies(
+                layer, expressionVariablesIndex, info.GetDependencies());
+            _EnqueueDependency(
+                layer, expressionVariablesIndex, info.GetAssetPath());
         }
 
         _delegate->EndProcessingValuePathArray(layer, keyPath);
