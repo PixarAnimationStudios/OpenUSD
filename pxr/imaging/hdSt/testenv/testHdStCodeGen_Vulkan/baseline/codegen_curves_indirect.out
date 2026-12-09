@@ -192,6 +192,8 @@ layout(location = 4) out PrimvarData {
   vec3 normals;
 } outPrimvars;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1171,6 +1173,8 @@ layout(location = 4) out PrimvarData {
   vec3 normals;
 } outPrimvars[HD_NUM_PATCH_EVAL_VERTS];
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1764,6 +1768,8 @@ layout(location = 4) out PrimvarData {
   vec3 points;
   vec3 normals;
 } outPrimvars;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -2567,6 +2573,8 @@ layout(location = 4) in PrimvarData {
   vec3 normals;
 } inPrimvars;
 layout(location = 0) out vec4 colorOut;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 

@@ -193,6 +193,8 @@ layout(location = 5) out PrimvarData {
   vec3 normals;
 } outPrimvars;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1190,6 +1192,8 @@ layout(location = 6) out PrimvarData {
   vec2 dispTextureCoord;
 } outPrimvars;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -2015,6 +2019,8 @@ layout(location = 6) in PrimvarData {
   vec2 dispTextureCoord;
 } inPrimvars;
 layout(location = 0) out vec4 colorOut;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -3336,6 +3342,8 @@ layout(location = 5) out PrimvarData {
   vec3 normals;
 } outPrimvars;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -4333,6 +4341,8 @@ layout(location = 6) out PrimvarData {
   vec2 dispTextureCoord;
 } outPrimvars;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -5187,6 +5197,8 @@ layout(location = 6) in PrimvarData {
   vec2 dispTextureCoord;
 } inPrimvars;
 layout(location = 0) out vec4 colorOut;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 

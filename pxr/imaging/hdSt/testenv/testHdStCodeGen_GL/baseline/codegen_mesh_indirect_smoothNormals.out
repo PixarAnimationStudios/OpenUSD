@@ -147,6 +147,8 @@ uint hd_VertexID = gl_VertexID;
 uint hd_InstanceID = gl_InstanceID;
 uint hd_BaseInstance = 0;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1155,6 +1157,8 @@ layout (triangle_strip, max_vertices = 3) out;
 
 // //////// Global Member Declarations ////////
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1896,6 +1900,8 @@ struct hgi_dmat3 { double m00, m01, m02,
 
 // //////// Global Member Declarations ////////
 vec3 hd_BaryCoord = gl_BaryCoordNV;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -3249,6 +3255,8 @@ uint hd_VertexID = gl_VertexID;
 uint hd_InstanceID = gl_InstanceID;
 uint hd_BaseInstance = 0;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -4257,6 +4265,8 @@ layout (triangle_strip, max_vertices = 6) out;
 
 // //////// Global Member Declarations ////////
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -5027,6 +5037,8 @@ struct hgi_dmat3 { double m00, m01, m02,
 
 // //////// Global Member Declarations ////////
 vec3 hd_BaryCoord = gl_BaryCoordNV;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 

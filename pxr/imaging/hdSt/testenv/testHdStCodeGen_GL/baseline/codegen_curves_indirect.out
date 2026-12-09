@@ -149,6 +149,8 @@ uint hd_VertexID = gl_VertexID;
 uint hd_InstanceID = gl_InstanceID;
 uint hd_BaseInstance = 0;
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1130,6 +1132,8 @@ layout (vertices = HD_NUM_PATCH_EVAL_VERTS) out;
 
 // //////// Global Member Declarations ////////
 
+// //////// WorkGroup Shared Declarations ////////
+
 // //////// Global Function Definitions ////////
 
 
@@ -1729,6 +1733,8 @@ layout (ccw) in;
 // //////// Global Structs ////////
 
 // //////// Global Member Declarations ////////
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -2468,6 +2474,8 @@ struct hgi_dmat3 { double m00, m01, m02,
 
 // //////// Global Member Declarations ////////
 vec3 hd_BaryCoord = gl_BaryCoordNV;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
