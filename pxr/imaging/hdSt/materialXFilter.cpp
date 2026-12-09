@@ -790,7 +790,11 @@ _IsTransparentShader(
     // if the network contains a transparent surface
 
     mx::DocumentPtr mxDocument = mx::createDocument();
+#if MTLX_COMBINED_VERSION >= 13902
+    mxDocument->setDataLibrary(HdMtlxStdLibraries());
+#else
     mxDocument->importLibrary(HdMtlxStdLibraries());
+#endif
 
     mx::NodePtr terminalNode = _AddStrippedSurfaceNode(
         mxDocument, "MxTerminalNode", terminal, hdNetwork);
