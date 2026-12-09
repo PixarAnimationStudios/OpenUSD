@@ -53,14 +53,7 @@ def _testInterpreterHandlesSyntaxError(appController):
     # the console text includes a report of the SyntaxError.
     #
 
-    import pxr.Usdviewq.qt
-    if pxr.Usdviewq.qt.PySideModule == 'PySide2':
-        from PySide2 import QtTest
-    elif pxr.Usdviewq.qt.PySideModule == 'PySide6':
-        from PySide6 import QtTest
-    else:
-        raise ImportError('PySide QtTest module not available for import')
-
+    from PySide6 import QtTest
     controller = appController._console._controller
 
     QtTest.QTest.keyClicks(controller.textEdit, 'A Syntax Error')
