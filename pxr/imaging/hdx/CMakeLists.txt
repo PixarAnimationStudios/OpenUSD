@@ -289,7 +289,6 @@ pxr_register_test(testHdxLightAndShadow
         color4.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -317,7 +316,6 @@ pxr_register_test(testHdxPickTarget
         color10_tet1_pick_prims.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG="HDX_SELECTION_SETUP HD_SELECTION_UPDATE"
 )
@@ -334,7 +332,6 @@ pxr_register_test(testHdxPickingWithReprAndRefineChanges
         color6_unselected.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 pxr_register_test(testHdxRenderTask
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdxRenderTask"
@@ -346,7 +343,6 @@ pxr_register_test(testHdxRenderTask
         color3.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -366,7 +362,6 @@ pxr_register_test(testHdxUnpickablesAsOccluders
         color3_cube0_unpickable.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 pxr_register_test(testHdxNoResourceBindings
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdxNoResourceBindings"
@@ -400,7 +395,6 @@ pxr_register_test(testHdxDrawTarget
         color1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -438,7 +432,6 @@ pxr_register_test(testHdxPickAndHighlight
         color8_translucent_locate.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 
 # testHdxPickTransparentOccluder needs SdrGlslfxParserPlugin
