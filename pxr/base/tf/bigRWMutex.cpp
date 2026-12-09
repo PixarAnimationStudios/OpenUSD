@@ -21,15 +21,15 @@ TfBigRWMutex::TfBigRWMutex()
 void
 TfBigRWMutex::_AcquireReadContended(int stateIndex)
 {
-    // First check _writerActive and wait until we see that set to false.
-    while (true) {
-        if (_writerActive) {
-            std::this_thread::yield();
-        }
-        else if (_states[stateIndex].mutex.TryAcquireRead()) {
-            break;
-        }
+    // First wait until we see _writerActive set to false.
+    while (_writerActive) {
+        std::this_thread::yield();
     }
+    // A writer may still hold this state's write lock: _ReleaseWrite clears
+    // _writerActive before releasing the states, and a new writer may have
+    // begun acquiring.  AcquireRead waits for that with backoff, instead of
+    // repeatedly incrementing and decrementing this state's reader count.
+    _states[stateIndex].mutex.AcquireRead();
 }
 
 void

@@ -567,6 +567,9 @@ if(WIN32)
     )
 endif()
 
+pxr_register_test(TfBigRWMutex
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTf TfBigRWMutex"
+)
 pxr_register_test(TfBits
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTf TfBits"
 )

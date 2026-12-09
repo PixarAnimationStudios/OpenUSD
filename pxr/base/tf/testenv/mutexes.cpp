@@ -7,13 +7,16 @@
 
 #include "pxr/pxr.h"
 #include "pxr/base/tf/pxrCLI11/CLI11.h"
+#include "pxr/base/tf/bigRWMutex.h"
 #include "pxr/base/tf/regTest.h"
 #include "pxr/base/tf/spinMutex.h"
 #include "pxr/base/tf/spinRWMutex.h"
 #include "pxr/base/tf/stringUtils.h"
 
 #include <atomic>
+#include <memory>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -701,3 +704,249 @@ Test_TfSpinRWMutex(int argc, char *argv[])
 }
 
 TF_ADD_REGTEST(TfSpinRWMutex);
+
+////////////////////////////////////////////////////////////////////////
+// TfBigRWMutex
+//
+// TfBigRWMutex has no try-acquire API, so many of these tests check that the
+// mutex is fully released by acquiring a write lock.  If a read lock was leaked
+// or released twice, that write lock never succeeds, which the test harness
+// surfaces as a hang.
+
+// Copying an acquired lock would release it twice.
+static_assert(!std::is_copy_constructible_v<TfBigRWMutex::ScopedLock>);
+static_assert(!std::is_copy_assignable_v<TfBigRWMutex::ScopedLock>);
+static_assert(std::is_nothrow_move_constructible_v<TfBigRWMutex::ScopedLock>);
+static_assert(std::is_nothrow_move_assignable_v<TfBigRWMutex::ScopedLock>);
+
+// Wait for a while, then return \p flag's value.  Used to check that a thread
+// blocked on a lock does not get in: a broken lock would let it in before the
+// wait ends, but a correct one never fails this check spuriously.
+static bool
+WaitAndLoad(std::atomic<bool> const &flag)
+{
+    for (int i = 0; i != 1000; ++i) {
+        std::this_thread::yield();
+    }
+    return flag.load();
+}
+
+static bool
+Test_TfBigRWMutex(int argc, char *argv[])
+{
+    bool verbose = false;
+    CLI::App app;
+    app.add_flag("-v,--verbose", verbose, "Print activity messages");
+    CLI11_PARSE(app, argc, argv);
+
+    auto msg = MakeMsgFn(verbose);
+
+    // Uncontended read and write lifecycle
+    {
+        TfBigRWMutex m;
+        {
+            TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+        }
+        {
+            TfBigRWMutex::ScopedLock lock(m, /*write=*/true);
+        }
+        TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+        lock.Release();
+        lock.Release(); // Releasing an unacquired lock does nothing.
+        lock.Acquire(/*write=*/true);
+        lock.Release();
+        TfBigRWMutex::ScopedLock check(m, /*write=*/true);
+        msg("uncontended read/write lifecycle: ok");
+    }
+
+    // Multiple readers can hold simultaneously
+    {
+        static constexpr int NumReaders = 8;
+        TfBigRWMutex m;
+        std::atomic<int> insideCount(0);
+
+        std::vector<std::thread> threads;
+        threads.reserve(NumReaders);
+        for (int i = 0; i < NumReaders; ++i) {
+            threads.emplace_back([&] {
+                TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+                ++insideCount;
+                // Hold until all readers are inside.
+                while (insideCount.load() < NumReaders) {
+                    std::this_thread::yield();
+                }
+            });
+        }
+        for (auto &t : threads) {
+            t.join();
+        }
+        TfBigRWMutex::ScopedLock check(m, /*write=*/true);
+        msg("multiple readers hold simultaneously: ok");
+    }
+
+    // A write lock excludes readers and writers
+    {
+        TfBigRWMutex m;
+        TfBigRWMutex::ScopedLock lock(m, /*write=*/true);
+        std::atomic<bool> readerIn(false), writerIn(false);
+        std::thread reader([&] {
+            TfBigRWMutex::ScopedLock l(m, /*write=*/false);
+            readerIn = true;
+        });
+        std::thread writer([&] {
+            TfBigRWMutex::ScopedLock l(m, /*write=*/true);
+            writerIn = true;
+        });
+        TF_AXIOM(!WaitAndLoad(readerIn));
+        TF_AXIOM(!WaitAndLoad(writerIn));
+        lock.Release();
+        reader.join();
+        writer.join();
+        TF_AXIOM(readerIn && writerIn);
+        msg("write lock excludes readers and writers: ok");
+    }
+
+    // A writer waits for readers
+    {
+        TfBigRWMutex m;
+        TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+        std::atomic<bool> writerIn(false);
+        std::thread writer([&] {
+            TfBigRWMutex::ScopedLock l(m, /*write=*/true);
+            writerIn = true;
+        });
+        TF_AXIOM(!WaitAndLoad(writerIn));
+        lock.Release();
+        writer.join();
+        TF_AXIOM(writerIn);
+        msg("writer waits for readers: ok");
+    }
+
+    // UpgradeToWriter always releases the read lock, so returns false, and
+    // then holds the write lock.
+    {
+        TfBigRWMutex m;
+        TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+        TF_AXIOM(!lock.UpgradeToWriter());
+        std::atomic<bool> readerIn(false);
+        std::thread reader([&] {
+            TfBigRWMutex::ScopedLock l(m, /*write=*/false);
+            readerIn = true;
+        });
+        TF_AXIOM(!WaitAndLoad(readerIn));
+        lock.Release();
+        reader.join();
+        TF_AXIOM(readerIn);
+        msg("UpgradeToWriter: ok");
+    }
+
+    // ScopedLock move construction
+    //
+    // A read lock records the index of the lock state it acquired, which was
+    // chosen from the original lock object's address.  Moving read locks to
+    // many other addresses and releasing them there checks that each release
+    // uses the recorded index.
+    {
+        static constexpr int NumLocks = 64;
+        TfBigRWMutex m;
+        std::vector<std::unique_ptr<TfBigRWMutex::ScopedLock>> moved;
+        for (int i = 0; i != NumLocks; ++i) {
+            TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+            moved.push_back(
+                std::make_unique<TfBigRWMutex::ScopedLock>(std::move(lock)));
+            // The moved-from lock is unassociated and releases nothing.
+        }
+        moved.clear();
+        {
+            TfBigRWMutex::ScopedLock lock(m, /*write=*/true);
+            TfBigRWMutex::ScopedLock other(std::move(lock));
+        }
+        TfBigRWMutex::ScopedLock check(m, /*write=*/true);
+        msg("ScopedLock move construction: ok");
+    }
+
+    // ScopedLock move assignment releases the target's lock and takes the
+    // source's.
+    {
+        TfBigRWMutex m1, m2;
+        {
+            TfBigRWMutex::ScopedLock a(m1, /*write=*/true);
+            TfBigRWMutex::ScopedLock b(m2, /*write=*/false);
+            a = std::move(b);
+            // m1 is released; a holds the read lock on m2.
+            TfBigRWMutex::ScopedLock check(m1, /*write=*/true);
+            // Self-move-assignment does nothing: a still holds the read lock.
+            TfBigRWMutex::ScopedLock &alias = a;
+            a = std::move(alias);
+            std::atomic<bool> writerIn(false);
+            std::thread writer([&] {
+                TfBigRWMutex::ScopedLock l(m2, /*write=*/true);
+                writerIn = true;
+            });
+            TF_AXIOM(!WaitAndLoad(writerIn));
+            a.Release();
+            writer.join();
+            TF_AXIOM(writerIn);
+        }
+        TfBigRWMutex::ScopedLock check(m2, /*write=*/true);
+        msg("ScopedLock move assignment: ok");
+    }
+
+    // Multi-threaded: mixed readers and writers, data integrity.
+    //
+    // Writers increment two counters under a write lock; readers check that
+    // they are equal under a read lock.  Frequent writers drive readers through
+    // the contended read path.  Exact final counts additionally verify writer
+    // mutual exclusion.
+    {
+        static constexpr int NumWriters     = 2;
+        static constexpr int NumReaders     = 6;
+        static constexpr int NumWriterIters = 20'000;
+
+        TfBigRWMutex m;
+        int counterA = 0, counterB = 0;
+        std::atomic<bool> done(false);
+        std::atomic<bool> readError(false);
+
+        std::vector<std::thread> threads;
+        threads.reserve(NumWriters + NumReaders);
+
+        for (int i = 0; i < NumWriters; ++i) {
+            threads.emplace_back([&] {
+                for (int j = 0; j < NumWriterIters; ++j) {
+                    TfBigRWMutex::ScopedLock lock(m, /*write=*/true);
+                    ++counterA;
+                    ++counterB;
+                }
+            });
+        }
+
+        for (int i = 0; i < NumReaders; ++i) {
+            threads.emplace_back([&] {
+                while (!done.load(std::memory_order_relaxed)) {
+                    TfBigRWMutex::ScopedLock lock(m, /*write=*/false);
+                    if (counterA != counterB) {
+                        readError.store(true);
+                    }
+                }
+            });
+        }
+
+        for (int i = 0; i < NumWriters; ++i) {
+            threads[i].join();
+        }
+        done.store(true);
+        for (int i = NumWriters; i < NumWriters + NumReaders; ++i) {
+            threads[i].join();
+        }
+
+        TF_AXIOM(!readError.load());
+        TF_AXIOM(counterA == NumWriters * NumWriterIters);
+        TF_AXIOM(counterB == NumWriters * NumWriterIters);
+        msg("multi-threaded mixed read/write integrity: ok");
+    }
+
+    return true;
+}
+
+TF_ADD_REGTEST(TfBigRWMutex);
