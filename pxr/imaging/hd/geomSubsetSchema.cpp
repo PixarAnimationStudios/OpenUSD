@@ -122,6 +122,26 @@ HdGeomSubsetSchema::GetDefaultLocator()
     return locator;
 }
 
+/* static */
+const HdDataSourceLocator &
+HdGeomSubsetSchema::GetTypeLocator()
+{
+    static const HdDataSourceLocator locator =
+        GetDefaultLocator().Append(
+            HdGeomSubsetSchemaTokens->type);
+    return locator;
+}
+
+/* static */
+const HdDataSourceLocator &
+HdGeomSubsetSchema::GetIndicesLocator()
+{
+    static const HdDataSourceLocator locator =
+        GetDefaultLocator().Append(
+            HdGeomSubsetSchemaTokens->indices);
+    return locator;
+}
+
 /*static*/
 HdTokenDataSourceHandle
 HdGeomSubsetSchema::BuildTypeDataSource(
@@ -139,6 +159,11 @@ HdGeomSubsetSchema::BuildTypeDataSource(
         return ds;
     }
     if (type == HdGeomSubsetSchemaTokens->typeCurveSet) {
+        static const HdRetainedTypedSampledDataSource<TfToken>::Handle ds =
+            HdRetainedTypedSampledDataSource<TfToken>::New(type);
+        return ds;
+    }
+    if (type == HdGeomSubsetSchemaTokens->typeEdgeSet) {
         static const HdRetainedTypedSampledDataSource<TfToken>::Handle ds =
             HdRetainedTypedSampledDataSource<TfToken>::New(type);
         return ds;

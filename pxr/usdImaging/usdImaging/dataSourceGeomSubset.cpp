@@ -31,7 +31,7 @@ _ConvertElementType(const TfToken &elementType)
         return HdGeomSubsetSchemaTokens->typePointSet;
     }
     if (elementType == UsdGeomTokens->edge) {
-        // TODO: Add support.
+        return HdGeomSubsetSchemaTokens->typeEdgeSet;
     }
     if (elementType == UsdGeomTokens->tetrahedron) {
         // TODO: Add support.

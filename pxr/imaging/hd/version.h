@@ -183,7 +183,12 @@
 // 113 -> 114: Introduced HdSelectionSchema::includeNamespaceDescendants.
 // 114 -> 115: HdSelectionSchema: replacing fullySelected by geomSubset.
 // 115 -> 116: Added namespacedSettings to HdRenderPassSchema.
-#define HD_API_VERSION 116
+// 116 -> 117: Adding HdConversionTypedSampledDataSource and
+//             HdConvertTypedSampledDataSource.
+//             HdGeomSubsetSchema: adding typeEdgeSet and exposing
+//             data source locators HdGeomSubsetSchema::Get...Locator().
+//             
+#define HD_API_VERSION 117
 
 // 1  ->  2: SimpleLighting -> FallbackLighting
 // 2  ->  3: Use GetLightCount() instead of NUM_LIGHTS to get light count.
