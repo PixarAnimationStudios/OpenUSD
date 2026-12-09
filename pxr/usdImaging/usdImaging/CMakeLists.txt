@@ -38,6 +38,7 @@ pxr_library(usdImaging
         dataSourceAttributeTypeName
         dataSourceBasisCurves
         dataSourceCamera
+        dataSourceGeomSubset
         dataSourceGprim
         dataSourceMapped
         dataSourceMaterial
