@@ -180,7 +180,8 @@
 //             EdgeOnly/EdgeOnSurf and HdImplicitSurfaceReprDesc::forceOpaqueRings
 //             to forceOpaqueEdges.
 // 113 -> 114: Introduced HdSelectionSchema::includeNamespaceDescendants.
-#define HD_API_VERSION 114
+// 114 -> 115: HdSelectionSchema: replacing fullySelected by geomSubset.
+#define HD_API_VERSION 115
 
 // 1  ->  2: SimpleLighting -> FallbackLighting
 // 2  ->  3: Use GetLightCount() instead of NUM_LIGHTS to get light count.

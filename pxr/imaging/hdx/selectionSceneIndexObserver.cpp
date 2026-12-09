@@ -7,6 +7,7 @@
 #include "pxr/imaging/hdx/selectionSceneIndexObserver.h"
 
 #include "pxr/imaging/hd/dataSourceTypeDefs.h"
+#include "pxr/imaging/hd/geomSubsetSchema.h"
 #include "pxr/imaging/hd/instanceSchema.h"
 #include "pxr/imaging/hd/instancedBySchema.h"
 #include "pxr/imaging/hd/instanceIndicesSchema.h"
@@ -107,6 +108,7 @@ void
 _AddPrimToSelection(
     const SdfPath &primPath,
     const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
@@ -123,7 +125,7 @@ _AddPrimToSelection(
             std::unique_lock lock(resultMutex);
 
             result->AddInstance(
-                HdSelection::HighlightModeSelect,
+                mode,
                 primPath,
                 *encodedNestedInstanceIds.GetIds());
         }
@@ -131,7 +133,7 @@ _AddPrimToSelection(
         std::unique_lock lock(resultMutex);
 
         result->AddRprim(
-            HdSelection::HighlightModeSelect,
+            mode,
             primPath);
     }
 }
@@ -476,6 +478,7 @@ _ExpandAndAddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
     const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex);
 
@@ -493,6 +496,7 @@ _ProcessInstancer(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     HdContainerDataSourceHandle const &instancerSource,
     const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
@@ -518,6 +522,7 @@ _ProcessInstancer(
                 encodedNestedInstanceIds.AppendInnerInstanceIds(
                     _Range(numInstances),
                     numInstances),
+                mode,
                 result,
                 resultMutex);
         }
@@ -542,6 +547,7 @@ _ExpandAndAddToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
     const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const HdSelection::HighlightMode mode,
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
@@ -588,6 +594,7 @@ _ExpandAndAddToSelection(
                         encodedNestedInstanceIds.AppendInnerInstanceIds(
                             _Range(*numInstances),
                             *numInstances),
+                        mode,
                         result,
                         resultMutex);
                 }
@@ -601,6 +608,7 @@ _ExpandAndAddToSelection(
                 sceneIndex,
                 prim.dataSource,
                 encodedNestedInstanceIds,
+                mode,
                 result,
                 resultMutex);
             // Note that the prototypes of the instancer are typically
@@ -632,6 +640,7 @@ _ExpandAndAddToSelection(
             _AddPrimToSelection(
                 descendantPath,
                 encodedNestedInstanceIds,
+                mode,
                 result,
                 resultMutex);
         }
@@ -657,8 +666,77 @@ _ExpandAndAddToSelection(
             prototype,
             encodedNestedInstanceIds.AppendInnerInstanceIds(
                 selectedInstanceIds, num),
+            mode,
             result,
             resultMutex);
+    }
+}
+
+// Convert the style token from HdSelectionSchema to HdSelection's
+// highlight mode.
+static
+HdSelection::HighlightMode
+_GetHighlightMode(const HdSelectionSchema &selectionSchema)
+{
+    if (HdTokenDataSourceHandle const ds = selectionSchema.GetStyle()) {
+        const TfToken style = ds->GetTypedValue(0.0f);
+        if (style == HdSelectionSchemaTokens->locate) {
+            return HdSelection::HighlightModeLocate;
+        }
+    }
+    return HdSelection::HighlightModeSelect;
+}
+
+// Add the faces, curves or points given by the geom subset of the prim
+// at path to result.
+//
+// Note that HdSelection does not support selecting subprims per instance.
+// Thus, the subset is added to all instances of the prim.
+static
+void
+_AddGeomSubsetToSelection(
+    const SdfPath &primPath,
+    const HdSelectionSchema &selectionSchema,
+    const HdGeomSubsetSchema &geomSubsetSchema,
+    const _EncodedNestedInstanceIds &encodedNestedInstanceIds,
+    const HdSelection::HighlightMode mode,
+    HdSelectionSharedPtr const &result,
+    std::mutex &resultMutex)
+{
+    // An empty array can result from the user selecting an instance proxy
+    // path to an invisible instance. See _AddPrimToSelection.
+    if (encodedNestedInstanceIds.GetIds() &&
+        encodedNestedInstanceIds.GetIds()->empty()) {
+        return;
+    }
+
+    HdTokenDataSourceHandle const typeDs = geomSubsetSchema.GetType();
+    if (!typeDs) {
+        return;
+    }
+    HdIntArrayDataSourceHandle const indicesDs = geomSubsetSchema.GetIndices();
+    if (!indicesDs) {
+        return;
+    }
+
+    const TfToken type = typeDs->GetTypedValue(0.0f);
+    const VtIntArray indices = indicesDs->GetTypedValue(0.0f);
+
+    if (type == HdGeomSubsetSchemaTokens->typeFaceSet) {
+        std::unique_lock lock(resultMutex);
+        result->AddElements(mode, primPath, indices);
+    } else if (type == HdGeomSubsetSchemaTokens->typeCurveSet) {
+        std::unique_lock lock(resultMutex);
+        result->AddEdges(mode, primPath, indices);
+    } else if (type == HdGeomSubsetSchemaTokens->typePointSet) {
+        std::unique_lock lock(resultMutex);
+        if (HdVec4fDataSourceHandle const pointColorDs =
+               selectionSchema.GetPointColor()) {
+            result->AddPoints(
+                mode, primPath, indices, pointColorDs->GetTypedValue(0.0f));
+        } else {
+            result->AddPoints(mode, primPath, indices);
+        }
     }
 }
 
@@ -676,21 +754,29 @@ _AddToSelection(
 {
     TRACE_FUNCTION();
 
-    // Only support fully selected for now.
-    HdBoolDataSourceHandle const ds = selectionSchema.GetFullySelected();
-    if (!ds) {
-        return;
-    }
-
-    if (!ds->GetTypedValue(0.0f)) {
-        return;
-    }
+    const HdSelection::HighlightMode mode = _GetHighlightMode(selectionSchema);
 
     // Retrieve instancing information.
     const _EncodedNestedInstanceIds encodedNestedInstanceIds =
         _GetEncodedSelectedNestedInstanceIds(
             sceneIndex,
             selectionSchema.GetNestedInstanceIndices());
+
+    // If a geom subset is given, only the subset of this prim is selected.
+    // includeNamespaceDescendants is ignored in this case since the
+    // indices of the subset are specific to this prim.
+    if (const HdGeomSubsetSchema geomSubsetSchema =
+            selectionSchema.GetGeomSubset()) {
+        _AddGeomSubsetToSelection(
+            primPath,
+            selectionSchema,
+            geomSubsetSchema,
+            encodedNestedInstanceIds,
+            mode,
+            result,
+            resultMutex);
+        return;
+    }
 
     HdBoolDataSourceHandle const includeNamespaceDescendantsDs =
         selectionSchema.GetIncludeNamespaceDescendants();
@@ -700,12 +786,14 @@ _AddToSelection(
             sceneIndex,
             primPath,
             encodedNestedInstanceIds,
+            mode,
             result,
             resultMutex);
     } else {
         _AddPrimToSelection(
             primPath,
             encodedNestedInstanceIds,
+            mode,
             result,
             resultMutex);
     }

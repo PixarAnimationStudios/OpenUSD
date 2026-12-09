@@ -147,8 +147,9 @@ _ToDs(const _Selection &s)
 
     return
         HdSelectionSchema::Builder()
-            .SetFullySelected(
-                HdRetainedTypedSampledDataSource<bool>::New(true))
+            .SetStyle(
+                HdSelectionSchema::BuildStyleDataSource(
+                    HdSelectionSchemaTokens->select))
             .SetNestedInstanceIndices(
                 _ToDs(s.nestedInstanceIndices))
             .SetIncludeNamespaceDescendants(nsDs)

@@ -22,6 +22,7 @@
 #include "pxr/base/trace/trace.h"
 
 // --(BEGIN CUSTOM CODE: Includes)--
+#include "pxr/imaging/hd/geomSubsetSchema.h"
 // --(END CUSTOM CODE: Includes)--
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -31,13 +32,6 @@ TF_DEFINE_PUBLIC_TOKENS(HdSelectionSchemaTokens,
 
 // --(BEGIN CUSTOM CODE: Schema Methods)--
 // --(END CUSTOM CODE: Schema Methods)--
-
-HdBoolDataSourceHandle
-HdSelectionSchema::GetFullySelected() const
-{
-    return _GetTypedDataSource<HdBoolDataSource>(
-        HdSelectionSchemaTokens->fullySelected);
-}
 
 HdBoolDataSourceHandle
 HdSelectionSchema::GetIncludeNamespaceDescendants() const
@@ -53,23 +47,41 @@ HdSelectionSchema::GetNestedInstanceIndices() const
         HdSelectionSchemaTokens->nestedInstanceIndices));
 }
 
+HdGeomSubsetSchema
+HdSelectionSchema::GetGeomSubset() const
+{
+    return HdGeomSubsetSchema(_GetTypedDataSource<HdContainerDataSource>(
+        HdSelectionSchemaTokens->geomSubset));
+}
+
+HdTokenDataSourceHandle
+HdSelectionSchema::GetStyle() const
+{
+    return _GetTypedDataSource<HdTokenDataSource>(
+        HdSelectionSchemaTokens->style);
+}
+
+HdVec4fDataSourceHandle
+HdSelectionSchema::GetPointColor() const
+{
+    return _GetTypedDataSource<HdVec4fDataSource>(
+        HdSelectionSchemaTokens->pointColor);
+}
+
 /*static*/
 HdContainerDataSourceHandle
 HdSelectionSchema::BuildRetained(
-        const HdBoolDataSourceHandle &fullySelected,
         const HdBoolDataSourceHandle &includeNamespaceDescendants,
-        const HdVectorDataSourceHandle &nestedInstanceIndices
+        const HdVectorDataSourceHandle &nestedInstanceIndices,
+        const HdContainerDataSourceHandle &geomSubset,
+        const HdTokenDataSourceHandle &style,
+        const HdVec4fDataSourceHandle &pointColor
 )
 {
-    TfToken _names[3];
-    HdDataSourceBaseHandle _values[3];
+    TfToken _names[5];
+    HdDataSourceBaseHandle _values[5];
 
     size_t _count = 0;
-
-    if (fullySelected) {
-        _names[_count] = HdSelectionSchemaTokens->fullySelected;
-        _values[_count++] = fullySelected;
-    }
 
     if (includeNamespaceDescendants) {
         _names[_count] = HdSelectionSchemaTokens->includeNamespaceDescendants;
@@ -80,15 +92,22 @@ HdSelectionSchema::BuildRetained(
         _names[_count] = HdSelectionSchemaTokens->nestedInstanceIndices;
         _values[_count++] = nestedInstanceIndices;
     }
-    return HdRetainedContainerDataSource::New(_count, _names, _values);
-}
 
-HdSelectionSchema::Builder &
-HdSelectionSchema::Builder::SetFullySelected(
-    const HdBoolDataSourceHandle &fullySelected)
-{
-    _fullySelected = fullySelected;
-    return *this;
+    if (geomSubset) {
+        _names[_count] = HdSelectionSchemaTokens->geomSubset;
+        _values[_count++] = geomSubset;
+    }
+
+    if (style) {
+        _names[_count] = HdSelectionSchemaTokens->style;
+        _values[_count++] = style;
+    }
+
+    if (pointColor) {
+        _names[_count] = HdSelectionSchemaTokens->pointColor;
+        _values[_count++] = pointColor;
+    }
+    return HdRetainedContainerDataSource::New(_count, _names, _values);
 }
 
 HdSelectionSchema::Builder &
@@ -107,14 +126,60 @@ HdSelectionSchema::Builder::SetNestedInstanceIndices(
     return *this;
 }
 
+HdSelectionSchema::Builder &
+HdSelectionSchema::Builder::SetGeomSubset(
+    const HdContainerDataSourceHandle &geomSubset)
+{
+    _geomSubset = geomSubset;
+    return *this;
+}
+
+HdSelectionSchema::Builder &
+HdSelectionSchema::Builder::SetStyle(
+    const HdTokenDataSourceHandle &style)
+{
+    _style = style;
+    return *this;
+}
+
+HdSelectionSchema::Builder &
+HdSelectionSchema::Builder::SetPointColor(
+    const HdVec4fDataSourceHandle &pointColor)
+{
+    _pointColor = pointColor;
+    return *this;
+}
+
 HdContainerDataSourceHandle
 HdSelectionSchema::Builder::Build()
 {
     return HdSelectionSchema::BuildRetained(
-        _fullySelected,
         _includeNamespaceDescendants,
-        _nestedInstanceIndices
+        _nestedInstanceIndices,
+        _geomSubset,
+        _style,
+        _pointColor
     );
+}
+
+/*static*/
+HdTokenDataSourceHandle
+HdSelectionSchema::BuildStyleDataSource(
+    const TfToken &style)
+{
+
+    if (style == HdSelectionSchemaTokens->select) {
+        static const HdRetainedTypedSampledDataSource<TfToken>::Handle ds =
+            HdRetainedTypedSampledDataSource<TfToken>::New(style);
+        return ds;
+    }
+    if (style == HdSelectionSchemaTokens->locate) {
+        static const HdRetainedTypedSampledDataSource<TfToken>::Handle ds =
+            HdRetainedTypedSampledDataSource<TfToken>::New(style);
+        return ds;
+    }
+    // fallback for unknown token
+    return HdRetainedTypedSampledDataSource<TfToken>::New(style);
 } 
 
 PXR_NAMESPACE_CLOSE_SCOPE

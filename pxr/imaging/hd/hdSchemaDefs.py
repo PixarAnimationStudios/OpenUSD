@@ -1606,12 +1606,6 @@
         SCHEMA_NAME = 'Selection',
         SCHEMA_INCLUDES = ['{{LIBRARY_PATH}}/schemaTypeDefs'],
         MEMBERS = [
-            ('fullySelected', T_BOOL,
-             dict(DOC = '''
-                The (entire) prim is selected rather than just some of its
-                faces, for example. A future version of this schema will include
-                additional data sources to indicate that some faces, edges,
-                vertices of the prim are selected.''')),
             ('includeNamespaceDescendants', T_BOOL,
              dict(DOC = '''
                 If true, namespace descendants of this prim are also considered
@@ -1634,6 +1628,25 @@
                 to an instancer. Indicates what instances of this prim
                 are selected. For nested instancing, the vector starts with
                 the outer most instancer.''')),
+            ('geomSubset', 'HdGeomSubsetSchema',
+             dict(DOC = '''
+                If defined, only the specified subset such as a subset of
+                vertices is selected rather than the entire prim. Corresponds
+                to elements/edges/points in Hydra 1.0 HdSelection.''')),
+            ('style', T_TOKEN,
+             dict(DOC = '''
+                Style to display the selection. "select" for active selection
+                and "locate" for rollover selection. Corresponds to highlight
+                mode in Hydra 1.0 HdSelection.''')),
+            ('pointColor', T_VEC4F,
+             dict(DOC = '''
+                Special handling for points: a user can specify a color for
+                selected points. The color is in the renderer's working
+                color space.''')),
+        ],
+
+        STATIC_TOKEN_DATASOURCE_BUILDERS = [ # optional for shared token ds's
+            ('style', ['select', 'locate']),
         ],
     ),
 
