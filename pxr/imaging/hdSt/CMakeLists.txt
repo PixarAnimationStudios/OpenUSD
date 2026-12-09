@@ -644,7 +644,6 @@ pxr_register_test(testHdStBarAllocationLimit
         testHdStBarAllocationLimit.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStBarAllocationLimit
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -656,7 +655,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_hull
         testHdStBasicDrawing_adaptive_lighting_lv1_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -669,7 +667,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_smoothHull
         testHdStBasicDrawing_adaptive_lighting_lv1_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -682,7 +679,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_wire
         testHdStBasicDrawing_adaptive_lighting_lv1_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -695,7 +691,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_wireOnSurf
         testHdStBasicDrawing_adaptive_lighting_lv1_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -708,7 +703,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_refined
         testHdStBasicDrawing_adaptive_lighting_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -721,7 +715,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_refinedWire
         testHdStBasicDrawing_adaptive_lighting_lv1_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -734,7 +727,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv1_refinedWireOnSurf
         testHdStBasicDrawing_adaptive_lighting_lv1_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -747,7 +739,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_hull
         testHdStBasicDrawing_adaptive_lighting_lv2_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -760,7 +751,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_smoothHull
         testHdStBasicDrawing_adaptive_lighting_lv2_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -773,7 +763,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_wire
         testHdStBasicDrawing_adaptive_lighting_lv2_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -786,7 +775,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_wireOnSurf
         testHdStBasicDrawing_adaptive_lighting_lv2_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -799,7 +787,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_refined
         testHdStBasicDrawing_adaptive_lighting_lv2_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -812,7 +799,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_refinedWire
         testHdStBasicDrawing_adaptive_lighting_lv2_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -825,7 +811,6 @@ pxr_register_test(testHdStBasicDrawing_Adaptive_lighting_lv2_refinedWireOnSurf
         testHdStBasicDrawing_adaptive_lighting_lv2_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Adaptive
     ENV
@@ -838,7 +823,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_points
         testHdStBasicDrawing_lv0_points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -852,7 +836,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_hull
         testHdStBasicDrawing_lv0_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -866,7 +849,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_smoothHull
         testHdStBasicDrawing_lv0_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -880,7 +862,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wire
         testHdStBasicDrawing_lv0_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -894,7 +875,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wireOnSurf
         testHdStBasicDrawing_lv0_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -908,7 +888,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_hull_cullback
         testHdStBasicDrawing_lv0_hull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -922,7 +901,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_smoothHull_cullback
         testHdStBasicDrawing_lv0_smoothHull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -936,7 +914,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wire_cullback
         testHdStBasicDrawing_lv0_wire_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -950,7 +927,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wireOnSurf_cullback
         testHdStBasicDrawing_lv0_wireOnSurf_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -964,7 +940,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_hull_cullfront
         testHdStBasicDrawing_lv0_hull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -978,7 +953,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_smoothHull_cullfront
         testHdStBasicDrawing_lv0_smoothHull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -992,7 +966,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wire_cullfront
         testHdStBasicDrawing_lv0_wire_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1006,7 +979,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv0_wireOnSurf_cullfront
         testHdStBasicDrawing_lv0_wireOnSurf_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1020,7 +992,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_points
         testHdStBasicDrawing_lv1_points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1034,7 +1005,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_hull
         testHdStBasicDrawing_lv1_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1048,7 +1018,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_smoothHull
         testHdStBasicDrawing_lv1_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1062,7 +1031,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_wire
         testHdStBasicDrawing_lv1_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1076,7 +1044,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_wireOnSurf
         testHdStBasicDrawing_lv1_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1090,7 +1057,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_refined
         testHdStBasicDrawing_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1104,7 +1070,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_refinedWire
         testHdStBasicDrawing_lv1_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1118,7 +1083,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv1_refinedWireOnSurf
         testHdStBasicDrawing_lv1_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1132,7 +1096,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_hull
         testHdStBasicDrawing_lv2_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1146,7 +1109,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_smoothHull
         testHdStBasicDrawing_lv2_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1160,7 +1122,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_wire
         testHdStBasicDrawing_lv2_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1174,7 +1135,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_wireOnSurf
         testHdStBasicDrawing_lv2_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1188,7 +1148,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_refined
         testHdStBasicDrawing_lv2_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1202,7 +1161,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_refinedWire
         testHdStBasicDrawing_lv2_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1216,7 +1174,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lv2_refinedWireOnSurf
         testHdStBasicDrawing_lv2_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1230,7 +1187,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv0_hull
         testHdStBasicDrawing_lighting_lv0_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1244,7 +1200,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv0_smoothHull
         testHdStBasicDrawing_lighting_lv0_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1258,7 +1213,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv0_wire
         testHdStBasicDrawing_lighting_lv0_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1272,7 +1226,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv0_wireOnSurf
         testHdStBasicDrawing_lighting_lv0_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1286,7 +1239,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_hull
         testHdStBasicDrawing_lighting_lv1_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1300,7 +1252,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_smoothHull
         testHdStBasicDrawing_lighting_lv1_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1314,7 +1265,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_wire
         testHdStBasicDrawing_lighting_lv1_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1328,7 +1278,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_wireOnSurf
         testHdStBasicDrawing_lighting_lv1_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1342,7 +1291,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_refined
         testHdStBasicDrawing_lighting_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1356,7 +1304,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_refinedWire
         testHdStBasicDrawing_lighting_lv1_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1370,7 +1317,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv1_refinedWireOnSurf
         testHdStBasicDrawing_lighting_lv1_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1384,7 +1330,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_hull
         testHdStBasicDrawing_lighting_lv2_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1398,7 +1343,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_smoothHull
         testHdStBasicDrawing_lighting_lv2_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1412,7 +1356,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_wire
         testHdStBasicDrawing_lighting_lv2_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1426,7 +1369,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_wireOnSurf
         testHdStBasicDrawing_lighting_lv2_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1440,7 +1382,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_refined
         testHdStBasicDrawing_lighting_lv2_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1454,7 +1395,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_refinedWire
         testHdStBasicDrawing_lighting_lv2_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1468,7 +1408,6 @@ pxr_register_test(testHdStBasicDrawing_Immediate_lighting_lv2_refinedWireOnSurf
         testHdStBasicDrawing_lighting_lv2_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1482,7 +1421,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_points
         testHdStBasicDrawing_lv0_points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1494,7 +1432,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_hull
         testHdStBasicDrawing_lv0_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1506,7 +1443,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_smoothHull
         testHdStBasicDrawing_lv0_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1518,7 +1454,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wire
         testHdStBasicDrawing_lv0_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1530,7 +1465,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wireOnSurf
         testHdStBasicDrawing_lv0_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1542,7 +1476,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_hull_cullback
         testHdStBasicDrawing_lv0_hull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1554,7 +1487,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_smoothHull_cullback
         testHdStBasicDrawing_lv0_smoothHull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1566,7 +1498,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wire_cullback
         testHdStBasicDrawing_lv0_wire_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1578,7 +1509,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wireOnSurf_cullback
         testHdStBasicDrawing_lv0_wireOnSurf_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1590,7 +1520,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_hull_cullfront
         testHdStBasicDrawing_lv0_hull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1602,7 +1531,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_smoothHull_cullfront
         testHdStBasicDrawing_lv0_smoothHull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1614,7 +1542,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wire_cullfront
         testHdStBasicDrawing_lv0_wire_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1626,7 +1553,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv0_wireOnSurf_cullfront
         testHdStBasicDrawing_lv0_wireOnSurf_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1638,7 +1564,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_points
         testHdStBasicDrawing_lv1_points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1650,7 +1575,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_hull
         testHdStBasicDrawing_lv1_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1662,7 +1586,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_smoothHull
         testHdStBasicDrawing_lv1_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1674,7 +1597,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_wire
         testHdStBasicDrawing_lv1_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1686,7 +1608,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_wireOnSurf
         testHdStBasicDrawing_lv1_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1698,7 +1619,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_refined
         testHdStBasicDrawing_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1710,7 +1630,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_refinedWire
         testHdStBasicDrawing_lv1_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1722,7 +1641,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv1_refinedWireOnSurf
         testHdStBasicDrawing_lv1_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1734,7 +1652,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_hull
         testHdStBasicDrawing_lv2_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1746,7 +1663,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_smoothHull
         testHdStBasicDrawing_lv2_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1758,7 +1674,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_wire
         testHdStBasicDrawing_lv2_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1770,7 +1685,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_wireOnSurf
         testHdStBasicDrawing_lv2_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1782,7 +1696,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_refined
         testHdStBasicDrawing_lv2_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1794,7 +1707,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_refinedWire
         testHdStBasicDrawing_lv2_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1806,7 +1718,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lv2_refinedWireOnSurf
         testHdStBasicDrawing_lv2_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1818,7 +1729,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv0_hull
         testHdStBasicDrawing_lighting_lv0_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1830,7 +1740,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv0_smoothHull
         testHdStBasicDrawing_lighting_lv0_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1842,7 +1751,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv0_wire
         testHdStBasicDrawing_lighting_lv0_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1854,7 +1762,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv0_wireOnSurf
         testHdStBasicDrawing_lighting_lv0_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1866,7 +1773,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_hull
         testHdStBasicDrawing_lighting_lv1_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1878,7 +1784,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_smoothHull
         testHdStBasicDrawing_lighting_lv1_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1890,7 +1795,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_wire
         testHdStBasicDrawing_lighting_lv1_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1902,7 +1806,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_wireOnSurf
         testHdStBasicDrawing_lighting_lv1_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1914,7 +1817,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_refined
         testHdStBasicDrawing_lighting_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1926,7 +1828,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_refinedWire
         testHdStBasicDrawing_lighting_lv1_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1938,7 +1839,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv1_refinedWireOnSurf
         testHdStBasicDrawing_lighting_lv1_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1950,7 +1850,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_hull
         testHdStBasicDrawing_lighting_lv2_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1962,7 +1861,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_smoothHull
         testHdStBasicDrawing_lighting_lv2_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1974,7 +1872,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_wire
         testHdStBasicDrawing_lighting_lv2_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1986,7 +1883,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_wireOnSurf
         testHdStBasicDrawing_lighting_lv2_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -1998,7 +1894,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_refined
         testHdStBasicDrawing_lighting_lv2_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -2010,7 +1905,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_refinedWire
         testHdStBasicDrawing_lighting_lv2_refinedWire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -2022,7 +1916,6 @@ pxr_register_test(testHdStBasicDrawing_MDI_lighting_lv2_refinedWireOnSurf
         testHdStBasicDrawing_lighting_lv2_refinedWireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing
     ENV
@@ -2034,7 +1927,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_hull
         testHdStBasicDrawing_quad_hull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2047,7 +1939,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_smoothHull
         testHdStBasicDrawing_quad_smoothHull.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2060,7 +1951,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wire
         testHdStBasicDrawing_quad_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2073,7 +1963,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wireOnSurf
         testHdStBasicDrawing_quad_wireOnSurf.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2086,7 +1975,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_hull_cullback
         testHdStBasicDrawing_quad_hull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2099,7 +1987,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_smoothHull_cullback
         testHdStBasicDrawing_quad_smoothHull_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2112,7 +1999,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wire_cullback
         testHdStBasicDrawing_quad_wire_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2125,7 +2011,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wireOnSurf_cullback
         testHdStBasicDrawing_quad_wireOnSurf_cullback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2138,7 +2023,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_hull_cullfront
         testHdStBasicDrawing_quad_hull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2151,7 +2035,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_smoothHull_cullfront
         testHdStBasicDrawing_quad_smoothHull_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2164,7 +2047,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wire_cullfront
         testHdStBasicDrawing_quad_wire_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2177,7 +2059,6 @@ pxr_register_test(testHdStBasicDrawing_Quadrangulate_wireOnSurf_cullfront
         testHdStBasicDrawing_quad_wireOnSurf_cullfront.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStBasicDrawing_Quadrangulate
     ENV
@@ -2228,7 +2109,6 @@ pxr_register_test(testHdStClipPlanes1
         testHdStClipPlanes1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStClipPlanes
     ENV
@@ -2240,7 +2120,6 @@ pxr_register_test(testHdStClipPlanes2
         testHdStClipPlanes2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testHdStClipPlanes
     ENV
@@ -2354,7 +2233,6 @@ pxr_register_test(testHdStCurveDrawing_lv0_refined
         testHdStCurveDrawing_lv0_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStCurveDrawing
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2377,7 +2255,6 @@ pxr_register_test(testHdStCurvePrimvarInterpolation_lv0_refined
         testHdStCurvePrimvarInterpolation_lv0_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStCurvePrimvarInterpolation
     ENV
         TF_DEBUG=HD_DISABLE_MULTITHREADED_RPRIM_SYNC
@@ -2389,7 +2266,6 @@ pxr_register_test(testHdStCurvePrimvarInterpolation_lv1_refined
         testHdStCurvePrimvarInterpolation_lv1_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStCurvePrimvarInterpolation
     ENV
         TF_DEBUG=HD_DISABLE_MULTITHREADED_RPRIM_SYNC
@@ -2418,7 +2294,6 @@ pxr_register_test(testHdStDisplayStyle
         testHdStDisplayStyle.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStDisplayStyle
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2430,7 +2305,6 @@ pxr_register_test(testHdStDisplayStyle_refined
         testHdStDisplayStyle_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStDisplayStyle
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2481,7 +2355,6 @@ pxr_register_test(testHdStDynamicUvTexture
         outTextureLightBlue.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStDynamicUvTexture
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2635,7 +2508,6 @@ pxr_register_test(testHdStInitRepr
         testHdStInitRepr_2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInitRepr
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2647,7 +2519,6 @@ pxr_register_test(testHdStInstancing
         testHdStInstancing.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancing
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=1
@@ -2660,7 +2531,6 @@ pxr_register_test(testHdStInstancing_Refined
         testHdStInstancing_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancing
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=1
@@ -2673,7 +2543,6 @@ pxr_register_test(testHdStInstancing_Wire
         testHdStInstancing_wire.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancing
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=1
@@ -2706,7 +2575,6 @@ pxr_register_test(testHdStInstancing_Div5_Level2
         testHdStInstancing_div4_level4_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancing
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=1
@@ -2719,7 +2587,6 @@ pxr_register_test(testHdStInstancing_Div3_Level3
         testHdStInstancing_div3_level3_rootTransform.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancing
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=1
@@ -2732,7 +2599,6 @@ pxr_register_test(testHdStInstancingUnbalanced
         testHdStInstancingUnbalanced.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancingUnbalanced
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2744,7 +2610,6 @@ pxr_register_test(testHdStInstancingUnbalancedNoBindless
         testHdStInstancingUnbalancedNoBindless.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStInstancingUnbalancedNoBindless
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=0
@@ -2834,7 +2699,6 @@ pxr_register_test(testHdStMultipleFvarTopologies
         testHdStMultipleFvarTopologies_4.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStMultipleFvarTopologies
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -2858,7 +2722,6 @@ pxr_register_test(testHdStPrimGather
         testHdStNestedDelegate_z.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPrimGather
 )
 pxr_register_test(testHdStPrimitiveParam
@@ -2900,7 +2763,6 @@ pxr_register_test(testHdStSamplerObjectRegistry
         outHiResSampler.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStSamplerObjectRegistry
 )
 pxr_register_test(testHdStSubdivisionOsd3
@@ -2928,7 +2790,6 @@ pxr_register_test(testHdStTextureHandleRegistry
     TESTENV testenv/testHdStTextureHandleRegistry
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 pxr_register_test(testHdStTextureObjectRegistry
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdStTextureObjectRegistry --offscreen"
@@ -2941,7 +2802,6 @@ pxr_register_test(testHdStTextureObjectRegistry
         outGrayscaleTexture.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStTextureObjectRegistry
 )
 pxr_register_test(testHdStTransition0
@@ -2955,7 +2815,6 @@ pxr_register_test(testHdStTransition0
         testHdStTransition0_4.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStTransition
     ENV
         HD_ENABLE_FORCE_QUADRANGULATE=1
@@ -2969,7 +2828,6 @@ pxr_register_test(testHdStTransition1
         testHdStTransition1_1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStTransition
     ENV
         HD_ENABLE_FORCE_QUADRANGULATE=1
@@ -2984,7 +2842,6 @@ pxr_register_test(testHdStTransition2
         testHdStTransition2_2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStTransition
     ENV
         HD_ENABLE_FORCE_QUADRANGULATE=1
@@ -2998,7 +2855,6 @@ pxr_register_test(testHdStTransitionRefinedCurves
         testHdStTransitionRefinedCurves0_1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStTransitionRefinedCurves
     ENV
         HD_ENABLE_REFINED_CURVES=1
@@ -3032,7 +2888,6 @@ pxr_register_test(testHdStPtex
         testHdStPtex.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtex
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3044,7 +2899,6 @@ pxr_register_test(testHdStPtex_Refined
         testHdStPtex_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtex
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3056,7 +2910,6 @@ pxr_register_test(testHdStPtexBindless
         testHdStPtex.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtex
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=true
@@ -3069,7 +2922,6 @@ pxr_register_test(testHdStPtexBindless_Refined
         testHdStPtex_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtex
     ENV
         HGIGL_ENABLE_BINDLESS_BUFFER=true
@@ -3082,7 +2934,6 @@ pxr_register_test(testHdStPtexTetrahedron
         testHdStPtexTetrahedron.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3105,7 +2956,6 @@ pxr_register_test(testHdStPtexTetrahedron_ForceQuads
         testHdStPtexTetrahedron_force_quads.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3128,7 +2978,6 @@ pxr_register_test(testHdStPtexTetrahedron_Quads_ForceTris
         testHdStPtexTetrahedron_quads_force_tris.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3140,7 +2989,6 @@ pxr_register_test(testHdStPtexTetrahedron_Refined
         testHdStPtexTetrahedron_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3152,7 +3000,6 @@ pxr_register_test(testHdStPtexTetrahedron_Refined_Loop
         testHdStPtexTetrahedron_refined_loop.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3164,7 +3011,6 @@ pxr_register_test(testHdStPtexTetrahedron_Refined_ForceQuads
         testHdStPtexTetrahedron_force_quads_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3187,7 +3033,6 @@ pxr_register_test(testHdStPtexTetrahedron_Refined_Quads_ForceTris
         testHdStPtexTetrahedron_quads_force_tris_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     TESTENV testenv/testHdStPtexTetrahedron
     ENV
         TF_DEBUG=HD_SAFE_MODE
@@ -3221,7 +3066,6 @@ pxr_register_test(testHdStShaders
         testHdStShaders_10.png
     FAIL 1
     FAIL_PERCENT 3
-    PERCEPTUAL
     TESTENV testenv/testHdStShaders
     ENV
         TF_DEBUG=HD_SAFE_MODE
