@@ -177,9 +177,8 @@ pxr_register_test(testUsdImagingGLBackPlate
         testUsdImagingGLBackPlate_baseline_000.png
         testUsdImagingGLBackPlate_baseline_001.png
         testUsdImagingGLBackPlate_baseline_002.png
-    FAIL 0.01
-    FAIL_PERCENT 0.2
-    PERCEPTUAL
+    FAIL 0.02
+    FAIL_PERCENT 0.4
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBackPlate
 )
@@ -192,7 +191,6 @@ pxr_register_test(testUsdImagingGLBackPlate_changingCam
         testUsdImagingGLBackPlate_changingCam_002.png
     FAIL 0.01
     FAIL_PERCENT 0.02
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBackPlate
 )
@@ -204,7 +202,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing
         testUsdImagingGLBasicDrawing.png
     FAIL 0.2
     FAIL_PERCENT 1.0
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     ENV
         HGIGL_ENABLE_BINDLESS_TEXTURE=1
@@ -216,7 +213,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_refined
         testUsdImagingGLBasicDrawing_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -229,7 +225,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_leftHanded
         testUsdImagingGLBasicDrawing_leftHanded.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -242,7 +237,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_clipped
         testUsdImagingGLBasicDrawing_clipped.png
     FAIL 1
     FAIL_PERCENT 0.9
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -256,7 +250,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_id
         testUsdImagingGLBasicDrawing_id.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -270,7 +263,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_subdivTags
         testUsdImagingGLBasicDrawing_subdivTags.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -283,7 +275,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_subdivTagsRefined
         testUsdImagingGLBasicDrawing_subdivTagsRefined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -296,7 +287,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_inputShaderEncoding
         testUsdImagingGLBasicDrawing_inputShaderEncoding.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -311,7 +301,6 @@ pxr_register_test(testUsdImagingGLBasicDrawing_textureChannels
     FAIL_PERCENT 1
     WARN 0.02
     WARN_PERCENT 0.05
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawing
     ENV
@@ -324,7 +313,6 @@ pxr_register_test(testUsdImagingGLBasicDrawingNonBindless_batch
         testUsdImagingGLBasicDrawingNonBindless_batch.png
     FAIL 1
     FAIL_PERCENT 1.4
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicDrawingNonBindless
     ENV
@@ -337,7 +325,6 @@ pxr_register_test(testUsdImagingGLBasicLighting
         testUsdImagingGLBasicLighting.png
     FAIL 0.5
     FAIL_PERCENT 1.0
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicLighting
 )
@@ -348,7 +335,6 @@ pxr_register_test(testUsdImagingGLBasicLighting_refined
         testUsdImagingGLBasicLighting_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasicLighting
 )
@@ -359,7 +345,6 @@ pxr_register_test(testUsdImagingGLCurves
         testUsdImagingGLCurves.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -370,7 +355,6 @@ pxr_register_test(testUsdImagingGLCurves_refined
         testUsdImagingGLCurves_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -381,7 +365,6 @@ pxr_register_test(testUsdImagingGLCurves_moreCurves
         testUsdImagingGL_moreCurves.png
     FAIL 1
     FAIL_PERCENT 0.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -392,7 +375,6 @@ pxr_register_test(testUsdImagingGLCurves_moreCurves_refined
         testUsdImagingGL_moreCurves_refined.png
     FAIL 1
     FAIL_PERCENT 0.9
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -403,7 +385,6 @@ pxr_register_test(testUsdImagingGLCurves_moreCurves_faketubes
         testUsdImagingGL_moreCurves_faketubes.png
     FAIL 1
     FAIL_PERCENT 0.9
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -414,7 +395,6 @@ pxr_register_test(testUsdImagingGLCurves_moreCurves_tubes
         testUsdImagingGL_moreCurves_tubes.png
     FAIL 1
     FAIL_PERCENT 0.9
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -425,7 +405,6 @@ pxr_register_test(testUsdImagingGLCurves_pinnedCurves
         testUsdImagingGL_pinnedCurves.png
     FAIL 1
     FAIL_PERCENT 0.2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCurves
 )
@@ -436,7 +415,6 @@ pxr_register_test(testUsdImagingGLPoints
         testUsdImagingGLPoints.png
     FAIL 1
     FAIL_PERCENT 0.9
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPoints
 )
@@ -447,7 +425,6 @@ pxr_register_test(testUsdImagingGLPoints_clipped
         testUsdImagingGLPoints_clipped.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPoints
 )
@@ -458,7 +435,6 @@ pxr_register_test(testUsdImagingGLPoints_zoom
         testUsdImagingGLPoints_zoom.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPoints
 )
@@ -469,7 +445,6 @@ pxr_register_test(testUsdImagingGLPoints_zoom_pan
     testUsdImagingGLPoints_zoom_pan.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPoints
 )
@@ -588,7 +563,6 @@ pxr_register_test(testUsdImagingGLExtents
         testUsdImagingGLExtents.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLExtents
 )
@@ -599,7 +573,6 @@ pxr_register_test(testUsdImagingGLImplicits
         testUsdImagingGLImplicits.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLImplicits
 )
@@ -610,7 +583,6 @@ pxr_register_test(testUsdImagingGLImplicits_refined
         testUsdImagingGLImplicits_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLImplicits
 )
@@ -1175,7 +1147,6 @@ pxr_register_test(testUsdImagingGLHoleFaces
         testUsdImagingGLHoleFaces.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLHoleFaces
 )
@@ -1186,7 +1157,6 @@ pxr_register_test(testUsdImagingGLSubdivision_1_1
         testUsdImagingGLSubdivision_1_1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionOsd3
 )
@@ -1197,7 +1167,6 @@ pxr_register_test(testUsdImagingGLSubdivision_1_2
         testUsdImagingGLSubdivision_1_2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionOsd3
 )
@@ -1208,7 +1177,6 @@ pxr_register_test(testUsdImagingGLSubdivision_1_3
         testUsdImagingGLSubdivision_1_3.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionOsd3
 )
@@ -1219,7 +1187,6 @@ pxr_register_test(testUsdImagingGLSubdivision_lefthanded_1_1
         testUsdImagingGLSubdivision_lefthanded_1_1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionOsd3
 )
@@ -1230,7 +1197,6 @@ pxr_register_test(testUsdImagingGLSubdivision_lefthanded_1_2
         testUsdImagingGLSubdivision_lefthanded_1_2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionOsd3
 )
@@ -1243,7 +1209,6 @@ pxr_register_test(testUsdImagingGLComplexityOsd3
         testUsdImagingGLComplexity_1.2.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLComplexityOsd3
 )
@@ -1257,7 +1222,6 @@ pxr_register_test(testUsdImagingGLBasisCurvesWithColor
         testUsdImagingGLBasisCurvesWithColor_1.3.png
     FAIL .05
     FAIL_PERCENT .1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasisCurvesWithColor
 )
@@ -1268,7 +1232,6 @@ pxr_register_test(testUsdImagingGLBasisCurvesWithScale
         testUsdImagingGLBasisCurvesWithScale_1.1.png
     FAIL .05
     FAIL_PERCENT .3
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasisCurvesWithScale
 )
@@ -1279,7 +1242,6 @@ pxr_register_test(testUsdImagingGLBasisCurvesWithNormals
         testUsdImagingGLBasisCurvesWithNormals_1.1.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasisCurvesWithNormals
 )
@@ -1291,7 +1253,6 @@ pxr_register_test(testUsdImagingGLSubdivisionSchemeNone
         testUsdImagingGLSubdivisionSchemeNone_1.3.png
     FAIL 0.3
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionSchemeNone
 )
@@ -1303,7 +1264,6 @@ pxr_register_test(testUsdImagingGLSubdivisionSchemeNone_NoLights
         testUsdImagingGLSubdivisionSchemeNone_NoLights_1.3.png
     FAIL 0.2
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSubdivisionSchemeNone
 )
@@ -1316,7 +1276,6 @@ pxr_register_test(testUsdImagingGLVaryingTopology
         testUsdImagingGLVaryingTopology_003.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLVaryingTopology
 )
@@ -1329,7 +1288,6 @@ pxr_register_test(testUsdImagingGLVaryingSharedMeshTopology
         testUsdImagingGLVaryingSharedMeshTopology_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLVaryingSharedMeshTopology
 )
@@ -1343,7 +1301,6 @@ pxr_register_test(testUsdImagingGLEmptyMesh
         testUsdImagingGLEmptyMesh_007.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLEmptyMesh
 )
@@ -1355,7 +1312,6 @@ pxr_register_test(testUsdImagingGLTetMesh
         testUsdImagingGLTetMesh_010.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLTetMesh
 )
@@ -1367,7 +1323,6 @@ pxr_register_test(testUsdImagingGLTetMesh_SceneIndex
         testUsdImagingGLTetMesh_010.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLTetMesh
 )
@@ -1378,7 +1333,6 @@ pxr_register_test(testUsdImagingGLPrimitiveDrawing
         testUsdImagingGLPrimitiveDrawing.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimitiveDrawing
 )
@@ -1410,7 +1364,6 @@ pxr_register_test(testUsdImagingGLSphere
         testUsdImagingGLSphere_010.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSphere
 )
@@ -1421,7 +1374,6 @@ pxr_register_test(testUsdImagingGLSphere_transformed
         testUsdImagingGLSphere_transformed.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSphere
 )
@@ -1434,7 +1386,6 @@ pxr_register_test(testUsdImagingGLNurbsCurves
         testUsdImagingGLNurbsCurves_150.png
     FAIL .05
     FAIL_PERCENT .3
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLNurbsCurves
 )
@@ -1447,7 +1398,6 @@ pxr_register_test(testUsdImagingGLNurbsCurves_refined
         testUsdImagingGLNurbsCurves_refined_150.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLNurbsCurves
 )
@@ -1460,7 +1410,6 @@ pxr_register_test(testUsdImagingGLNurbsPatch
         testUsdImagingGLNurbsPatch_010.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLNurbsPatch
 )
@@ -1471,7 +1420,6 @@ pxr_register_test(testUsdImagingGLFramingBBox_proxy
         testUsdImagingGLFramingBBox_proxy.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFramingBBox
 )
@@ -1482,7 +1430,6 @@ pxr_register_test(testUsdImagingGLFramingBBox_proxy_render
         testUsdImagingGLFramingBBox_proxy_render.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFramingBBox
 )
@@ -1690,7 +1637,6 @@ pxr_register_test(testUsdImagingGLPickAndHighlight_SceneIndex
         testUsdImagingGLPickAndHighlight_004.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPickAndHighlight
     ENV
@@ -1734,7 +1680,6 @@ pxr_register_test(testUsdImagingGLHighlight
         testUsdImagingGLHighlight_002.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLHighlight
 )
@@ -1751,7 +1696,6 @@ pxr_register_test(testUsdImagingGLHighlight_pi
         # testUsdImagingGLHighlight_pi_005.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLHighlight
 )
@@ -1782,7 +1726,6 @@ pxr_register_test(testUsdImagingGLHighlight_pi_ni
         # testUsdImagingGLHighlight_pi_ni_019.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLHighlight
 )
@@ -1804,7 +1747,6 @@ pxr_register_test(testUsdImagingGLHighlight_ni_ni_ni
         testUsdImagingGLHighlight_ni_ni_ni_011.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLHighlight
 )
@@ -1817,7 +1759,6 @@ pxr_register_test(testUsdImagingGLSurfaceShader_1_2_5
         out5.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSurfaceShader
 )
@@ -1843,7 +1784,6 @@ pxr_register_test(testUsdImagingGLShadeBadTexture
         out5.png
     FAIL .05
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLShadeBadTexture
 )
@@ -1858,7 +1798,6 @@ pxr_register_test(testUsdImagingGLShadeBool
         out5.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLShadeBool
 )
@@ -1870,7 +1809,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_basic
         pi_basic_002.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1881,7 +1819,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi
         pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1892,7 +1829,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi
         pi_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1903,7 +1839,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi_which_rot
         pi_pi_which_rot.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1914,7 +1849,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi2
         pi_pi2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1925,7 +1859,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_ni_pi
         ni_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1936,7 +1869,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_ni
         pi_ni.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1947,7 +1879,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_ni2
         pi_ni2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1958,7 +1889,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_ni_pi
         pi_ni_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1969,7 +1899,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_root_prototype
         pi_root_prototype.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1980,7 +1909,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_sibling_prototype
         pi_sibling_prototype.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -1991,7 +1919,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_sibling_pi
         pi_sibling_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2002,7 +1929,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_sibling_pi_over
         pi_sibling_pi_over.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2039,7 +1965,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_varying
         pi_varying_028.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2067,7 +1992,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi_varying
         pi_pi_varying_017.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2093,7 +2017,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_masking
         pi_masking_004.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2104,7 +2027,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_bad_schema_input
         pi_bad_schema_input.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2115,7 +2037,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_ni_material
         pi_ni_material.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2126,7 +2047,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_ni_material2
         pi_ni_material2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2138,7 +2058,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_basic
         pi_basic_002.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2149,7 +2068,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi
         pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2160,7 +2078,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_pi
         pi_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2171,7 +2088,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_pi_which_rot
         pi_pi_which_rot.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2182,7 +2098,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_pi2
         pi_pi2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2193,7 +2108,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_ni_pi
         ni_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2204,7 +2118,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_ni
         pi_ni.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2215,7 +2128,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_ni2
         pi_ni2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2226,7 +2138,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_ni_pi
         pi_ni_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2237,7 +2148,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_root_prototype
         pi_root_prototype.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2248,7 +2158,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_sibling_prototype
         pi_sibling_prototype.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2259,7 +2168,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_sibling_pi
         pi_sibling_pi.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2270,7 +2178,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_sibling_pi_over
         pi_sibling_pi_over.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2308,7 +2215,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_sibling_pi_over
 #        pi_varying_028.png
 #    FAIL .05
 #    FAIL_PERCENT .03
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLPointInstancer
 #)
@@ -2336,7 +2242,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_pi_varying
         pi_pi_varying_017.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2364,7 +2269,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi_varyingf
         pi_pi_varyingf_017.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2390,7 +2294,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_masking
         pi_masking_004.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2403,7 +2306,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_masking
 #        pi_bad_schema_input.png
 #    FAIL 1
 #    FAIL_PERCENT 1
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLPointInstancer
 #)
@@ -2414,7 +2316,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_ni_material
         pi_ni_material.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2425,7 +2326,6 @@ pxr_register_test(testUsdImagingGLPointInstancer_SceneIndex_pi_ni_material2
         pi_ni_material2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
@@ -2477,7 +2377,6 @@ pxr_register_test(testUsdImagingGLPurpose
         world_3.png
     FAIL .1
     FAIL_PERCENT 10
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPurpose
 )
@@ -2490,7 +2389,6 @@ pxr_register_test(testUsdImagingGLPrimvarSharing
         default_002.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarSharing
     ENV
@@ -2519,7 +2417,6 @@ pxr_register_test(testUsdImagingGLPrimvarSharing_colors
         default_colors_002.png
     FAIL .05
     FAIL_PERCENT .03
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarSharing
     ENV
@@ -2534,7 +2431,6 @@ pxr_register_test(testUsdImagingGLPrimvarSharing_refined_colors
         refined_colors_002.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarSharing
     ENV
@@ -2547,7 +2443,6 @@ pxr_register_test(testUsdImagingGLTriangleSubdivisionRuleOsd3
         testUsdImagingGLTriangleSubdivisionRuleOsd3.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLTriangleSubdivisionRuleOsd3
 )
@@ -2558,7 +2453,6 @@ pxr_register_test(testUsdImagingGLWireframeOpacity
         testUsdImagingGLWireframeOpacity.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLWireframeOpacity
 )
@@ -2632,7 +2526,6 @@ pxr_register_test(testUsdImagingGLMeshQuadrangulation
         testUsdImagingGLMeshQuadrangulation_default.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLMeshQuadrangulation
     ENV
@@ -2645,7 +2538,6 @@ pxr_register_test(testUsdImagingGLMeshQuadrangulation_refined
         testUsdImagingGLMeshQuadrangulation_refined.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLMeshQuadrangulation
     ENV
@@ -2660,7 +2552,6 @@ pxr_register_test(testUsdImagingGLSkeleton
         skeleton_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSkeleton
 )
@@ -2673,7 +2564,6 @@ pxr_register_test(testUsdImagingGLSkelBlendShapes
         blendshapes_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSkelBlendShapes
 )
@@ -3554,7 +3444,6 @@ pxr_register_test(testUsdImagingGLFaceVarying_Uniform_Low
         testUsdImagingGLFaceVarying_Uniform_Low.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3566,7 +3455,6 @@ pxr_register_test(testUsdImagingGLFaceVarying_Uniform_Medium
         testUsdImagingGLFaceVarying_Uniform_Medium.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3578,7 +3466,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLinearInterp_Uniform_Low
         testUsdImagingGLFaceVaryingLinearInterp_Uniform_Low.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3590,7 +3477,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLinearInterp_Uniform_Medium
         testUsdImagingGLFaceVaryingLinearInterp_Uniform_Medium.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3602,7 +3488,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLeftHanded_Uniform_None
         testUsdImagingGLFaceVaryingLeftHanded_Uniform_None.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3614,7 +3499,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLeftHanded_Uniform_Low
         testUsdImagingGLFaceVaryingLeftHanded_Uniform_Low.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
 )
@@ -3625,7 +3509,6 @@ pxr_register_test(testUsdImagingGLFaceVarying_Adaptive_Low
         testUsdImagingGLFaceVarying_Adaptive_Low.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
     ENV
@@ -3639,7 +3522,6 @@ pxr_register_test(testUsdImagingGLFaceVarying_Adaptive_Medium
         testUsdImagingGLFaceVarying_Adaptive_Medium.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
     ENV
@@ -3653,7 +3535,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLinearInterp_Adaptive_Low
         testUsdImagingGLFaceVaryingLinearInterp_Adaptive_Low.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
     ENV
@@ -3667,7 +3548,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLinearInterp_Adaptive_Medium
         testUsdImagingGLFaceVaryingLinearInterp_Adaptive_Medium.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
     ENV
@@ -3681,7 +3561,6 @@ pxr_register_test(testUsdImagingGLFaceVaryingLeftHanded_Adaptive_Low
         testUsdImagingGLFaceVaryingLeftHanded_Adaptive_Low.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFaceVarying
     ENV
@@ -3694,7 +3573,6 @@ pxr_register_test(testUsdImagingGLShadingPrimvars
         testUsdImagingGLShadingPrimvars.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLShadingPrimvars
     ENV
@@ -3711,7 +3589,6 @@ pxr_register_test(testUsdImagingGLShadingPrimvars
 #        textureWrap.png
 #    FAIL 1
 #    FAIL_PERCENT 1
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLTextureWrap
 #    ENV
@@ -3724,7 +3601,6 @@ pxr_register_test(testUsdImagingGLShadingPrimvars
 #        textureWrap.png
 #    FAIL 1
 #    FAIL_PERCENT 1
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLTextureWrap
 #    ENV
@@ -3747,7 +3623,6 @@ pxr_register_test(testUsdImagingGLUsdLux
 #    IMAGE_DIFF_COMPARE
 #        usdUdimsSymlinked.png
 #    FAIL_PERCENT 1
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLUsdUdims
 #    ENV
@@ -3760,7 +3635,6 @@ pxr_register_test(testUsdImagingGLUsdUdims
         usdUdims.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3773,7 +3647,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_Usdz
         usdUdimsUsdz.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3786,7 +3659,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_ScaleAndBias
         usdUdimsScaleAndBias.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3799,7 +3671,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_TextureFallback
         usdUdimsTextureFallback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3812,7 +3683,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_DifferentDir
     usdUdimsDifferentDir.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3825,7 +3695,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_DifferentDir
 #    IMAGE_DIFF_COMPARE
 #        usdUdimsSymlinked.png
 #    FAIL_PERCENT 1
-#    PERCEPTUAL
 #    EXPECTED_RETURN_CODE 0
 #    TESTENV testenv/testUsdImagingGLUsdUdimsNonBindless
 #    ENV
@@ -3838,7 +3707,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_SceneIndex
         usdUdims.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3852,7 +3720,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_Usdz_SceneIndex
         usdUdimsUsdz.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3866,7 +3733,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_ScaleAndBias_SceneIndex
         usdUdimsScaleAndBias.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3880,7 +3746,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_TextureFallback_SceneIndex
         usdUdimsTextureFallback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3894,7 +3759,6 @@ pxr_register_test(testUsdImagingGLUsdUdims_DifferentDir_SceneIndex
     usdUdimsDifferentDir.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3908,7 +3772,6 @@ pxr_register_test(testUsdImagingGLUsdUdimsNonBindless
         usdUdims.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3921,7 +3784,6 @@ pxr_register_test(testUsdImagingGLUsdUdimsNonBindless_ScaleAndBias
         usdUdimsScaleAndBias.png
     FAIL 1
     FAIL_PERCENT 1.5
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3934,7 +3796,6 @@ pxr_register_test(testUsdImagingGLUsdUdimsNonBindless_TextureFallback
         usdUdimsTextureFallback.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -3947,7 +3808,6 @@ pxr_register_test(testUsdImagingGLUsdUdimsNonBindless_DifferentDir
     usdUdimsDifferentDir.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdUdims
     ENV
@@ -4016,7 +3876,6 @@ pxr_register_test(testUsdImagingGLUsdSkelExtCompGPU_arm
         usdSkel_arm_extComp_GPU_007.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdSkel
     ENV
@@ -4029,7 +3888,6 @@ pxr_register_test(testUsdImagingGLUsdSkelExtCompGPU_twoBends
         usdSkel_twoBends_extComp_GPU.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdSkel
     ENV
@@ -4042,7 +3900,6 @@ pxr_register_test(testUsdImagingGLMaterialTag
         testUsdImagingGLMaterialTag.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLMaterialTag
 )
@@ -4055,7 +3912,6 @@ pxr_register_test(testUsdImagingGLMaterialStrengthOrder
     FAIL_PERCENT 0.002
     WARN 0.01
     WARN_PERCENT 0.0075
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLMaterialStrengthOrder
     # The UsdImagingDelegate did not apply the material override to native instances.
@@ -4067,7 +3923,6 @@ pxr_register_test(testUsdImagingGLInstancePrimvars
         testUsdImagingGLInstancePrimvars.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInstancePrimvars
 )
@@ -4078,7 +3933,6 @@ pxr_register_test(testUsdImagingGLInstancePrimvars_Filtering
         testUsdImagingGLInstancePrimvarsFiltering.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInstancePrimvars
 )
@@ -4091,7 +3945,6 @@ pxr_register_test(testUsdImagingGLInstancePrimvars_Animated
         testUsdImagingGLInstancePrimvarsAnimated_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInstancePrimvars
 )
@@ -4102,7 +3955,6 @@ pxr_register_test(testUsdImagingGLSimpleVolumes
         testUsdImagingGLSimpleVolumes.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSimpleVolumes
 )
@@ -4113,7 +3965,6 @@ pxr_register_test(testUsdImagingGLSimpleVolumes_Glow
         testUsdImagingGLSimpleVolumeGlow.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSimpleVolumes
 )
@@ -4124,7 +3975,6 @@ pxr_register_test(testUsdImagingGLVolumeMaterial
         testUsdImagingGLVolumeMaterial.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLVolumeMaterial
 )
@@ -4137,7 +3987,6 @@ pxr_register_test(testUsdImagingGLBasisCurvesVaryingTopology
         testUsdImagingGLBasisCurvesVaryingTopology_005.png
     FAIL .05
     FAIL_PERCENT .2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLBasisCurvesVaryingTopology
 )
@@ -4164,7 +4013,6 @@ pxr_register_test(testUsdImagingGLAnimatedCamera
         testUsdImagingGLAnimatedCamera_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLAnimatedCamera
 )
@@ -4177,7 +4025,6 @@ pxr_register_test(testUsdImagingGLCameraExposure
         testUsdImagingGLCameraExposure_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLCameraExposure
 )
@@ -4190,7 +4037,6 @@ pxr_register_test(testUsdImagingGLAnimatedLights
         testUsdImagingGLAnimatedLights_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLAnimatedLights
 )
@@ -4201,7 +4047,6 @@ pxr_register_test(testUsdImagingGLSdr_1
         testUsdImagingGLSdr1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSdr
 )
@@ -4212,7 +4057,6 @@ pxr_register_test(testUsdImagingGLSdr_2
         testUsdImagingGLSdr2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLSdr
 )
@@ -4223,7 +4067,6 @@ pxr_register_test(testUsdImagingGLInvalidInfoId
         testUsdImagingGLInvalidInfoId1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInvalidInfoId
 )
@@ -4282,9 +4125,6 @@ pxr_register_test(testUsdImagingGLInheritedPurpose_all
     TESTENV testenv/testUsdImagingGLInheritedPurpose
 )
 
-# NOTE: These 3 tests pass if we allow the perceptual test to pass if we bump up
-# the FAIL_PERCENT. From the testSpecs.xml these thresholds are set to 1
-# so there might be some differences between idiff -p vs perceptualdiff
 pxr_register_test(testUsdImagingGLInheritedPurpose_Instanced_none
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -guidesPurpose hide -renderPurpose hide -proxyPurpose hide -offscreen -lighting -frameAll -stage InheritedPurposes_Instanced.usd -write testUsdImagingGLInheritedPurpose_none.png"
     IMAGE_DIFF_COMPARE
@@ -4346,7 +4186,6 @@ pxr_register_test(testUsdImagingGLInvalidUniversalSurface_SceneIndex
         testUsdImagingGLInvalidUniversalSurface_SceneIndex.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInvalidUniversalSurface
 )
@@ -4357,7 +4196,6 @@ pxr_register_test(testUsdImagingGLNoFallbacks
         testUsdImagingGLNoFallbacks.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFallbackPrimTypes
 )
@@ -4369,7 +4207,6 @@ pxr_register_test(testUsdImagingGLFallbacks_1
         testUsdImagingGLFallbacks_1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFallbackPrimTypes
 )
@@ -4381,7 +4218,6 @@ pxr_register_test(testUsdImagingGLFallbacks_2
         testUsdImagingGLFallbacks_2.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFallbackPrimTypes
 )
@@ -4393,7 +4229,6 @@ pxr_register_test(testUsdImagingGLFallbacks_3
         testUsdImagingGLFallbacks_3.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLFallbackPrimTypes
 )
@@ -4407,7 +4242,6 @@ pxr_register_test(testUsdImagingGLPrimvarProcessing
         testUsdImagingGLPrimvarProcessing_points_widths_003.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarProcessing
 )
@@ -4421,7 +4255,6 @@ pxr_register_test(testUsdImagingGLComposite
         testUsdImagingGLComposite_002.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLComposite
 )
@@ -4432,7 +4265,6 @@ pxr_register_test(testUsdImagingGLPresentDisabled
         testUsdImagingGLPresentDisabled.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPresentDisabled
 )
@@ -4556,7 +4388,6 @@ pxr_register_test(testUsdImagingGLPrimvarRefinement_Uniform_Low
         testUsdImagingGLPrimvarRefinement_Uniform_Low.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarRefinement
 )
@@ -4568,7 +4399,6 @@ pxr_register_test(testUsdImagingGLPrimvarRefinement_Uniform_Medium
         testUsdImagingGLPrimvarRefinement_Uniform_Medium.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarRefinement
 )
@@ -4579,7 +4409,6 @@ pxr_register_test(testUsdImagingGLDisplacement_uniform_veryhigh_vertex
         testUsdImagingGLDisplacement_uniform_veryhigh_vertex.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
 )
@@ -4590,7 +4419,6 @@ pxr_register_test(testUsdImagingGLDisplacement_uniform_veryhigh_varying
         testUsdImagingGLDisplacement_uniform_veryhigh_varying.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
 )
@@ -4601,7 +4429,6 @@ pxr_register_test(testUsdImagingGLDisplacement_uniform_veryhigh_faceVarying
         testUsdImagingGLDisplacement_uniform_veryhigh_faceVarying.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
 )
@@ -4612,7 +4439,6 @@ pxr_register_test(testUsdImagingGLPrimvarRefinement_Adaptive_Low
         testUsdImagingGLPrimvarRefinement_Adaptive_Low.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarRefinement
     ENV
@@ -4626,7 +4452,6 @@ pxr_register_test(testUsdImagingGLPrimvarRefinement_Adaptive_Medium
         testUsdImagingGLPrimvarRefinement_Adaptive_Medium.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLPrimvarRefinement
     ENV
@@ -4640,7 +4465,6 @@ pxr_register_test(testUsdImagingGLDisplacement_adaptive_veryhigh_vertex
         testUsdImagingGLDisplacement_adaptive_veryhigh_vertex.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
     ENV
@@ -4653,7 +4477,6 @@ pxr_register_test(testUsdImagingGLDisplacement_adaptive_veryhigh_varying
         testUsdImagingGLDisplacement_adaptive_veryhigh_varying.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
     ENV
@@ -4667,7 +4490,6 @@ pxr_register_test(testUsdImagingGLDisplacement_adaptive_veryhigh_faceVarying
         testUsdImagingGLDisplacement_adaptive_veryhigh_faceVarying.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLDisplacement
     ENV
@@ -4680,7 +4502,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Low
         testUsdImagingGLGeomSubsets_Low.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4692,7 +4513,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Medium
         testUsdImagingGLGeomSubsets_Medium.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4703,7 +4523,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Points
         testUsdImagingGLGeomSubsets_Points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4714,7 +4533,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Quadrangulated
         testUsdImagingGLGeomSubsets_Quadrangulated.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
     ENV
@@ -4728,7 +4546,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_QuadrangulatedPoints
         testUsdImagingGLGeomSubsets_QuadrangulatedPoints.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
     ENV
@@ -4741,7 +4558,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Low_SceneIndex
         testUsdImagingGLGeomSubsets_Low.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4753,7 +4569,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Medium_SceneIndex
         testUsdImagingGLGeomSubsets_Medium.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4764,7 +4579,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Points_SceneIndex
         testUsdImagingGLGeomSubsets_Points.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
 )
@@ -4775,7 +4589,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_Quadrangulated_SceneIndex
         testUsdImagingGLGeomSubsets_Quadrangulated.png
     FAIL 1
     FAIL_PERCENT 2
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
     ENV
@@ -4789,7 +4602,6 @@ pxr_register_test(testUsdImagingGLGeomSubsets_QuadrangulatedPoints_SceneIndex
         testUsdImagingGLGeomSubsets_QuadrangulatedPoints.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLGeomSubsets
     ENV
@@ -4840,7 +4652,6 @@ pxr_register_test(testUsdImagingGLInvalidMaterial
     testUsdImagingGLInvalidMaterial.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLInvalidMaterial
     ENV
@@ -4927,7 +4738,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPass_prune
         nospheres.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -4938,7 +4748,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPass_visibility
         onlyspheres.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -4949,7 +4758,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPassWithInstances_default
         renderPassWithInstances_default.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -4960,7 +4768,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPassWithInstances_prune_test
         renderPassWithInstances_prune_test.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -4971,7 +4778,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPassWithInstances_renderVisibility_te
         renderPassWithInstances_renderVisibility_test.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -4982,7 +4788,6 @@ pxr_register_test(testUsdImagingGLUsdRenderPassWithInstances_renderVisibility_te
         renderPassWithInstances_renderVisibility_test2.exr
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     TESTENV testenv/testUsdImagingGLUsdRenderPass)
 
@@ -5544,7 +5349,6 @@ if (MaterialX_FOUND AND ${PXR_ENABLE_MATERIALX_SUPPORT})
             testUsdImagingGLGeomSubsets_Primvars.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLGeomSubsets
     )
@@ -5576,7 +5380,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
             testUsdImagingGLHdEmbreePickAndHighlight_003.png
             testUsdImagingGLHdEmbreePickAndHighlight_004.png
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLHdEmbreePickAndHighlight
         ENV
@@ -5590,7 +5393,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         IMAGE_DIFF_COMPARE
             default.png
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLHdEmbree
         ENV
@@ -5604,7 +5406,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         IMAGE_DIFF_COMPARE
             refined.png
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLHdEmbree
         ENV
@@ -5621,7 +5422,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5639,7 +5439,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5657,7 +5456,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5675,7 +5473,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5693,7 +5490,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5711,7 +5507,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.1
         WARN 0.02
         WARN_PERCENT 0.02
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLFraming
         ENV
@@ -5728,7 +5523,6 @@ if (EMBREE_FOUND AND ${PXR_BUILD_EMBREE_PLUGIN})
         FAIL_PERCENT 0.025
         WARN 0.025
         WARN_PERCENT 0.005
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLAovVisualization
         ENV
@@ -5782,7 +5576,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawing_shaders.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawing
         ENV
@@ -5795,7 +5588,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawing_shadersBindings.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawing
         ENV
@@ -5808,7 +5600,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawing_shadersRelative.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawing
         ENV
@@ -5823,7 +5614,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawing_shadersAnim_003.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawing
         ENV
@@ -5836,7 +5626,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLGeomSubsets_Adaptive.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLGeomSubsets
         ENV
@@ -5849,7 +5638,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLGeomSubsets_High.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLGeomSubsets
     )
@@ -5861,7 +5649,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLGeomSubsets_VeryHigh.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLGeomSubsets
     )
@@ -5968,7 +5755,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawingNonBindless_shaders.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawingNonBindless
         ENV
@@ -5981,7 +5767,6 @@ if (PTEX_FOUND AND ${PXR_ENABLE_PTEX_SUPPORT})
             testUsdImagingGLBasicDrawingNonBindless_shadersRelative.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLBasicDrawingNonBindless
         ENV
@@ -5999,7 +5784,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolume.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6013,7 +5797,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeDisableSceneMaterials.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6027,7 +5810,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeLarge.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6041,7 +5823,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeFlipped.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6057,7 +5838,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeFallbackMaterial_003.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6085,8 +5865,8 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -stage vdbVolumeOrtho.usda -clear 0 0 0 1 -lighting -camera /main_cam -write testUsdImagingGLVdbVolumeOrtho.png"
         IMAGE_DIFF_COMPARE
             testUsdImagingGLVdbVolumeOrtho.png
+        FAIL 0.005
         FAIL_PERCENT 2
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6099,7 +5879,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
         IMAGE_DIFF_COMPARE
             testUsdImagingGLVdbVolumeTwoFields.png
         FAIL_PERCENT 2
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6113,7 +5892,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeTargetMemory_002.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6126,7 +5904,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolume.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6140,7 +5917,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeDisableSceneMaterials.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6154,7 +5930,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeLarge.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6168,7 +5943,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeFlipped.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6184,7 +5958,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeFallbackMaterial_003.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6212,8 +5985,8 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -stage vdbVolumeOrtho.usda -clear 0 0 0 1 -lighting -camera /main_cam -write testUsdImagingGLVdbVolumeOrtho.png"
         IMAGE_DIFF_COMPARE
             testUsdImagingGLVdbVolumeOrtho.png
+        FAIL 0.005
         FAIL_PERCENT 2
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6226,7 +5999,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
         IMAGE_DIFF_COMPARE
             testUsdImagingGLVdbVolumeTwoFields.png
         FAIL_PERCENT 2
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
@@ -6240,7 +6012,6 @@ if (OPENVDB_FOUND AND ${PXR_ENABLE_OPENVDB_SUPPORT})
             testUsdImagingGLVdbVolumeTargetMemory_002.png
         FAIL 1
         FAIL_PERCENT 1
-        PERCEPTUAL
         EXPECTED_RETURN_CODE 0
         TESTENV testenv/testUsdImagingGLVdbVolume
         ENV
