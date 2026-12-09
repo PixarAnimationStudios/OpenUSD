@@ -51,14 +51,14 @@ usdcat
       challenge!); it simply dumps the contents of each file, sequentially.
 
     * The :option:`--flatten` option uses `UsdStage::Export()
-      <http://openusd.org/docs/api/class_usd_stage.html#a0185cf581fbcceba34d567c6bc73d351>`_
+      <https://openusd.org/release/api/class_usd_stage.html#a3f3fa959eb4a0a6ac2ec5ca8f248cb95>`__
       , which, as one might expect, "bakes in" the effects of all composition
       operators, simultaneously removing the operators themselves, in the
       result; this applies both to namespace operators like references,
       sublayers, and variants, and also to value-resolution operators like
       layer and reference time offsets. Flattening a stage *does preserve*
       `USD native instancing
-      <http://openusd.org/docs/api/_usd__page__scenegraph_instancing.html>`_
+      <https://openusd.org/release/api/_usd__page__scenegraph_instancing.html>`__
       by flattening each prototype into the generated layer and adding
       references on each instance to its corresponding prototype. Thus, the
       exported data may appear structurally different than in the
@@ -260,7 +260,7 @@ of a common prim (and all its descendant prims) shared across a set of USD
 files using the :ref:`glossary:Value Clips` feature. This utility will
 provide a Value Clip representation of the input files, which are presumed to
 form a sequential animation, determined by the `startTimeCode
-<http://openusd.org/docs/api/class_usd_stage.html#a3657dfbec23dce4bc59e890eadbdbe6b>`_
+<https://openusd.org/release/api/class_usd_stage.html#a8999976ae5f8f57bc3ab845ea0453155>`__
 and :usda:`endTimeCode` of each layer in the sequence. It produces two files,
 as described in the usage output below:
 
