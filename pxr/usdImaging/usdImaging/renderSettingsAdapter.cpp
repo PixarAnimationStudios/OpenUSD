@@ -16,6 +16,8 @@
 #include "pxr/imaging/hd/types.h"
 
 #include "pxr/usd/sdf/path.h"
+#include "pxr/usd/usd/prim.h"
+#include "pxr/usd/usd/relationship.h"
 #include "pxr/usd/usd/schemaRegistry.h"
 #include "pxr/usd/usdRender/product.h"
 #include "pxr/usd/usdRender/settings.h"
@@ -27,28 +29,9 @@
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/vt/value.h"
 
+#include <vector>
+
 PXR_NAMESPACE_OPEN_SCOPE
-
-TF_DEFINE_ENV_SETTING(LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN, false,
-    "By default, we disallow specification of connections for display "
-    "filters, sample filters, and integrators to propagate to RenderSettings. "
-    "We require relationships to specify the aforementioned propagations to "
-    "RenderSettings instead. If set to true, warnings will be emitted "
-    "when connections are used.");
-
-TF_DEFINE_PRIVATE_TOKENS(
-    _tokens,
-    (RenderSettings)
-    ((riIntegrator, "ri:integrator"))
-    ((riSampleFilters, "ri:sampleFilters"))
-    ((riDisplayFilters, "ri:displayFilters"))
-    ((riEnergyFilters, "ri:energyFilters"))
-    // Deprecated in favor of corresponding ri* tokens
-    ((outputsRiIntegrator, "outputs:ri:integrator"))
-    ((outputsRiSampleFilters, "outputs:ri:sampleFilters"))
-    ((outputsRiDisplayFilters, "outputs:ri:displayFilters"))
-);
-
 
 TF_REGISTRY_FUNCTION(TfType)
 {
@@ -122,31 +105,6 @@ UsdImagingRenderSettingsAdapter::IsSupported(
     return index->IsBprimTypeSupported(HdPrimTypeTokens->renderSettings);
 }
 
-// XXX: We explicitly populate PxrRenderTerminalsAPI relationships
-// to RenderSettings, avoiding populating all relationships; this
-// https://jira.pixar.com/browse/HYD-3280
-void
-_StripRelsFromSettings(
-    UsdPrim const& prim,
-    VtDictionary *settings)
-{
-    std::vector<std::string> toErase;
-    for (const auto& it : *settings) {
-        const TfToken name = TfToken(it.first);
-        UsdRelationship rel = prim.GetRelationship(name);
-        if (rel && name != _tokens->riIntegrator
-                && name != _tokens->riSampleFilters
-                && name != _tokens->riDisplayFilters
-                && name != _tokens->riEnergyFilters) {
-            toErase.push_back(it.first);
-        }
-    }
-
-    for (const std::string& name : toErase) {
-        settings->erase(name);
-    }
-}
-
 SdfPath
 UsdImagingRenderSettingsAdapter::Populate(
     UsdPrim const& prim,
@@ -157,126 +115,58 @@ UsdImagingRenderSettingsAdapter::Populate(
     index->InsertBprim(HdPrimTypeTokens->renderSettings, rsPrimPath, prim);
     HD_PERF_COUNTER_INCR(UsdImagingTokens->usdPopulatedPrimCount);
 
-    // Find render products (and transitively) render var prims targeted by
-    // this prim and add dependency *from* the USD prim(s) *to* the hydra
-    // render settings prim. This is necessary because we *don't* populate
-    // Hydra prims for render product and render var USD prims and thus have to
-    // forward change notices from the USD prims to the hydra render settings
-    // prim.
-    //
-    // XXX Populate a cache to hold the targeting settings prim for each product
-    //     and var to aid with change processing.
-    {
-        UsdRenderSettings rs(prim);
+    // For all relationships on the render settings prim, if those relationships
+    // target prims that would not otherwise be populated (either because they
+    // have no functional Hydra 1 adapter or because they are excluded from
+    // population by ShouldCullSubtree()), we create dependencies on those prims
+    // so changes to them get forwarded to the render settings prim. For those
+    // that do have functional adapters but are not otherwise populated, we
+    // also populate them.
+    const std::vector<UsdRelationship>& rels = prim.GetAuthoredRelationships();
+    SdfPathSet visited;
+    for (const UsdRelationship& rel : rels) {
         SdfPathVector targets;
-        rs.GetProductsRel().GetForwardedTargets(&targets);
-
-        for (SdfPath const & target : targets) {
-            if (UsdRenderProduct product =
-                    UsdRenderProduct(prim.GetStage()->GetPrimAtPath(target))) {
-
-                index->AddDependency(/* to   */rsPrimPath,
-                                     /* from */product.GetPrim());
-
-                SdfPathVector renderVarPaths;
-                product.GetOrderedVarsRel().GetForwardedTargets(
-                    &renderVarPaths);
-                for (SdfPath const& renderVarPath: renderVarPaths ) {
-                    UsdPrim rv = prim.GetStage()->GetPrimAtPath(renderVarPath);
-                    if (rv && rv.IsA<UsdRenderVar>()) {
-                        index->AddDependency(/* to   */rsPrimPath,
-                                             /* from */rv);
+        rel.GetForwardedTargets(&targets);
+        for (const SdfPath& target : targets) {
+            const SdfPath& targetPrimPath = target.GetPrimPath();
+            if (visited.count(targetPrimPath) > 0) { continue; }
+            visited.insert(targetPrimPath);
+            const UsdPrim& targetPrim = prim.GetStage()->GetPrimAtPath(
+                targetPrimPath);
+            if (!targetPrim) { continue; }
+            // Find render products and (transitively) render var prims targeted
+            // by this prim and add dependencies on them to the render settings
+            // prim.
+            if (const auto& product = UsdRenderProduct(targetPrim)) {
+                index->AddDependency(/* to   */ rsPrimPath,
+                                     /* from */ targetPrim);
+                SdfPathVector vars;
+                product.GetOrderedVarsRel().GetForwardedTargets(&vars);
+                for (const SdfPath& var : vars) {
+                    const SdfPath& varPrimPath = var.GetPrimPath();
+                    if (visited.count(varPrimPath) > 0) { continue; }
+                    visited.insert(varPrimPath);
+                    const UsdPrim& varPrim = prim.GetStage()
+                        ->GetPrimAtPath(varPrimPath);
+                    if (varPrim && varPrim.IsA<UsdRenderVar>()) {
+                        index->AddDependency(/* to   */ rsPrimPath,
+                                             /* from */ varPrim);
                     }
                 }
+                // Render products and vars are never populated to Hydra 1.
+                continue;
             }
-        }
-    }
-
-    // XXX: This code is PxrRenderTerminalsAPI-specific, a schema that
-    // comes from renderman. Therefore this should be moved to
-    // usdRiPxrImaging/renderTerminalsAPIAdapter in an upcoming change.
-    // https://jira.pixar.com/browse/HYD-3280
-    const UsdSchemaRegistry &reg = UsdSchemaRegistry::GetInstance();
-    const UsdPrimDefinition* rsDef = reg.FindConcretePrimDefinition(
-        _tokens->RenderSettings);
-    const TfTokenVector &rsPropNames = rsDef->GetPropertyNames();
-    const bool rsSchemaHasRelationships = std::find(
-        rsPropNames.begin(), rsPropNames.end(), _tokens->riIntegrator)
-        != rsPropNames.end();
-
-    // Check for Integrator, Sample and Display Filter relationships:
-    // 1, Forward to their adapter for populating corresponding Hydra prims
-    // 2. Add dependency *from* the corresponding USD prim(s) *to* the hydra
-    //    render settings prim.
-    bool populatedRelationships = false;
-    if (rsSchemaHasRelationships) {
-        const TfToken outputTokens[] = {
-            _tokens->riIntegrator,
-            _tokens->riSampleFilters,
-            _tokens->riDisplayFilters,
-            _tokens->riEnergyFilters
-        };
-
-        for (const auto &token : outputTokens) {
-            SdfPathVector relationships;
-            SdfPathVector targets;
-            prim.GetRelationship(token).GetTargets(&targets);
-            for (auto const& targetPath : targets) {
-                const UsdPrim &targetPrim = prim.GetStage()->GetPrimAtPath(
-                    targetPath.GetPrimPath());
-                if (targetPrim) {
-                    UsdImagingPrimAdapterSharedPtr adapter =
-                        _GetPrimAdapter(targetPrim);
-                    if (adapter) {
-                        index->AddDependency(/* to   */prim.GetPath(),
-                                             /* from */targetPrim);
-                        adapter->Populate(targetPrim, index, nullptr);
-                        populatedRelationships = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // The following behavior is deprecated in favor of the above block.
-    // Check for Integrator, Sample and Display Filter Connections:
-    // 1, Forward to their adapter for populating corresponding Hydra prims
-    // 2. Add dependency *from* the corresponding USD prim(s) *to* the hydra
-    //    render settings prim.
-    const bool terminalsWarn =
-        TfGetEnvSetting(LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN);
-    if (!populatedRelationships && (
-            !rsSchemaHasRelationships || terminalsWarn)) {
-        const TfToken outputTokens[] = {
-            _tokens->outputsRiIntegrator,
-            _tokens->outputsRiSampleFilters,
-            _tokens->outputsRiDisplayFilters
-        };
-
-        bool populatedAdaptor = false;
-        for (const auto &token : outputTokens) {
-            SdfPathVector connections;
-            prim.GetAttribute(token).GetConnections(&connections);
-            for (auto const& connPath : connections) {
-                const UsdPrim &connPrim = prim.GetStage()->GetPrimAtPath(
-                    connPath.GetPrimPath());
-                if (connPrim) {
-                    UsdImagingPrimAdapterSharedPtr adapter =
-                        _GetPrimAdapter(connPrim);
-                    if (adapter) {
-                        index->AddDependency(/* to   */prim.GetPath(),
-                                             /* from */connPrim);
-                        adapter->Populate(connPrim, index, nullptr);
-                        populatedAdaptor = true;
-                    }
-                }
-            }
-        }
-        if (populatedAdaptor && rsSchemaHasRelationships) {
-            TF_WARN("outputs:ri:sampleFilters, outputs:ri:displayFilters, "
-                    "outputs:ri:integrator on RenderSettings are deprecated "
-                    "in favor of ri:sampleFilters, ri:displayFilters, "
-                    "ri:integrator.");
+            // Avoid adding dependencies on or populating prims that would
+            // otherwise get populated in the ordinary course of things.
+            // Ordinary population skips prims for which ShouldCullSubtree() is
+            // true, so we will skip prims for which it returns false.
+            if (!ShouldCullSubtree(targetPrim)) { continue; }
+            index->AddDependency(/* to   */ rsPrimPath,
+                                 /* from */ targetPrim);
+            UsdImagingPrimAdapterSharedPtr adapter =
+                _GetPrimAdapter(targetPrim);
+            if (!adapter) { continue; }
+            adapter->Populate(targetPrim, index, nullptr);
         }
     }
 
@@ -422,19 +312,12 @@ UsdImagingRenderSettingsAdapter::Get(
     if (key == HdRenderSettingsPrimTokens->namespacedSettings) {
         VtDictionary settings = UsdRenderComputeNamespacedSettings(
             prim, _GetRenderSettingsNamespaces());
-        _StripRelsFromSettings(prim, &settings);
         return VtValue(settings);
     }
 
     if (key == HdRenderSettingsPrimTokens->renderProducts) {
         UsdRenderSpec renderSpec = UsdRenderComputeSpec(
             UsdRenderSettings(prim), _GetRenderSettingsNamespaces());
-        for (UsdRenderSpec::Product& product : renderSpec.products) {
-            UsdPrim rpPrim
-                = prim.GetStage()->GetPrimAtPath(product.renderProductPath);
-            _StripRelsFromSettings(rpPrim, &product.namespacedSettings);
-        }
-        _StripRelsFromSettings(prim, &(renderSpec.namespacedSettings));
 
         return VtValue(_ToHdRenderProducts(renderSpec));
     }

@@ -61,8 +61,9 @@ PXR_NAMESPACE_OPEN_SCOPE
 //              now merely protected. UsdImagingDataSourceSingleRelationship is
 //              added. UsdImagingDataSourceMapped's default relationship
 //              factories now return live data sources.
+// Version 30 - Removed LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN.
 
-#define USD_IMAGING_API_VERSION 29
+#define USD_IMAGING_API_VERSION 30
 
 
 PXR_NAMESPACE_CLOSE_SCOPE

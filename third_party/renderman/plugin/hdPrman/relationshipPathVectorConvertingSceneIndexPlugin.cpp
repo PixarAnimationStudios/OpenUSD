@@ -71,8 +71,13 @@ namespace {
 void _WarnDeprecated(const TfToken& oldName, const TfToken& newName)
 {
 #if _PRMANAPI_VERSION_MAJOR >= 27
-    static const bool warn = TfGetEnvSetting<bool>(
-        LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN);
+    static const bool warn =
+#if PXR_VERSION < 2702
+        TfGetEnvSetting<bool>(
+            LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN);
+#else
+        false;
+#endif
     if (warn) {
         static tbb::concurrent_unordered_map<
             TfToken, std::once_flag, TfToken::HashFunctor> flags;
@@ -248,8 +253,13 @@ public:
                 _tokens->riSampleFilters };
             static const bool schemaHasRelationships =
                 _PRMANAPI_VERSION_MAJOR_ >= 27;
-            static const bool enableRemap = TfGetEnvSetting<bool>(
-                LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN);
+            static const bool enableRemap =
+#if PXR_VERSION < 2702
+                TfGetEnvSetting<bool>(
+                    LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN);
+#else
+                false;
+#endif
             if (!schemaHasRelationships || enableRemap) {
                 static const std::vector<std::pair<TfToken, TfToken>> remap {
                     {   _tokens->outputsRiDisplayFilters,
