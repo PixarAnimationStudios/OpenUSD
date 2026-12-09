@@ -8,6 +8,7 @@
 #define PXR_IMAGING_HGIVULKAN_GRAPHICS_CMDS_H
 
 #include "pxr/pxr.h"
+#include "pxr/base/gf/vec2f.h"
 #include "pxr/base/gf/vec4i.h"
 #include "pxr/imaging/hgiVulkan/api.h"
 #include "pxr/imaging/hgiVulkan/vulkan.h"
@@ -139,6 +140,8 @@ private:
     bool _renderPassStarted;
     bool _viewportSet;
     bool _scissorSet;
+    GfVec4i _viewport;
+    GfVec2f _depthRange;
     HgiVulkanGfxFunctionVector _pendingUpdates;
     VkClearValueVector _vkClearValues;
 
