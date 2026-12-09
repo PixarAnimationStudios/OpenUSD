@@ -696,21 +696,6 @@ _ExpandAndAddToSelection(
     }
 }
 
-// Convert the style token from HdSelectionSchema to HdSelection's
-// highlight mode.
-static
-HdSelection::HighlightMode
-_GetHighlightMode(const HdSelectionSchema &selectionSchema)
-{
-    if (HdTokenDataSourceHandle const ds = selectionSchema.GetStyle()) {
-        const TfToken style = ds->GetTypedValue(0.0f);
-        if (style == HdSelectionSchemaTokens->locate) {
-            return HdSelection::HighlightModeLocate;
-        }
-    }
-    return HdSelection::HighlightModeSelect;
-}
-
 // Convert the flat list of (vertex0, vertex1) pairs given by a geom subset
 // of type typeEdgeSet to the edge ids expected by HdSelection::AddEdges.
 //
@@ -769,6 +754,8 @@ _AddGeomSubsetToSelection(
     HdSelectionSharedPtr const &result,
     std::mutex &resultMutex)
 {
+    TRACE_FUNCTION();
+
     // An empty array can result from the user selecting an instance proxy
     // path to an invisible instance. See _AddPrimToSelection.
     if (encodedNestedInstanceIndices.GetIndices() &&
@@ -787,7 +774,6 @@ _AddGeomSubsetToSelection(
 
     const TfToken type = typeDs->GetTypedValue(0.0f);
     const VtIntArray indices = indicesDs->GetTypedValue(0.0f);
-
     if (type == HdGeomSubsetSchemaTokens->typeFaceSet) {
         std::unique_lock lock(resultMutex);
         result->AddElements(mode, primPath, indices);
@@ -812,12 +798,42 @@ _AddGeomSubsetToSelection(
     }
 }
 
+// Convert the style token from HdSelectionSchema to HdSelection's
+// highlight mode.
+static
+HdSelection::HighlightMode
+_GetHighlightMode(const HdSelectionSchema &selectionSchema)
+{
+    TRACE_FUNCTION();
+
+    if (HdTokenDataSourceHandle const ds = selectionSchema.GetStyle()) {
+        const TfToken style = ds->GetTypedValue(0.0f);
+        if (style == HdSelectionSchemaTokens->locate) {
+            return HdSelection::HighlightModeLocate;
+        }
+    }
+    return HdSelection::HighlightModeSelect;
+}
+
+static
+bool
+_IncludeNamespaceDescendants(
+    const HdSelectionSchema &selectionSchema)
+{
+    TRACE_FUNCTION();
+
+    HdBoolDataSourceHandle const ds =
+        selectionSchema.GetIncludeNamespaceDescendants();
+
+    return ds && ds->GetTypedValue(0.0f);
+}
+
 // Given one of the data source under the selections locator
 // for the prim at path in the scene index, process it and add
 // to result.
 static
 void
-_AddToSelection(
+_AddSelectionSchemaToSelection(
     HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
     const HdSelectionSchema &selectionSchema,
@@ -851,10 +867,7 @@ _AddToSelection(
         return;
     }
 
-    HdBoolDataSourceHandle const includeNamespaceDescendantsDs =
-        selectionSchema.GetIncludeNamespaceDescendants();
-    if (includeNamespaceDescendantsDs &&
-        includeNamespaceDescendantsDs->GetTypedValue(0.0f)) {
+    if (_IncludeNamespaceDescendants(selectionSchema)) {
         _ExpandAndAddToSelection(
             sceneIndex,
             primPath,
@@ -901,7 +914,7 @@ _AddToSelection(
         for (size_t i = 0; i < n; ++i) {
             const HdSelectionSchema selectionSchema =
                 selectionsSchema.GetElement(i);
-            _AddToSelection(
+            _AddSelectionSchemaToSelection(
                 sceneIndex,
                 primPath,
                 selectionSchema,
