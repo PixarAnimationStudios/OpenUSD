@@ -325,6 +325,16 @@ pxr_build_test(testUsdImagingPiPrototypeSceneIndex
     CPPFILES
         testenv/testUsdImagingPiPrototypeSceneIndex.cpp
 )
+pxr_build_test(testUsdImagingPiPrototypePermutation
+    LIBRARIES
+        usdImaging
+        sdf
+        hd
+        vt
+        tf
+    CPPFILES
+        testenv/testUsdImagingPiPrototypePermutation.cpp
+)
 pxr_build_test(testUsdImagingStageSceneIndex
     LIBRARIES
         usdImaging
@@ -482,6 +492,18 @@ pxr_register_test(testUsdImagingRootPrim
 pxr_register_test(testUsdImagingPiPrototypeSceneIndex
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingPiPrototypeSceneIndex"
     EXPECTED_RETURN_CODE 0
+)
+pxr_register_test(testUsdImagingPiPrototypePermutation
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingPiPrototypePermutation"
+    EXPECTED_RETURN_CODE 0
+    ENV
+        HD_ENABLE_DEFERRED_SKINNING=0
+)
+pxr_register_test(testUsdImagingPiPrototypePermutation_Deferred
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingPiPrototypePermutation"
+    EXPECTED_RETURN_CODE 0
+    ENV
+        HD_ENABLE_DEFERRED_SKINNING=1
 )
 pxr_register_test(testUsdImagingStageSceneIndex
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingStageSceneIndex"

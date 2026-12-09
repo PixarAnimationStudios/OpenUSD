@@ -77,6 +77,7 @@ pxr_test_scripts(
     testenv/testUsdSkelBindingAPI.py
     testenv/testUsdSkelBlendShape.py
     testenv/testUsdSkelCache.py
+    testenv/testUsdSkelInstancedAnimationSourcesAPI.py
     testenv/testUsdSkelRoot.py
     testenv/testUsdSkelSkeletonQuery.py
     testenv/testUsdSkelSkinningQuery.py
@@ -114,6 +115,12 @@ pxr_register_test(testUsdSkelCache
     PYTHON
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelCache"
     TESTENV testenv/testUsdSkelCache
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdSkelInstancedAnimationSourcesAPI
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelInstancedAnimationSourcesAPI"
     EXPECTED_RETURN_CODE 0
 )
 
