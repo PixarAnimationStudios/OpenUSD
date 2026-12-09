@@ -1159,6 +1159,8 @@ _ReplaceFilenameInput(
         mxFilenameInputName.c_str(), mxNodeDef->getName().c_str());
 }
 
+static bool _IsTopologicalShader(TfToken const& nodeId);
+
 // Gather the Material Params from the glslfx ShaderPtr
 void
 _AddMaterialXParams(
@@ -1189,9 +1191,31 @@ _AddMaterialXParams(
                 anonNodeNamePrefix = HdMtlxCreateNameFromPath(anonNodePathIt->second);
             }
         }
+        const mx::NodeDefPtr mxNodeDef = HdMtlxGetNodeDef(hdNode.nodeTypeId);
+        // Only check the parameters of non-topological nodes here, as HdMtlx will check and
+        // warn about the topological nodes when building the MaterialX Document.
+        const bool warnOnMismatch = !_IsTopologicalShader(hdNode.nodeTypeId);
         for (auto const& [paramName, paramValue] : hdNode.parameters) {
             if (paramValue.IsHolding<std::string>() ||
                 paramValue.IsHolding<TfToken>()) {
+                continue;
+            }
+            // Types must match the nodeDef exactly. Rather than guessing at a
+            // conversion, drop the authored value so the default is used.
+            std::string mxDeclaredType;
+            if (!HdMtlxIsParameterValueCompatible(
+                    mxNodeDef, paramName.GetString(), paramValue,
+                    &mxDeclaredType)) {
+                if (warnOnMismatch) {
+                    TF_WARN("Ignoring the authored value of input '%s' on "
+                            "node <%s>: its type '%s' does not match the type "
+                            "'%s' declared by '%s'. Using the nodedef default "
+                            "value.",
+                            paramName.GetText(), nodePath.GetText(),
+                            paramValue.GetTypeName().c_str(),
+                            mxDeclaredType.c_str(),
+                            mxNodeDef->getName().c_str());
+                }
                 continue;
             }
             mxParamNameToValue.emplace(
