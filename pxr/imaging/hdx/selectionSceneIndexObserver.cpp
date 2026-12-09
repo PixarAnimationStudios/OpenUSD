@@ -12,6 +12,9 @@
 #include "pxr/imaging/hd/instancedBySchema.h"
 #include "pxr/imaging/hd/instanceIndicesSchema.h"
 #include "pxr/imaging/hd/instancerTopologySchema.h"
+#include "pxr/imaging/hd/meshSchema.h"
+#include "pxr/imaging/hd/meshTopology.h"
+#include "pxr/imaging/hd/meshUtil.h"
 #include "pxr/imaging/hd/sceneIndex.h"
 #include "pxr/imaging/hd/sceneIndexPrimView.h"
 #include "pxr/imaging/hd/selectionSchema.h"
@@ -708,7 +711,48 @@ _GetHighlightMode(const HdSelectionSchema &selectionSchema)
     return HdSelection::HighlightModeSelect;
 }
 
-// Add the faces, curves or points given by the geom subset of the prim
+// Convert the flat list of (vertex0, vertex1) pairs given by a geom subset
+// of type typeEdgeSet to the edge ids expected by HdSelection::AddEdges.
+//
+// Returns an empty array if the prim is not a mesh.
+static
+VtIntArray
+_ComputeEdgeIds(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const SdfPath &primPath,
+    const VtIntArray &edgeVertexIndices)
+{
+    TRACE_FUNCTION();
+
+    const HdSceneIndexPrim prim = sceneIndex->GetPrim(primPath);
+    if (prim.primType != HdPrimTypeTokens->mesh) {
+        return {};
+    }
+    const HdMeshSchema meshSchema =
+        HdMeshSchema::GetFromParent(prim.dataSource);
+    if (!meshSchema) {
+        return {};
+    }
+
+    const HdMeshTopology topology(meshSchema);
+    HdMeshEdgeIndexTable edgeIndexTable(&topology);
+
+    VtIntArray result;
+    std::vector<int> edgeIds;
+    // An odd trailing index is ignored.
+    const size_t n = edgeVertexIndices.size() / 2;
+    for (size_t i = 0; i < n; i++) {
+        const GfVec2i edgeVertices(
+            edgeVertexIndices[2 * i], edgeVertexIndices[2 * i + 1]);
+        edgeIds.clear();
+        edgeIndexTable.GetEdgeIndices(edgeVertices, &edgeIds);
+        result.insert(result.end(), edgeIds.begin(), edgeIds.end());
+    }
+
+    return result;
+}
+
+// Add the faces, edges or points given by the geom subset of the prim
 // at path to result.
 //
 // Note that HdSelection does not support selecting subprims per instance.
@@ -716,6 +760,7 @@ _GetHighlightMode(const HdSelectionSchema &selectionSchema)
 static
 void
 _AddGeomSubsetToSelection(
+    HdSceneIndexBaseRefPtr const &sceneIndex,
     const SdfPath &primPath,
     const HdSelectionSchema &selectionSchema,
     const HdGeomSubsetSchema &geomSubsetSchema,
@@ -746,9 +791,15 @@ _AddGeomSubsetToSelection(
     if (type == HdGeomSubsetSchemaTokens->typeFaceSet) {
         std::unique_lock lock(resultMutex);
         result->AddElements(mode, primPath, indices);
-    } else if (type == HdGeomSubsetSchemaTokens->typeCurveSet) {
-        std::unique_lock lock(resultMutex);
-        result->AddEdges(mode, primPath, indices);
+    } else if (type == HdGeomSubsetSchemaTokens->typeEdgeSet) {
+        // Computing the edge ids outside the lock.
+        const VtIntArray edgeIds =
+            _ComputeEdgeIds(sceneIndex, primPath, indices);
+        // Like HdSelection, we skip empty arrays.
+        if (!edgeIds.empty()) {
+            std::unique_lock lock(resultMutex);
+            result->AddEdges(mode, primPath, edgeIds);
+        }
     } else if (type == HdGeomSubsetSchemaTokens->typePointSet) {
         std::unique_lock lock(resultMutex);
         if (HdVec4fDataSourceHandle const pointColorDs =
@@ -789,6 +840,7 @@ _AddToSelection(
     if (const HdGeomSubsetSchema geomSubsetSchema =
             selectionSchema.GetGeomSubset()) {
         _AddGeomSubsetToSelection(
+            sceneIndex,
             primPath,
             selectionSchema,
             geomSubsetSchema,
@@ -930,9 +982,25 @@ HdxSelectionSceneIndexObserver::PrimsDirtied(
 {
     TRACE_FUNCTION();
 
+    const bool hasPrimsWithSelectionsSchema =
+        !_primsWithSelectionsSchema.empty();
+
     for (const DirtiedPrimEntry &entry : entries) {
         if (entry.dirtyLocators.Contains(
                 HdSelectionsSchema::GetDefaultLocator())) {
+            ++_version;
+            _dirtiedPrims.insert(entry.primPath);
+            continue;
+        }
+        // The edge ids computed for a geom subset of type typeEdgeSet
+        // depend on the mesh topology.
+        //
+        // Note that we do not track which prims have such a geom subset
+        // and recompute the selection for any prim with a selection.
+        if (hasPrimsWithSelectionsSchema &&
+            entry.dirtyLocators.Intersects(
+                HdMeshSchema::GetTopologyLocator()) &&
+            _primsWithSelectionsSchema.count(entry.primPath)) {
             ++_version;
             _dirtiedPrims.insert(entry.primPath);
         }
