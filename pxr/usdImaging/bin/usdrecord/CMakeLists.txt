@@ -71,6 +71,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 
     pxr_register_test(testUsdRecordMultipleFrames_NoGpu
@@ -88,6 +89,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 endif()
 
@@ -180,6 +182,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
     pxr_register_test(testUsdRecordMultipleFrames_SceneIndex_NoGpu
         PYTHON
@@ -196,6 +199,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 endif()
 
