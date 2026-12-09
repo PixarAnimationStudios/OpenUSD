@@ -163,11 +163,19 @@ public:
     /// all resources in the buffer array must have the same underlying
     /// identifier, hence must be interleaved and bindable as a single resource.
     /// Data types can be derived from each HdStBufferResource of bar.
+    ///
+    /// If \p rangeRelative is true, the shader indexes the buffer relative to
+    /// the start of the bar's range (element 0 is the bar's first element), so
+    /// only the range is bound. Otherwise the shader indexes the entire buffer
+    /// (e.g., with an index that includes the bar's element offset), and the
+    /// entire buffer is bound. Uniform buffer (UBO) bindings are always
+    /// range-relative.
     HdStBindingRequest(HdStBinding::Type type, TfToken const& name,
                        HdBufferArrayRangeSharedPtr bar,
                        bool interleave, bool writable = false,
                        size_t arraySize = 0, bool concatenateNames = false,
-                       HgiShaderStage stageVisibility = HgiShaderStageAll)
+                       HgiShaderStage stageVisibility = HgiShaderStageAll,
+                       bool rangeRelative = false)
         : _bindingType(type)
         , _dataType(HdTypeInvalid)
         , _name(name)
@@ -178,6 +186,7 @@ public:
         , _arraySize(arraySize)
         , _concatenateNames(concatenateNames)
         , _stageVisibility(stageVisibility)
+        , _isRangeRelative(rangeRelative || type == HdStBinding::UBO)
     {}
 
     // ---------------------------------------------------------------------- //
@@ -235,15 +244,22 @@ public:
     HdStBufferResourceSharedPtr const& GetResource() const {
         return _resource;
     }
-    /// Returns the resource or buffer array range offset, defaults to zero.
-    int GetByteOffset() const {
-        // buffer resource binding
-        if (_resource) return _resource->GetOffset();
-
+    /// Returns the byte offset of a resource binding's data within each
+    /// element of its buffer (see HdStBufferResource::GetOffset()), or zero.
+    int GetMemberOffset() const {
+        return _resource ? _resource->GetOffset() : 0;
+    }
+    /// Returns the byte offset at which the bar's range begins in its buffer,
+    /// or zero if the request has no bar.
+    int GetRangeOffset() const {
         // named struct binding (interleaved) - the resource name doesn't matter
         // since a single binding point is used.
-        if (_bar) return _bar->GetByteOffset(TfToken());
-        return 0;
+        return _bar ? _bar->GetByteOffset(TfToken()) : 0;
+    }
+    /// Returns whether the shader indexes the bar relative to the start of
+    /// its range, in which case only the range is bound. See the constructor.
+    bool IsRangeRelative() const {
+        return _isRangeRelative;
     }
     /// Returns the buffer array range associated with this binding request or
     /// null when IsBufferArrqay() returns false.
@@ -299,7 +315,8 @@ public:
         h.Append(br._name,
                  br._bindingType,
                  br._dataType,
-                 br._isInterleaved);
+                 br._isInterleaved,
+                 br._isRangeRelative);
     }
 
 private:
@@ -327,6 +344,8 @@ private:
     bool _concatenateNames;
 
     HgiShaderStage _stageVisibility;
+
+    bool _isRangeRelative;
 };
 
 

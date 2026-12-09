@@ -151,6 +151,9 @@ pxr_library(hdSt
         dynamicUvTextureImplementation.h
         enums.h
 
+    PRIVATE_HEADERS
+        rangeAlignment.h
+
     PRIVATE_CLASSES
         assetUvTextureCpuData
         basisCurvesComputations

@@ -41,6 +41,9 @@ using HdBufferArrayRangePtr = std::weak_ptr<HdBufferArrayRange>;
 ///   - storage: The BAR can be used as a shader storage buffer.
 ///   - vertex: The BAR can be used as a vertex buffer.
 ///   - index: The BAR can be used as an index buffer.
+///   - alignRanges: The BAR should insert padding so that each range
+///     starts at an offset conforming to buffer alignment rules; this is necessary
+///     if the buffer will be bound at an offset for range-relative indexing.
 ///
 /// Some flag bits may not make sense in combination (i.e. mutually exclusive 
 /// to each other).  For example, it is logically impossible to be both 
@@ -56,6 +59,7 @@ enum HdBufferArrayUsageHintBits : uint32_t
     HdBufferArrayUsageHintBitsStorage     = 1 << 3,
     HdBufferArrayUsageHintBitsVertex      = 1 << 4,
     HdBufferArrayUsageHintBitsIndex       = 1 << 5,
+    HdBufferArrayUsageHintBitsAlignRanges = 1 << 6,
 };
 using HdBufferArrayUsageHint = uint32_t;
 

@@ -131,6 +131,8 @@ HgiMetalResourceBindings::BindResources(
             static_cast<HgiMetalBuffer*>(bufHandle.Get());
         
         id<MTLBuffer> bufferId = metalbuffer->GetBufferId();
+        // Note that Metal binds a buffer at an offset but can't express the
+        // size of the binding, so bufDesc.sizes is not used here.
         NSUInteger offset = bufDesc.offsets.front();
         
         if (bufDesc.resourceType == HgiBindResourceTypeTessFactors) {

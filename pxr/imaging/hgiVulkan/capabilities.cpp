@@ -362,6 +362,8 @@ HgiVulkanCapabilities::HgiVulkanCapabilities(HgiVulkanDevice* device)
         vkDeviceProperties2.properties.limits.maxStorageBufferRange;
     _uniformBufferOffsetAlignment =
         vkDeviceProperties2.properties.limits.minUniformBufferOffsetAlignment;
+    _shaderStorageBufferOffsetAlignment =
+        vkDeviceProperties2.properties.limits.minStorageBufferOffsetAlignment;
 
     const bool conservativeRasterEnabled = device->IsSupportedExtension(
         VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
