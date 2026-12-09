@@ -1076,6 +1076,7 @@
         SCHEMA_INCLUDES = ['{{LIBRARY_PATH}}/schemaTypeDefs'],
         MEMBERS = [
             ('ALL_MEMBERS', '', dict(ADD_LOCATOR = True)),
+            ('namespacedSettings', 'HdSampledDataSourceContainerSchema', {}),
             ('passType', T_TOKEN, {}),
             ('renderSource', T_PATH, {}),
         ],

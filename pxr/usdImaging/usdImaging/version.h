@@ -62,8 +62,9 @@ PXR_NAMESPACE_OPEN_SCOPE
 //              added. UsdImagingDataSourceMapped's default relationship
 //              factories now return live data sources.
 // Version 30 - Removed LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN.
+// Version 31 - Added namespacedSettings to RenderPass prims.
 
-#define USD_IMAGING_API_VERSION 30
+#define USD_IMAGING_API_VERSION 31
 
 
 PXR_NAMESPACE_CLOSE_SCOPE

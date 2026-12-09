@@ -175,13 +175,15 @@
 // 109 -> 110: Added excludedPurposesHint to HdSceneIndexInputArgsSchema.
 // 110 -> 111: Added HdRenderPassState::Copy.
 // 111 -> 112: Removed HdLegacyRenderControlInterface::AddCollection; deprecated
-//                     HdChangeTracker's AddCollection, MarkCollectionDirty, GetCollectionVersion.
+//             HdChangeTracker's AddCollection, MarkCollectionDirty,
+//             and GetCollectionVersion.
 // 112 -> 113: Renamed HdImplicitSurfaceGeomStyleRingsOnly/RingsOnSurf to
 //             EdgeOnly/EdgeOnSurf and HdImplicitSurfaceReprDesc::forceOpaqueRings
 //             to forceOpaqueEdges.
 // 113 -> 114: Introduced HdSelectionSchema::includeNamespaceDescendants.
 // 114 -> 115: HdSelectionSchema: replacing fullySelected by geomSubset.
-#define HD_API_VERSION 115
+// 115 -> 116: Added namespacedSettings to HdRenderPassSchema.
+#define HD_API_VERSION 116
 
 // 1  ->  2: SimpleLighting -> FallbackLighting
 // 2  ->  3: Use GetLightCount() instead of NUM_LIGHTS to get light count.

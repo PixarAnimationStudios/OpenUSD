@@ -275,7 +275,8 @@ namespace {
 /// HdRenderPassSchema, this class is mainly just a convenient home for
 /// the mappings. It largely delegates to the UsdImagingDataSourceMapped
 /// implementations.
-class _DataSourceRenderPass : public UsdImagingDataSourceMapped
+class _DataSourceRenderPass : public _MappedWithNamespacedSettings<
+    _DataSourceRenderPass, HdRenderPassSchema>
 {
 public:
     HD_DECLARE_DATASOURCE(_DataSourceRenderPass);
@@ -293,23 +294,15 @@ public:
         return result;
     }
 
-    static
-    HdDataSourceLocatorSet
-    Invalidate(const TfTokenVector& usdNames)
-    {
-        return UsdImagingDataSourceMapped::Invalidate(usdNames, GetMappings());
-    }
-
 private:
     // Private constructor, use static New() instead.
     _DataSourceRenderPass(
         const UsdPrim& usdPrim,
         const SdfPath& sceneIndexPath,
         const UsdImagingDataSourceStageGlobals& stageGlobals)
-      : UsdImagingDataSourceMapped(
+      : _MappedWithNamespacedSettings(
             usdPrim,
             sceneIndexPath,
-            GetMappings(),
             stageGlobals)
     { }
 };
