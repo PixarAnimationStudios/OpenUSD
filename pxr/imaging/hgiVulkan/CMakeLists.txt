@@ -115,7 +115,6 @@ pxr_register_test(testHgiVulkan
         copyBufferToTexture.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     ENV
         HGI_ENABLE_VULKAN=1
@@ -133,7 +132,6 @@ pxr_register_test(testHgiVulkanCommand
         testHgiVulkanCommand_triangle.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
     ENV
         HGI_ENABLE_VULKAN=1

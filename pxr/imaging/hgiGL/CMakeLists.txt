@@ -84,7 +84,6 @@ pxr_register_test(testHgiGL
         copyBufferToTexture.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -99,7 +98,6 @@ pxr_register_test(testHgiGLCommand
         testHgiGLCommand_triangle.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
