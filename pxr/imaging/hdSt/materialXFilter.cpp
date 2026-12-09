@@ -66,6 +66,8 @@ TF_DEFINE_PRIVATE_TOKENS(
     (alpha_mode)
     (alpha_cutoff)
     (alpha)
+    // Opacity Parameters - Surface Unlit (reuses opacity, transmission above)
+    (surface_unlit)
     // Opacity Parameters - Other Surface shaders
     (convert)
     (ND_convert_color4_surfaceshader)
@@ -647,6 +649,19 @@ _GetGlTFSurfaceMaterialTag(HdMaterialNode2 const& terminal)
     return materialToken.GetString();
 }
 
+static std::string const&
+_GetSurfaceUnlitMaterialTag(HdMaterialNode2 const& terminal)
+{
+    // See MaterialX libraries/stdlib/stdlib_defs.mtlx (ND_surface_unlit).
+    // Opaque unless it transmits or has partial opacity (opacity < 1).
+    if (_ParamDiffersFrom(terminal, _tokens->transmission, 0.0f) ||
+        _ParamDiffersFrom(terminal, _tokens->opacity, 1.0f)) {
+        return HdStMaterialTagTokens->translucent.GetString();
+    }
+
+    return HdStMaterialTagTokens->defaultMaterialTag.GetString();
+}
+
 static const mx::TypeDesc
 _GetMxTypeDescription(std::string const& typeName)
 {
@@ -814,6 +829,9 @@ _GetMaterialTag(
     }
     if (mtlxNodeFamily == _tokens->gltf_pbr) {
         return _GetGlTFSurfaceMaterialTag(terminal);
+    }
+    if (mtlxNodeFamily == _tokens->surface_unlit) {
+        return _GetSurfaceUnlitMaterialTag(terminal);
     }
 
     // For terminal nodes not fully specified we require more MaterialX info
