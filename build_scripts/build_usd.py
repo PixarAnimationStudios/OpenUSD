@@ -3068,7 +3068,7 @@ if context.buildPython or context.buildTools:
         requiredInPath="\n    ".join(sorted(requiredInPath))))
 
 if context.buildPrman:
-    Print("See documentation at http://openusd.org/docs/RenderMan-USD-Imaging-Plugin.html "
+    Print("See documentation at https://openusd.org/release/plugins_renderman.html "
           "for setting up the RenderMan plugin.\n")
 
 if context.buildAppleFramework:
