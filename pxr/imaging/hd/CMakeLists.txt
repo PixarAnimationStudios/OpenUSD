@@ -235,6 +235,7 @@ pxr_library(hd
     PUBLIC_HEADERS
         api.h
         cachingSampledDataSource.h
+        conversionTypedSampledDataSource.h
         dataSourceTypeDefs.h
         driver.h
         invalidatableContainerDataSource.h

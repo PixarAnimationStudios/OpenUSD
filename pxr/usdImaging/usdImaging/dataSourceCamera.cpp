@@ -8,106 +8,32 @@
 #include "pxr/usdImaging/usdImaging/dataSourceAttribute.h"
 
 #include "pxr/imaging/hd/cameraSchema.h"
+#include "pxr/imaging/hd/conversionTypedSampledDataSource.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
 
 namespace
 {
 
-template <typename T>
-class _ScalingTypedSampledDataSource : public HdTypedSampledDataSource<T>
+// Conversions to Hydra units, passed to
+// HdConvertTypedSampledDataSource.
+float
+_ScaleByApertureUnit(const float &v)
 {
-public:
-    HD_DECLARE_DATASOURCE(_ScalingTypedSampledDataSource<T>);
+    return v * float(GfCamera::APERTURE_UNIT);
+}
 
-    _ScalingTypedSampledDataSource(
-        const typename HdTypedSampledDataSource<T>::Handle &dataSource,
-            T scale)
-    : _dataSource(dataSource)
-    , _scale(scale)
-    {
-    }
-
-    VtValue GetValue(HdSampledDataSource::Time shutterOffset) override
-    {
-        return VtValue(GetTypedValue(shutterOffset));
-    }
-
-    T GetTypedValue(HdSampledDataSource::Time shutterOffset) override
-    {
-        if (!_dataSource) {
-            return 0.0f;
-        }
-        return _dataSource->GetTypedValue(shutterOffset) * _scale;
-    }
-
-    bool GetContributingSampleTimesForInterval(
-            HdSampledDataSource::Time startTime,
-            HdSampledDataSource::Time endTime,
-            std::vector<HdSampledDataSource::Time> *outSampleTimes) override
-    {
-        if (!_dataSource) {
-            return false;
-        }
-        return _dataSource->GetContributingSampleTimesForInterval(
-                startTime, endTime, outSampleTimes);
-    }
-
-private:
-    typename HdTypedSampledDataSource<T>::Handle _dataSource;
-    T _scale;
-};
-
-class _Vec4fArrayToVec4dArrayDataSource
-    : public HdTypedSampledDataSource<VtArray<GfVec4d>>
+float
+_ScaleByFocalLengthUnit(const float &v)
 {
-public:
-    HD_DECLARE_DATASOURCE(_Vec4fArrayToVec4dArrayDataSource);
-    
-    _Vec4fArrayToVec4dArrayDataSource(
-        const HdTypedSampledDataSource<VtArray<GfVec4f>>::Handle &dataSource)
-    : _dataSource(dataSource)
-    {
-    }
+    return v * float(GfCamera::FOCAL_LENGTH_UNIT);
+}
 
-    VtValue GetValue(HdSampledDataSource::Time shutterOffset) override
-    {
-        return VtValue(GetTypedValue(shutterOffset));
-    }
-
-    VtArray<GfVec4d> GetTypedValue(
-        HdSampledDataSource::Time shutterOffset) override
-    {
-        VtArray<GfVec4d> result;
-        if (!_dataSource) {
-            return result;
-        }
-         
-        const VtArray<GfVec4f> data =
-            _dataSource->GetTypedValue(shutterOffset);
-        result.resize(data.size());
-        for (size_t i = 0; i < data.size(); ++i) {
-            result[i] = GfVec4d(data[i]);
-        }
-        return result;
-    }
-
-    bool GetContributingSampleTimesForInterval(
-            HdSampledDataSource::Time startTime,
-            HdSampledDataSource::Time endTime,
-            std::vector<HdSampledDataSource::Time> *outSampleTimes) override
-    {
-        if (!_dataSource) {
-            return false;
-        }
-
-        return _dataSource->GetContributingSampleTimesForInterval(
-                startTime, endTime, outSampleTimes);
-    }
-
-private:
-    typename HdTypedSampledDataSource<VtArray<GfVec4f>>::Handle _dataSource;
-};
+VtArray<GfVec4d>
+_ConvertVec4fArrayToVec4dArray(const VtArray<GfVec4f> &data)
+{
+    return VtArray<GfVec4d>(data.begin(), data.end());
+}
 
 class _CameraLinearExposureScaleDataSource
     : public HdTypedSampledDataSource<float>
@@ -292,15 +218,19 @@ UsdImagingDataSourceCamera::Get(const TfToken &name)
          name == UsdGeomTokens->verticalAperture ||
          name == UsdGeomTokens->horizontalApertureOffset ||
          name == UsdGeomTokens->verticalApertureOffset) {        
-        return _ScalingTypedSampledDataSource<float>::New(
-            HdTypedSampledDataSource<float>::Cast(dataSource),
-            float(GfCamera::APERTURE_UNIT));
+        return HdConvertTypedSampledDataSource<
+                float, float,
+                &_ScaleByApertureUnit>(
+            HdTypedSampledDataSource<float>::Cast(dataSource));
     } else if (name == UsdGeomTokens->focalLength) {
-        return _ScalingTypedSampledDataSource<float>::New(
-            HdTypedSampledDataSource<float>::Cast(dataSource),
-            float(GfCamera::FOCAL_LENGTH_UNIT));
+        return HdConvertTypedSampledDataSource<
+                float, float,
+                &_ScaleByFocalLengthUnit>(
+            HdTypedSampledDataSource<float>::Cast(dataSource));
     } else if (name == UsdGeomTokens->clippingPlanes) {
-        return _Vec4fArrayToVec4dArrayDataSource::New(
+        return HdConvertTypedSampledDataSource<
+                VtArray<GfVec4f>, VtArray<GfVec4d>,
+                &_ConvertVec4fArrayToVec4dArray>(
             HdTypedSampledDataSource<VtArray<GfVec4f>>::Cast(dataSource));
     }
     
