@@ -581,12 +581,6 @@ bool Usd_ClipSet::ContainsValueForAttribute(const SdfPath& path) const
             && attrVariability == SdfVariabilityVarying) {
             return true;
         }
-        if (manifestClip->HasField(path, SdfFieldKeys->TimeSamples)) {
-            // Manifests are special in that attr.timeSamples = {}
-            // indicates the attribute is backed by time samples in clips.
-            // This is not the case in any other usd file.
-            return true;
-        }
     }
     return false;
 }
@@ -603,9 +597,12 @@ bool Usd_ClipSet::ContainsTimeSamplesForAttribute(const SdfPath& path) const
     // time samples as is done in all other usd file syntax.
     const bool hasTimeSamples = manifestClip->HasField(
         path, SdfFieldKeys->TimeSamples);
-    const bool hasSpline = manifestClip->HasAuthoredSpline(path);
-
-    return _TimeSamplesWins(hasTimeSamples, hasSpline);
+    if (hasTimeSamples) {
+        return true;
+    }
+    // If no spline is authored in the manifest, the value by
+    // default is treated as coming from time samples.
+    return !manifestClip->HasAuthoredSpline(path);
 }
 
 bool Usd_ClipSet::ContainsSplineForAttribute(const SdfPath& path) const
@@ -618,11 +615,13 @@ bool Usd_ClipSet::ContainsSplineForAttribute(const SdfPath& path) const
     // Note that the manifest clip considers empty authored time samples
     // as indicating presence of time samples, instead of ignoring empty
     // time samples as is done in all other usd file syntax.
-    const bool hasTimeSamples = manifestClip->HasField(
-            path, SdfFieldKeys->TimeSamples);
-    const bool hasSpline = manifestClip->HasAuthoredSpline(path);
-    
-    return _SplineWins(hasTimeSamples, hasSpline);
+    if (!manifestClip->HasAuthoredSpline(path)) {
+        return false;
+    }
+
+    // Splines only win if spline is authored in the manifest
+    // in absence of time samples annotations
+    return !manifestClip->HasField(path, SdfFieldKeys->TimeSamples);
 }
 
 bool

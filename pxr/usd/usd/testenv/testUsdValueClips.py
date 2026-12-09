@@ -2667,6 +2667,14 @@ class TestUsdValueClips(unittest.TestCase):
             Gf.Interval.GetFullInterval()), [0.0, 1.0, 2.0, 3.0])
         self.CheckTimeSamples(inManifestNotInClip)
 
+        # This attribute is in the manifest and in the clip, but isn't
+        # declared outside of the clipSet in the reference. The
+        # attribute does not exist, because clips do not contribute
+        # topology.
+        prim = stage.GetPrimAtPath("/WithManifestClip")
+        inManifestAndInClipNotInRef = prim.GetAttribute('inManifestAndInClipNotInRef')
+        self.assertFalse(inManifestAndInClipNotInRef.IsValid())
+
     def test_ClipManifestFallback(self):
         """Verifies fallback values from manifest when a clip does not
         have values for an attribute that is in the manifest."""
