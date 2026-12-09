@@ -269,6 +269,20 @@
                             "position": "firstAfter"
                         }
                     },
+                    "HdPrman_BackPlateSceneIndexPlugin" : {
+                        "bases": ["HdSceneIndexPlugin"],
+                        "loadWithRenderer" : ["RenderMan RIS", "RenderMan XPU", "RenderMan XPU - CPU", "RenderMan XPU - GPU"],
+                        "priority": 0,
+                        "displayName": "Scene Index to convert back plates into meshes and materials.",
+
+                        # phase=2, InsertionOrderAtStart
+                        "tags": ["hdPrman:phase2"],
+                        "ordering": {
+                            "after": "hdPrman:phase1",
+                            "before": ["hdPrman:phase3", "hdPrman:motionBlur"],
+                            "position": "firstAfter"
+                        }
+                    },
                     "HdPrman_Renderer2SceneIndexPlugin" : {
                         "bases": ["HdSceneIndexPlugin"],
                         "loadWithRenderer" : ["RenderMan RIS", "RenderMan XPU", "RenderMan XPU - CPU", "RenderMan XPU - GPU"],

@@ -20,8 +20,10 @@
 #include "pxr/base/tf/token.h"
 #include "pxr/base/vt/typeHeaders.h"
 
-#include <vector>
 PXR_NAMESPACE_OPEN_SCOPE
+
+TF_DEFINE_PUBLIC_TOKENS(HdsiBackPlateSceneIndexTokens,
+    HDSI_BACK_PLATE_SCENE_INDEX_TOKENS);
 
 TF_DEFINE_PRIVATE_TOKENS(_backPlatePrimsTokens,
     (mesh)

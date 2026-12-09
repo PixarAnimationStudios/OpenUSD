@@ -45,18 +45,6 @@ TF_DEFINE_PRIVATE_TOKENS(_materialNodeNamesTokens,
     (UnlitSurface)
 );
 
-TF_DEFINE_PRIVATE_TOKENS(_backPlateAttrTokens,
-    (image)
-    (alphaImage)
-    (depthImage)
-    (power)
-    (slope)
-    (offset)
-    (depthMinOffset)
-    (depthNormalizingFactor)
-    (depthCameraSpaceOffset)
-);
-
 TF_DEFINE_PRIVATE_TOKENS(_materialNodeParamsTokens,
     (rgb)
     (r)
@@ -116,7 +104,11 @@ public:
     using HdsiBackPlateSceneIndex::_GetBackPlateSchema;
     using HdsiBackPlateSceneIndex::_GetDefaultTypedValue;
     using HdsiBackPlateSceneIndex::_ComputeEffectiveDimensions;
-    using HdsiBackPlateSceneIndex::_ComputeLocalXform; 
+    using HdsiBackPlateSceneIndex::_ComputeLocalXform;
+    using _AssetPathDataSource = HdsiBackPlateSceneIndex::_AssetPathDataSource;
+    using _ColorGradingDataSource = 
+        HdsiBackPlateSceneIndex::_ColorGradingDataSource;
+    using _DepthVarDataSource = HdsiBackPlateSceneIndex::_DepthVarDataSource;
 
 protected:
     HdSt_BackPlateSceneIndex(
@@ -144,207 +136,6 @@ int _GetPlateSubdiv(bool hasDepth)
 {
     return hasDepth ? _depthPlateSubdivs : _flatPlateSubdivs; 
 }
-
-class _AssetPathDataSource : public HdAssetPathDataSource 
-{
-public:
-    HD_DECLARE_DATASOURCE(_AssetPathDataSource);
-
-    VtValue GetValue(Time t) override {
-        return VtValue(GetTypedValue(t));
-    }
-
-    SdfAssetPath GetTypedValue(Time shutterOffset) override {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        SdfAssetPath assetPath;
-        if (!HdSt_BackPlateSceneIndex::_GetDefaultTypedValue(
-                _GetAssetType(backPlate), shutterOffset, &assetPath)){
-            return SdfAssetPath();
-        };
-        return assetPath;
-    }
-
-    bool GetContributingSampleTimesForInterval(
-            Time startTime, Time endTime,
-            std::vector<Time> *outSampleTimes) override
-    {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        HdSampledDataSourceHandle source = _GetAssetType(backPlate);
-        if (!source) {
-            return false;
-        }
-        return source->GetContributingSampleTimesForInterval(
-            startTime, endTime, outSampleTimes);
-    }
-
-private:
-    _AssetPathDataSource(TfToken const &instanceName,
-                        TfToken const & assetType,
-                        HdContainerDataSourceHandle const &primDS)
-    : _instanceName(instanceName)
-    , _assetType(assetType)
-    , _primDS(primDS){}
-
-    HdAssetPathDataSourceHandle 
-    _GetAssetType(HdBackPlateSchema const &backPlate) const {
-        if (_assetType == _backPlateAttrTokens->image) {
-            return backPlate.GetImage();
-        }
-        if (_assetType == _backPlateAttrTokens->depthImage) {
-            return backPlate.GetDepthImage();
-        }
-        if (_assetType == _backPlateAttrTokens->alphaImage) {
-            return backPlate.GetAlphaImage();
-        }
-        return nullptr;
-    }
-
-    TfToken const _instanceName;
-    TfToken const _assetType;
-    HdContainerDataSourceHandle const _primDS;
-};
-
-class _DepthVarDataSource : public HdFloatDataSource 
-{
-public:
-    HD_DECLARE_DATASOURCE(_DepthVarDataSource);
-
-    VtValue GetValue(Time t) override {
-        return VtValue(GetTypedValue(t));
-    }
-
-    float GetTypedValue(Time shutterOffset) override {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        float result(0.0);
-        // if _type is depthNormalizingFactor we change the default to 1.0.
-        if (_type == _backPlateAttrTokens->depthNormalizingFactor) {
-            result = 1.0;
-        }
-
-        if (!HdSt_BackPlateSceneIndex::_GetDefaultTypedValue(
-                _GetVarType(backPlate), shutterOffset, &result)) {
-            return result;
-        }
-        return result;
-    }
-
-    bool GetContributingSampleTimesForInterval(
-            Time startTime, Time endTime,
-            std::vector<Time> *outSampleTimes) override
-    {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        HdSampledDataSourceHandle source = _GetVarType(backPlate);
-        if (!source) {
-            return false;
-        }
-        return source->GetContributingSampleTimesForInterval(
-            startTime, endTime, outSampleTimes);
-    }
-
-private:
-    _DepthVarDataSource(TfToken const &instanceName,
-                        TfToken const & type,
-                        HdContainerDataSourceHandle const &primDS)
-    : _instanceName(instanceName)
-    , _type(type)
-    , _primDS(primDS){}
-
-    HdFloatDataSourceHandle 
-    _GetVarType(HdBackPlateSchema const &backPlate) const {
-        if (_type == _backPlateAttrTokens->depthMinOffset) {
-            return backPlate.GetDepthMinOffset();
-        }
-        if (_type == _backPlateAttrTokens->depthNormalizingFactor) {
-            return backPlate.GetDepthNormalizingFactor();
-        }
-        if (_type == _backPlateAttrTokens->depthCameraSpaceOffset) {
-            return backPlate.GetDepthCameraSpaceOffset();
-        }
-        
-        return nullptr;
-    }
-
-    TfToken const _instanceName;
-    TfToken const _type;
-    HdContainerDataSourceHandle const _primDS;
-};
-
-class _ColorGradingDataSource : public HdVec3fDataSource 
-{
-public:
-    HD_DECLARE_DATASOURCE(_ColorGradingDataSource);
-
-    VtValue GetValue(Time t) override {
-        return VtValue(GetTypedValue(t));
-    }
-
-    GfVec3f GetTypedValue(Time shutterOffset) override {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        GfVec3f result(0.0);
-        // if _type is offset we leave the default as (0, 0, 0).
-        if (_type == _backPlateAttrTokens->slope || 
-            _type == _backPlateAttrTokens->power) {
-            result = GfVec3f(1.0);
-        }
-
-        if (!HdSt_BackPlateSceneIndex::_GetDefaultTypedValue(
-                _GetLumaSource(backPlate), shutterOffset, &result)) {
-            return result;
-        }
-        return result;
-    }
-
-    bool GetContributingSampleTimesForInterval(
-            Time startTime, Time endTime,
-            std::vector<Time> *outSampleTimes) override
-    {
-        HdBackPlateSchema backPlate = 
-            HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
-        HdSampledDataSourceHandle source = _GetLumaSource(backPlate);
-        if (!source) {
-            return false;
-        }
-        return source->GetContributingSampleTimesForInterval(
-            startTime, endTime, outSampleTimes);
-    }
-
-private:
-    _ColorGradingDataSource(TfToken const &instanceName,
-                            TfToken const & type,
-                            HdContainerDataSourceHandle const &primDS)
-    : _instanceName(instanceName)
-    , _type(type)
-    , _primDS(primDS){}
-
-    HdVec3fDataSourceHandle 
-    _GetLumaSource(HdBackPlateSchema const &backPlate) const {
-        if (_type == _backPlateAttrTokens->offset) {
-            return backPlate.GetLumaOffset();
-        }
-        if (_type == _backPlateAttrTokens->slope) {
-            return backPlate.GetLumaSlope();
-        }
-        if (_type == _backPlateAttrTokens->power) {
-            return backPlate.GetLumaPower();
-        }
-        return nullptr;
-    }
-
-    TfToken const _instanceName;
-    TfToken const _type;
-    HdContainerDataSourceHandle const _primDS;
-};
 
 class _PointsValueDataSource : public HdVec3fArrayDataSource
 {
@@ -446,7 +237,7 @@ public:
             HdXformSchema::GetFromParent(_primDS);
         HdBackPlateSchema backPlate = 
             HdSt_BackPlateSceneIndex::_GetBackPlateSchema(_instanceName, 
-                                                         _primDS);
+                                                          _primDS);
         HdSampledDataSourceHandle sources[] = {
             cam.GetFocusDistance(),
             backPlate.GetTranslateTweak(),
@@ -719,11 +510,16 @@ _BuildMaterialNetworkDataSource (
         _materialNodeParamsTokens->st, 
         _materialNodeParamsTokens->wrapS, 
         _materialNodeParamsTokens->wrapT };
-    _AssetPathDataSource::Handle assetPathDs = _AssetPathDataSource::New(
-        appliedInstanceName, _backPlateAttrTokens->image, primDS);
-    _AssetPathDataSource::Handle depthAssetPathDs = 
-        _AssetPathDataSource::New(
-            appliedInstanceName, _backPlateAttrTokens->depthImage, primDS);
+    HdAssetPathDataSource::Handle assetPathDs = 
+        HdSt_BackPlateSceneIndex::_AssetPathDataSource::New(
+            appliedInstanceName,
+            HdsiBackPlateSceneIndexTokens->image,
+            primDS);
+    HdAssetPathDataSource::Handle depthAssetPathDs = 
+        HdSt_BackPlateSceneIndex::_AssetPathDataSource::New(
+            appliedInstanceName,
+            HdsiBackPlateSceneIndexTokens->depthImage,
+            primDS);
     HdDataSourceBaseHandle texParams[] = {
         HdMaterialNodeParameterSchema::Builder()
             .SetValue(assetPathDs)
@@ -812,49 +608,49 @@ _BuildMaterialNetworkDataSource (
         surfaceConnection, depthConnection, opacityConnection
     };
     static const TfToken usdUnlitSurfaceParamNames[] = {
-        _backPlateAttrTokens->offset,
-        _backPlateAttrTokens->slope,
-        _backPlateAttrTokens->power,
-        _backPlateAttrTokens->depthMinOffset,
-        _backPlateAttrTokens->depthNormalizingFactor,
-        _backPlateAttrTokens->depthCameraSpaceOffset,
+        HdsiBackPlateSceneIndexTokens->offset,
+        HdsiBackPlateSceneIndexTokens->slope,
+        HdsiBackPlateSceneIndexTokens->power,
+        HdsiBackPlateSceneIndexTokens->depthMinOffset,
+        HdsiBackPlateSceneIndexTokens->depthNormalizingFactor,
+        HdsiBackPlateSceneIndexTokens->depthCameraSpaceOffset,
         _materialNodeParamsTokens->opacity
     };
     const HdDataSourceBaseHandle usdUnlitSurfaceParams[] = {
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_ColorGradingDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_ColorGradingDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->offset, 
+                HdsiBackPlateSceneIndexTokens->offset, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_ColorGradingDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_ColorGradingDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->slope, 
+                HdsiBackPlateSceneIndexTokens->slope, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_ColorGradingDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_ColorGradingDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->power, 
+                HdsiBackPlateSceneIndexTokens->power, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_DepthVarDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_DepthVarDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->depthMinOffset, 
+                HdsiBackPlateSceneIndexTokens->depthMinOffset, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_DepthVarDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_DepthVarDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->depthNormalizingFactor, 
+                HdsiBackPlateSceneIndexTokens->depthNormalizingFactor, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()
-            .SetValue(_DepthVarDataSource::New(
+            .SetValue(HdSt_BackPlateSceneIndex::_DepthVarDataSource::New(
                 appliedInstanceName, 
-                _backPlateAttrTokens->depthCameraSpaceOffset, 
+                HdsiBackPlateSceneIndexTokens->depthCameraSpaceOffset, 
                 primDS))
             .Build(),
         HdMaterialNodeParameterSchema::Builder()

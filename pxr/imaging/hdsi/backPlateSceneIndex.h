@@ -12,11 +12,34 @@
 #include "pxr/imaging/hd/backPlateSchema.h"
 #include "pxr/imaging/hd/cameraSchema.h"
 #include "pxr/imaging/hd/filteringSceneIndex.h"
+#include "pxr/base/tf/staticTokens.h"
+#include "pxr/imaging/hd/dataSource.h"
+#include "pxr/imaging/hd/dataSourceTypeDefs.h"
+
+#include "pxr/base/gf/vec3f.h"
+#include "pxr/base/tf/token.h"
+#include "pxr/base/vt/value.h"
+#include "pxr/usd/sdf/assetPath.h"
 
 #include <unordered_set>
+#include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
- 
+
+#define HDSI_BACK_PLATE_SCENE_INDEX_TOKENS \
+    (image)                                \
+    (alphaImage)                           \
+    (depthImage)                           \
+    (power)                                \
+    (slope)                                \
+    (offset)                               \
+    (depthMinOffset)                       \
+    (depthNormalizingFactor)               \
+    (depthCameraSpaceOffset)
+
+TF_DECLARE_PUBLIC_TOKENS(HdsiBackPlateSceneIndexTokens, HDSI_API,
+    HDSI_BACK_PLATE_SCENE_INDEX_TOKENS);
+
 TF_DECLARE_WEAK_AND_REF_PTRS(HdsiBackPlateSceneIndex);
 
 /// \class HdsiBackPlateSceneIndex
@@ -106,6 +129,199 @@ protected:
     HDSI_API
     HdsiBackPlateSceneIndex(
         const HdSceneIndexBaseRefPtr &inputSceneIndex);
+
+    class _AssetPathDataSource : public HdAssetPathDataSource
+    {
+    public:
+        HD_DECLARE_DATASOURCE(_AssetPathDataSource);
+
+        VtValue GetValue(Time t) override {
+            return VtValue(GetTypedValue(t));
+        }
+
+        SdfAssetPath GetTypedValue(Time shutterOffset) override {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            SdfAssetPath assetPath;
+            if (!_GetDefaultTypedValue(
+                    _GetAssetType(backPlate), shutterOffset, &assetPath)){
+                return SdfAssetPath();
+            };
+            return assetPath;
+        }
+
+        bool GetContributingSampleTimesForInterval(
+                Time startTime, Time endTime,
+                std::vector<Time> *outSampleTimes) override
+        {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            HdSampledDataSourceHandle source = _GetAssetType(backPlate);
+            if (!source) {
+                return false;
+            }
+            return source->GetContributingSampleTimesForInterval(
+                startTime, endTime, outSampleTimes);
+        }
+
+    private:
+        _AssetPathDataSource(TfToken const &instanceName,
+                            TfToken const & assetType,
+                            HdContainerDataSourceHandle const &primDS)
+        : _instanceName(instanceName)
+        , _assetType(assetType)
+        , _primDS(primDS){}
+
+        HdAssetPathDataSourceHandle 
+        _GetAssetType(HdBackPlateSchema const &backPlate) const {
+            if (_assetType == HdsiBackPlateSceneIndexTokens->image) {
+                return backPlate.GetImage();
+            }
+            if (_assetType == HdsiBackPlateSceneIndexTokens->depthImage) {
+                return backPlate.GetDepthImage();
+            }
+            if (_assetType == HdsiBackPlateSceneIndexTokens->alphaImage) {
+                return backPlate.GetAlphaImage();
+            }
+            return nullptr;
+        }
+
+        TfToken const _instanceName;
+        TfToken const _assetType;
+        HdContainerDataSourceHandle const _primDS;
+    };
+
+    class _DepthVarDataSource : public HdFloatDataSource 
+    {
+    public:
+        HD_DECLARE_DATASOURCE(_DepthVarDataSource);
+
+        VtValue GetValue(Time t) override {
+            return VtValue(GetTypedValue(t));
+        }
+
+        float GetTypedValue(Time shutterOffset) override {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            float result(0.0);
+            // if _type is depthNormalizingFactor we change the default to 1.0.
+            if (_type == 
+                HdsiBackPlateSceneIndexTokens->depthNormalizingFactor) {
+                result = 1.0;
+            }
+
+            _GetDefaultTypedValue(
+                 _GetVarType(backPlate), shutterOffset, &result);
+            return result;
+        }
+
+        bool GetContributingSampleTimesForInterval(
+                Time startTime, Time endTime,
+                std::vector<Time> *outSampleTimes) override
+        {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            HdSampledDataSourceHandle source = _GetVarType(backPlate);
+            if (!source) {
+                return false;
+            }
+            return source->GetContributingSampleTimesForInterval(
+                startTime, endTime, outSampleTimes);
+        }
+
+    private:
+        _DepthVarDataSource(TfToken const &instanceName,
+                            TfToken const & type,
+                            HdContainerDataSourceHandle const &primDS)
+        : _instanceName(instanceName)
+        , _type(type)
+        , _primDS(primDS){}
+
+        HdFloatDataSourceHandle 
+        _GetVarType(HdBackPlateSchema const &backPlate) const {
+            if (_type == HdsiBackPlateSceneIndexTokens->depthMinOffset) {
+                return backPlate.GetDepthMinOffset();
+            }
+            if (_type == 
+                    HdsiBackPlateSceneIndexTokens->depthNormalizingFactor) {
+                return backPlate.GetDepthNormalizingFactor();
+            }
+            if (_type == 
+                    HdsiBackPlateSceneIndexTokens->depthCameraSpaceOffset) {
+                return backPlate.GetDepthCameraSpaceOffset();
+            }
+            return nullptr;
+        }
+
+        TfToken const _instanceName;
+        TfToken const _type;
+        HdContainerDataSourceHandle const _primDS;
+    };
+
+    class _ColorGradingDataSource : public HdVec3fDataSource 
+    {
+    public:
+        HD_DECLARE_DATASOURCE(_ColorGradingDataSource);
+
+        VtValue GetValue(Time t) override {
+            return VtValue(GetTypedValue(t));
+        }
+
+        GfVec3f GetTypedValue(Time shutterOffset) override {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            GfVec3f result(0.0);
+            // if _type is offset we leave the default as (0, 0, 0).
+            if (_type == HdsiBackPlateSceneIndexTokens->slope || 
+                _type == HdsiBackPlateSceneIndexTokens->power) {
+                result = GfVec3f(1.0);
+            }
+
+            _GetDefaultTypedValue(
+                _GetLumaSource(backPlate), shutterOffset, &result);
+            return result;
+        }
+
+        bool GetContributingSampleTimesForInterval(
+                Time startTime, Time endTime,
+                std::vector<Time> *outSampleTimes) override
+        {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            HdSampledDataSourceHandle source = _GetLumaSource(backPlate);
+            if (!source) {
+                return false;
+            }
+            return source->GetContributingSampleTimesForInterval(
+                startTime, endTime, outSampleTimes);
+        }
+
+    private:
+        _ColorGradingDataSource(TfToken const &instanceName,
+                                TfToken const & type,
+                                HdContainerDataSourceHandle const &primDS)
+        : _instanceName(instanceName)
+        , _type(type)
+        , _primDS(primDS){}
+
+        HdVec3fDataSourceHandle 
+        _GetLumaSource(HdBackPlateSchema const &backPlate) const {
+            if (_type == HdsiBackPlateSceneIndexTokens->offset) {
+                return backPlate.GetLumaOffset();
+            }
+            if (_type == HdsiBackPlateSceneIndexTokens->slope) {
+                return backPlate.GetLumaSlope();
+            }
+            if (_type == HdsiBackPlateSceneIndexTokens->power) {
+                return backPlate.GetLumaPower();
+            }
+            return nullptr;
+        }
+
+        TfToken const _instanceName;
+        TfToken const _type;
+        HdContainerDataSourceHandle const _primDS;
+    };
 
 private:
     void

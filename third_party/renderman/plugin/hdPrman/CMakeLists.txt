@@ -184,6 +184,7 @@ pxr_plugin(${PXR_PACKAGE}
         ${optionalPublicClasses}
 
     PRIVATE_CLASSES
+        backPlateSceneIndexPlugin
         cameraContext
         debugUtil
         extComputationPrimvarPruningSceneIndexPlugin
