@@ -35,7 +35,6 @@ pxr_library(pcp
         layerStackIdentifier
         mapExpression
         mapFunction
-        namespaceEdits
         node
         pathTranslation
         primIndex
