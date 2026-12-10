@@ -99,6 +99,7 @@ EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
             Connections<int>(_tokens->computeConstant)
         );
 
+    // 'emptyAttr' has a builtin expression that always yields an empty value.
     self.AttributeExpression(_tokens->emptyAttr)
         .Callback<std::string>([](const VdfContext &ctx) -> void {
             ctx.SetEmptyOutput();
@@ -171,9 +172,9 @@ TestAttributeConnections()
             "attr value");
     }
 
-    // Add a connection to an existing attribute. The value of the connected 
-    // attribute is ignored, and the computed result is the resolved value of 
-    // the owning attribute 'attr'. 
+    // Add a connection to an existing attribute. The connection to the
+    // nonexistent 'attr2' is ignored, so 'attr3' is the single valid
+    // connection. Therefore, the computed value of 'attr' is that of 'attr3'.
     attr.AddConnection(SdfPath("/Prim.attr3"));
     VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
     {
@@ -182,11 +183,11 @@ TestAttributeConnections()
         TF_AXIOM(v.IsHolding<std::string>());
         ASSERT_EQ(
             v.Get<std::string>(),
-            "attr value");
+            "attr3 value");
     }
 
-    // Remove the connection that targets attr2, s.t. the single remaining 
-    // valid connection owned by 'attr' provides its computed value.
+    // Remove the connection that targets attr2. The single remaining
+    // connection still provides the computed value of 'attr'.
     attr.RemoveConnection(SdfPath("/Prim.attr2"));
     TF_AXIOM(request.IsValid());
     VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
@@ -240,16 +241,91 @@ TestAttributeConnections()
     TF_AXIOM(arrayAttr.IsValid());
 
     attr.AddConnection(SdfPath("/Prim.array"));
-    // This is an unsupported case, so the computed value is the resolved value 
-    // of 'attr'.
+    // The sole valid target has a different type, so the connection is
+    // ambiguous and the computed value is empty.
     {
+        ExecUsdCacheView view = execSystem.Compute(request);
+        TF_AXIOM(view.Get(0).IsEmpty());
+    }
+}
+
+// Tests which computeValue definition is selected for various combinations of
+// connection targets.
+//
+static void
+TestMultipleConnections()
+{
+    const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+    layer->ImportFromString(R"usd(#usda 1.0
+        def TestAdHocTyped "Prim" {
+            string attr = "attr value"
+            string a = "a value"
+            string b = "b value"
+            string[] array = ["array value"]
+        }
+        def TestAdHocTyped "Inactive" (active = false) {
+            string c = "c value"
+        }
+    )usd");
+    const UsdStageConstRefPtr usdStage = UsdStage::Open(layer);
+    TF_AXIOM(usdStage);
+
+    ExecUsdSystem execSystem(usdStage);
+
+    UsdAttribute attr = usdStage->GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(attr.IsValid());
+
+    ExecUsdRequest request = execSystem.BuildRequest(
+        {{attr, ExecBuiltinComputations->computeValue}});
+    TF_AXIOM(request.IsValid());
+    execSystem.PrepareRequest(request);
+
+    const auto computeString = [&]() {
         ExecUsdCacheView view = execSystem.Compute(request);
         VtValue v = view.Get(0);
         TF_AXIOM(v.IsHolding<std::string>());
-        ASSERT_EQ(
-            v.Get<std::string>(),
-            "attr value");
-    }
+        return v.Get<std::string>();
+    };
+    const auto computeIsEmpty = [&]() {
+        ExecUsdCacheView view = execSystem.Compute(request);
+        return view.Get(0).IsEmpty();
+    };
+
+    // No connections: resolved value.
+    ASSERT_EQ(computeString(), "attr value");
+
+    // One connection to an inactive prim's attribute and one valid connection:
+    // the invalid target is ignored.
+    attr.AddConnection(SdfPath("/Inactive.c"));
+    ASSERT_EQ(computeString(), "attr value");
+    attr.AddConnection(SdfPath("/Prim.a"));
+    ASSERT_EQ(computeString(), "a value");
+
+    // Two valid connections: empty.
+    attr.AddConnection(SdfPath("/Prim.b"));
+    TF_AXIOM(computeIsEmpty());
+
+    // Back to one valid connection.
+    attr.RemoveConnection(SdfPath("/Prim.a"));
+    ASSERT_EQ(computeString(), "b value");
+
+    // A valid same-type connection plus a valid other-type connection: empty.
+    attr.AddConnection(SdfPath("/Prim.array"));
+    TF_AXIOM(computeIsEmpty());
+
+    // Remove the previously added connection: return to previous value.
+    attr.RemoveConnection(SdfPath("/Prim.array"));
+    ASSERT_EQ(computeString(), "b value");
+
+    // A valid prim target counts as a valid connection: empty.
+    attr.AddConnection(SdfPath("/Prim"));
+    TF_AXIOM(computeIsEmpty());
+    attr.RemoveConnection(SdfPath("/Prim.b"));
+    TF_AXIOM(computeIsEmpty());
+
+    // Only the invalid target remains: resolved value.
+    attr.RemoveConnection(SdfPath("/Prim"));
+    ASSERT_EQ(computeString(), "attr value");
 }
 
 // Tests that Connections inputs omit input values from targeted objects if
@@ -451,6 +527,7 @@ int main()
     TestExecUsdSchemasRegisterPlugin();
 
     TestAttributeConnections();
+    TestMultipleConnections();
     TestConnectionsComputationNotFound();
     TestIncomingConnections();
     TestDisconnectedValueKeys();
