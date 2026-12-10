@@ -60,15 +60,16 @@ target_link_libraries(
 target_sources(
     workTaskflowExample
     PRIVATE
-        detachedTask.cpp
         dispatcher.cpp
+        executor.cpp
+        threadLimits.cpp
     PUBLIC
         FILE_SET HEADERS
             FILES
                 api.h
                 detachedTask.h
                 dispatcher.h
-                executorStack.h
+                executor.h
                 impl.h
                 loops.h
                 reduce.h

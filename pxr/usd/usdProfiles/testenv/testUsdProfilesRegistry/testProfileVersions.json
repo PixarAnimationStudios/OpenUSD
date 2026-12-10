@@ -45,10 +45,6 @@
                     "CapabilityStyles": {
                         "core": "fill:#cce5ff,stroke:#004085",
                         "profile": "fill:#d4edda,stroke:#155724"
-                    },
-                    "CapabilityGroups": {
-                        "Capabilities": {"label": "Capabilities", "order": 1},
-                        "Profiles": {"label": "Profiles", "order": 2}
                     }
                 }
             },

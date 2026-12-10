@@ -70,7 +70,8 @@ TF_DECLARE_PUBLIC_TOKENS(HdPrmanRenderParamTokens,
     ((vblurInterpreting, "HdPrman_VblurInterpretingSceneIndexPlugin")) \
     ((velocityMotion,    "HdPrman_VelocityMotionResolvingSceneIndexPlugin")) \
     ((worldOffset,      "HdPrman_WorldOffsetSceneIndexPlugin")) \
-    ((particleFieldConversion, "HdPrman_ParticleFieldConversionSceneIndexPlugin"))
+    ((particleFieldConversion, "HdPrman_ParticleFieldConversionSceneIndexPlugin")) \
+    ((backPlate, "HdPrman_BackPlateSceneIndexPlugin"))
 
 TF_DECLARE_PUBLIC_TOKENS(HdPrmanPluginTokens, HD_PRMAN_PLUGIN_TOKENS);
 

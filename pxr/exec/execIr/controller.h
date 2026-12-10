@@ -47,7 +47,8 @@ class SdfAssetPath;
 /// values.
 /// 
 ///
-class ExecIrController : public UsdTyped
+class EXECIR_API_TYPE ExecIrController
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

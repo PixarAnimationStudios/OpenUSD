@@ -96,6 +96,12 @@ HgiGLShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
     return false;
 }
 
+bool
+HgiGLShaderSection::VisitWorkGroupLocalDeclarations(std::ostream &ss)
+{
+    return false;
+}
+
 HgiGLMacroShaderSection::HgiGLMacroShaderSection(
     const std::string &macroDeclaration,
     const std::string &macroComment)
@@ -271,6 +277,7 @@ void
 HgiGLTextureShaderSection::_WriteSamplerType(std::ostream &ss) const
 {
     if (_writable) {
+        ss << "coherent ";
         if (_textureType == HgiShaderTextureTypeArrayTexture) {
             ss << "image" << _dimensions << "DArray";
         } else if (_textureType == HgiShaderTextureTypeCubemapTexture) {
@@ -313,6 +320,13 @@ HgiGLTextureShaderSection::WriteType(std::ostream &ss) const
     _WriteSamplerType(ss); // e.g. sampler<N>D, isampler<N>D, usampler<N>D
 }
 
+void
+HgiGLTextureShaderSection::WriteIdentifier(std::ostream &ss) const
+{
+    ss << HgiGetTextureVariableName(
+        GetIdentifier(), _dimensions, _textureType, _writable);
+}
+
 bool
 HgiGLTextureShaderSection::VisitGlobalMemberDeclarations(std::ostream &ss)
 {
@@ -346,13 +360,13 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
 
     if (_arraySize > 0) {
         ss << "#define HgiGetSampler_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(index) ";
         WriteIdentifier(ss);
         ss << "[index]\n";
     } else {
         ss << "#define HgiGetSampler_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "() ";
         WriteIdentifier(ss);
         ss << "\n";
@@ -362,7 +376,7 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // Write a function that lets you write to the texture with 
         // HgiSet_texName(uv, data).
         ss << "void HgiSet_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << intCoordType << " uv, vec4 data) {\n";
         ss << "    ";
         ss << "imageStore(";
@@ -370,9 +384,20 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         ss << ", uv, data);\n";
         ss << "}\n";
 
+        // Write a function that lets you read from the texture with
+        // HgiGet_texName(uv, data).
+        ss << "vec4 HgiGet_";
+        ss << GetIdentifier();
+        ss << "(" << intCoordType << " uv) {\n";
+        ss << "    ";
+        ss << "return imageLoad(";
+        WriteIdentifier(ss);
+        ss << ", uv);\n";
+        ss << "}\n";
+
         // HgiGetSize_texName()
         ss << sizeType << " HgiGetSize_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "() {\n";
         ss << "    ";
         ss << "return imageSize(";
@@ -387,7 +412,7 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // HgiGet_texName(uv).
         _WriteSampledDataType(ss); // e.g., vec4, ivec4, uvec4
         ss << " HgiGet_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << arrayInput << floatCoordType << " uv) {\n";
         ss << "    ";
         _WriteSampledDataType(ss);
@@ -399,7 +424,7 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         
         // HgiGetSize_texName()
         ss << sizeType << " HgiGetSize_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << ((_arraySize > 0) ? "uint index" : "")  << ") {\n";
         ss << "    ";
         ss << "return textureSize(";
@@ -410,7 +435,7 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
         // HgiTextureLod_texName()
         _WriteSampledDataType(ss);
         ss << " HgiTextureLod_";
-        WriteIdentifier(ss);
+        ss << GetIdentifier();
         ss << "(" << arrayInput << floatCoordType << " coord, float lod) {\n";
         ss << "    ";
         ss << "return textureLod(";
@@ -423,7 +448,7 @@ HgiGLTextureShaderSection::VisitGlobalFunctionDefinitions(std::ostream &ss)
             _textureType != HgiShaderTextureTypeCubemapTexture) {
             _WriteSampledDataType(ss);
             ss << " HgiTexelFetch_";
-            WriteIdentifier(ss);
+            ss << GetIdentifier();
             ss << "(" << arrayInput << intCoordType << " coord) {\n";
             ss << "    ";
             _WriteSampledDataType(ss);
@@ -578,6 +603,40 @@ HgiGLInterstageBlockShaderSection::VisitGlobalMemberDeclarations(
     WriteBlockInstanceIdentifier(ss);
     WriteArraySize(ss);
     ss << ";\n";
+    return true;
+}
+
+HgiGLWorkGroupLocalShaderSection::HgiGLWorkGroupLocalShaderSection(
+    const std::string &identifier,
+    const std::string &type,
+    const std::string &arraySize)
+    : HgiGLShaderSection(identifier,
+                         HgiShaderSectionAttributeVector(),
+                         std::string(),
+                         std::string(),
+                         arraySize,
+                         std::string())
+    , _type(type)
+{
+}
+
+HgiGLWorkGroupLocalShaderSection::~HgiGLWorkGroupLocalShaderSection() = default;
+
+void
+HgiGLWorkGroupLocalShaderSection::WriteType(std::ostream& ss) const
+{
+    ss << _type;
+}
+
+bool HgiGLWorkGroupLocalShaderSection::VisitWorkGroupLocalDeclarations(std::ostream &ss)
+{
+    ss << "shared ";
+    WriteType(ss);
+    ss << " ";
+    WriteIdentifier(ss);
+    ss << GetArraySize();
+    ss << ";\n";
+
     return true;
 }
 

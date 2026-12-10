@@ -34,11 +34,14 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// first multiply B's frame numbers by 2, and then add 24.  The animation from 
 /// B as seen in A will take twice as long and start 24 frames later.
 ///
-/// Offsets are typically used in either sublayers or prim references. For more 
-/// information, see the SetSubLayerOffset() method of the SdfLayer class (the 
-/// subLayerOffsets property in Python), as well as the SetReference() and 
-/// GetReferenceLayerOffset() methods (the latter is the referenceLayerOffset 
-/// property in Python) of the SdfPrimSpec class.
+/// Offsets are typically used in either sublayers, references, or payloads. 
+/// For more information, see the 
+/// \ref SdfLayer::SetSubLayerOffset() "SetSubLayerOffset()" method of the 
+/// SdfLayer class (the subLayerOffsets property in Python), as well as the 
+/// \ref SdfReference::GetLayerOffset() "GetLayerOffset()" and
+/// \ref SdfReference::SetLayerOffset() "SetLayerOffset()" methods of the
+/// SdfReference class, and the same-named methods on SdfPayload (the
+/// layerOffset property in Python for both).
 ///
 class SdfLayerOffset
 {

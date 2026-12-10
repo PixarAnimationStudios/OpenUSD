@@ -46,7 +46,7 @@ VdfExecutionTypeRegistry::CheckForRegistration(
                        additionalErrorMsg ? additionalErrorMsg : "");
     }
 
-    tbb::spin_rw_mutex::scoped_lock lock(
+    TfSpinRWMutex::ScopedLock lock(
         self._fallbackMapMutex, /* write = */ false);
     if (self._fallbackMap.find(type) == self._fallbackMap.end()) {
         TF_FATAL_ERROR("No fallback value registered for \"%s\". %s",
@@ -81,7 +81,7 @@ VdfExecutionTypeRegistry::_InsertRegistration(TfType type, _Value &&fallback)
                        "unknown type");
     }
 
-    tbb::spin_rw_mutex::scoped_lock lock(
+    TfSpinRWMutex::ScopedLock lock(
         _fallbackMapMutex, /* write = */ true);
     const auto [it, emplaced] = _fallbackMap.emplace(type, std::move(fallback));
     return {it->second, emplaced};
@@ -90,7 +90,7 @@ VdfExecutionTypeRegistry::_InsertRegistration(TfType type, _Value &&fallback)
 const VdfExecutionTypeRegistry::_Value &
 VdfExecutionTypeRegistry::_GetFallback(TfType type) const
 {
-    tbb::spin_rw_mutex::scoped_lock lock(
+    TfSpinRWMutex::ScopedLock lock(
         _fallbackMapMutex, /* write = */ false);
     const std::map<TfType, _Value>::const_iterator iter =
         _fallbackMap.find(type);

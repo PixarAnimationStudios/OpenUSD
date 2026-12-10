@@ -49,7 +49,8 @@ class SdfAssetPath;
 /// number of particles in the field. If no positions attribute is
 /// provided then the ParticleField has no particles.
 ///
-class UsdVolParticleFieldPositionAttributeAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldPositionAttributeAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

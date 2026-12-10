@@ -1,0 +1,15 @@
+{
+    "Plugins": [
+        {
+            "Type": "python",
+            "Name": "lateValidatorPlugin",
+            "Info": {
+                "Validators": {
+                    "LateStageValidator": {
+                        "doc": "Stage validator from a late-registered plugin."
+                    }
+                }
+            }
+        }
+    ]
+}

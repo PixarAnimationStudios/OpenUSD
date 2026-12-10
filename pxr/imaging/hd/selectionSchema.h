@@ -31,11 +31,17 @@
 PXR_NAMESPACE_OPEN_SCOPE
 
 // --(BEGIN CUSTOM CODE: Declares)--
+class HdGeomSubsetSchema;
 // --(END CUSTOM CODE: Declares)--
 
 #define HD_SELECTION_SCHEMA_TOKENS \
-    (fullySelected) \
+    (includeNamespaceDescendants) \
     (nestedInstanceIndices) \
+    (geomSubset) \
+    (style) \
+    (pointColor) \
+    (select) \
+    (locate) \
 
 TF_DECLARE_PUBLIC_TOKENS(HdSelectionSchemaTokens, HD_API,
     HD_SELECTION_SCHEMA_TOKENS);
@@ -62,13 +68,42 @@ public:
     /// \name Member accessor
     /// @{
 
+    /// If true, namespace descendants of this prim are also considered to be
+    /// selected. If a namespace descendant is an instance (that is a prim
+    /// with HdInstanceSchema::GetFromParent(dataSource).IsValid()), the
+    /// client resolving the selection needs to select the respective instance
+    /// index for the respective prototype and continue namespace traversal
+    /// from the respective prototype. Vice versa, if a namespace descendant
+    /// is a prototype root (that is its instancedBy:prototypeRoots data
+    /// source contains it), it should only be considered selected if the
+    /// corresponding instancer has no instance locations. Similarly, if a
+    /// namespace descendant is an instancer, traversal should either continue
+    /// with its prototypes or stop if the instancer has instance locations.
     HD_API
-    HdBoolDataSourceHandle GetFullySelected() const;
+    HdBoolDataSourceHandle GetIncludeNamespaceDescendants() const;
 
-    /// Starting with the outer most, list for each nesting level of
-    /// instancing what instances are selected.
+    /// Present if this prim has an instanced by schema pointing to an
+    /// instancer. Indicates what instances of this prim are selected. For
+    /// nested instancing, the vector starts with the outer most instancer.
     HD_API
-    HdInstanceIndicesVectorSchema GetNestedInstanceIndices() const; 
+    HdInstanceIndicesVectorSchema GetNestedInstanceIndices() const;
+
+    /// If defined, only the specified subset such as a subset of vertices is
+    /// selected rather than the entire prim. Corresponds to
+    /// elements/edges/points in Hydra 1.0 HdSelection.
+    HD_API
+    HdGeomSubsetSchema GetGeomSubset() const;
+
+    /// Style to display the selection. "select" for active selection and
+    /// "locate" for rollover selection. Corresponds to highlight mode in
+    /// Hydra 1.0 HdSelection.
+    HD_API
+    HdTokenDataSourceHandle GetStyle() const;
+
+    /// Special handling for points: a user can specify a color for selected
+    /// points. The color is in the renderer's working color space.
+    HD_API
+    HdVec4fDataSourceHandle GetPointColor() const; 
 
     /// @} 
 
@@ -85,8 +120,11 @@ public:
     HD_API
     static HdContainerDataSourceHandle
     BuildRetained(
-        const HdBoolDataSourceHandle &fullySelected,
-        const HdVectorDataSourceHandle &nestedInstanceIndices
+        const HdBoolDataSourceHandle &includeNamespaceDescendants,
+        const HdVectorDataSourceHandle &nestedInstanceIndices,
+        const HdContainerDataSourceHandle &geomSubset,
+        const HdTokenDataSourceHandle &style,
+        const HdVec4fDataSourceHandle &pointColor
     );
 
     /// \class HdSelectionSchema::Builder
@@ -99,21 +137,43 @@ public:
     {
     public:
         HD_API
-        Builder &SetFullySelected(
-            const HdBoolDataSourceHandle &fullySelected);
+        Builder &SetIncludeNamespaceDescendants(
+            const HdBoolDataSourceHandle &includeNamespaceDescendants);
         HD_API
         Builder &SetNestedInstanceIndices(
             const HdVectorDataSourceHandle &nestedInstanceIndices);
+        HD_API
+        Builder &SetGeomSubset(
+            const HdContainerDataSourceHandle &geomSubset);
+        HD_API
+        Builder &SetStyle(
+            const HdTokenDataSourceHandle &style);
+        HD_API
+        Builder &SetPointColor(
+            const HdVec4fDataSourceHandle &pointColor);
 
         /// Returns a container data source containing the members set thus far.
         HD_API
         HdContainerDataSourceHandle Build();
 
     private:
-        HdBoolDataSourceHandle _fullySelected;
+        HdBoolDataSourceHandle _includeNamespaceDescendants;
         HdVectorDataSourceHandle _nestedInstanceIndices;
+        HdContainerDataSourceHandle _geomSubset;
+        HdTokenDataSourceHandle _style;
+        HdVec4fDataSourceHandle _pointColor;
 
     };
+
+    /// Returns token data source for use as style value.
+    ///
+    /// The following values will be stored statically and reused for future
+    /// calls:
+    /// - HdSelectionSchemaTokens->select
+    /// - HdSelectionSchemaTokens->locate
+    HD_API
+    static HdTokenDataSourceHandle BuildStyleDataSource(
+        const TfToken &style);
 
     /// @}
 };

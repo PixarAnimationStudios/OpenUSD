@@ -42,6 +42,11 @@ TF_DECLARE_PUBLIC_TOKENS(HgiTokens, HGI_API, HGI_TOKENS);
     (hdPositionInPatch) \
     (hdPatchID) \
     (hdGlobalInvocationID) \
+    (hdLocalInvocationID) \
+    (hdWorkGroupID) \
+    (hdWorkGroupSize) \
+    (hdNumWorkGroups) \
+    (hdBaryCoord)  \
     (hdBaryCoordNoPersp)  \
     (hdSampleMaskIn) \
     (hdSampleMask) \

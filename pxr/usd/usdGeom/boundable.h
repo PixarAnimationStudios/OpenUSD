@@ -62,7 +62,8 @@ class SdfAssetPath;
 /// will be pruned from BBox computation; the authored extent is expected to
 /// incorporate all child bounds.
 ///
-class UsdGeomBoundable : public UsdGeomXformable
+class USDGEOM_API_TYPE UsdGeomBoundable
+    : public UsdGeomXformable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

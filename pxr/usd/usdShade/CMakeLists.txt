@@ -57,7 +57,6 @@ pxr_test_scripts(
     testenv/testUsdShadeConnectability.py
     testenv/testUsdShadeConnectableAPIBehavior.py
     testenv/testUsdShadeCoordSysAPI.py
-    testenv/testUsdShadeCoordSysAPIDeprecated.py
     testenv/testUsdShadeGetValueProducingAttribute.py
     testenv/testUsdShadeInterfaceInputConsumers.py
     testenv/testUsdShadeMaterialBinding.py

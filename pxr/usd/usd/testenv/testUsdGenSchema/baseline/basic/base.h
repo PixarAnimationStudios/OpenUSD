@@ -42,7 +42,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdContrivedTokens->rightHanded
 /// as the value.
 ///
-class UsdContrivedBase : public UsdTyped
+class USDCONTRIVED_API_TYPE UsdContrivedBase
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

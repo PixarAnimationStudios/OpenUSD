@@ -19,6 +19,7 @@
 #include <atomic>
 #include <memory>
 #include <thread>
+#include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -84,6 +85,28 @@ public:
 
         /// Construct a scoped lock not associated with a \p mutex.
         ScopedLock() : _mutex(nullptr), _acqState(NotAcquired) {}
+
+        /// Construct a new lock taking the \p other lock's mutex association
+        /// and acquisition state.  Leave \p other not associated with a mutex.
+        // A read lock's state index is stored in _acqState rather than
+        // recomputed from this object's address, so moving a read lock is
+        // safe.
+        ScopedLock(ScopedLock &&other) noexcept
+            : _mutex(std::exchange(other._mutex, nullptr))
+            , _acqState(std::exchange(other._acqState, NotAcquired)) {}
+
+        /// If \p this is not the same object as \p other, Release(), take the
+        /// \p other lock's mutex association and acquisition state, and leave
+        /// \p other not associated with a mutex.  If \p this is the same object
+        /// as \p other, do nothing.  In either case, return \p *this.
+        ScopedLock &operator=(ScopedLock &&other) noexcept {
+            if (this != &other) {
+                Release();
+                _mutex = std::exchange(other._mutex, nullptr);
+                _acqState = std::exchange(other._acqState, NotAcquired);
+            }
+            return *this;
+        }
 
         /// If this scoped lock is acquired for either read or write, Release()
         /// it.

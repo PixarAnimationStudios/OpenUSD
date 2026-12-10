@@ -305,6 +305,9 @@ protected:
         bool _needsCompaction;
         int _totalCapacity;
         size_t _maxBytesPerElement;
+        // Alignment (in elements) of the start of each range, for buffer
+        // arrays with ranges that are bound on their own (1 if not needed).
+        size_t _rangeElementAlignment = 1;
         HgiBufferUsage _bufferUsage;
 
         HdStBufferResourceNamedList _resourceList;

@@ -98,11 +98,6 @@
                         "render": "fill:#e2d9f3,stroke:#6f42c1",
                         "shade": "fill:#fff3cd,stroke:#856404",
                         "pipe": "fill:#f8d7da,stroke:#721c24"
-                    },
-                    "CapabilityGroups": {
-                        "Rendering": {"label": "Rendering", "order": 1},
-                        "Shading": {"label": "Shading", "order": 2},
-                        "Pipeline": {"label": "Pipeline", "order": 3}
                     }
                 }
             },

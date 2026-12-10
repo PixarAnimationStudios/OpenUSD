@@ -80,7 +80,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdUITokens->rightHanded
 /// as the value.
 ///
-class UsdUIAccessibilityAPI : public UsdAPISchemaBase
+class USDUI_API_TYPE UsdUIAccessibilityAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

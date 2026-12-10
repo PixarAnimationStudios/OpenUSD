@@ -65,6 +65,7 @@ public:
     bool supportsNativeInterop;
 
     bool supportsHostImageCopy;
+    bool supportsNativeWindow;
 
     VkPhysicalDeviceProperties2 vkDeviceProperties2 {};
     VkPhysicalDeviceMemoryProperties vkMemoryProperties {};

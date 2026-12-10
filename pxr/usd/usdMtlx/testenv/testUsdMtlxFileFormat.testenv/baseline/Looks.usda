@@ -47,30 +47,48 @@ def "MaterialX"
             }
             variantSet "vs_simple_srf" = {
                 "metal1" {
-                    color3f inputs:diffColor = (0.001, 0.001, 0.001)
-                    color3f inputs:specColor = (0.671, 0.676, 0.667)
+                    color3f inputs:diffColor = (0.001, 0.001, 0.001) (
+                        colorSpace = "acescg"
+                    )
+                    color3f inputs:specColor = (0.671, 0.676, 0.667) (
+                        colorSpace = "acescg"
+                    )
                     float inputs:specRoughness = 0.005
 
                 }
                 "metal2" {
-                    color3f inputs:diffColor = (0.049, 0.043, 0.033)
-                    color3f inputs:specColor = (0.115, 0.091, 0.064)
+                    color3f inputs:diffColor = (0.049, 0.043, 0.033) (
+                        colorSpace = "acescg"
+                    )
+                    color3f inputs:specColor = (0.115, 0.091, 0.064) (
+                        colorSpace = "acescg"
+                    )
                     float inputs:specRoughness = 0.35
 
                 }
                 "plastic1" {
-                    color3f inputs:diffColor = (0.134, 0.13, 0.125)
-                    color3f inputs:otherColor4 = (0.1, 0.1, 0.1)
-                    color3f inputs:otherColor5 = (0.1, 0.1, 0.1)
+                    color3f inputs:diffColor = (0.134, 0.13, 0.125) (
+                        colorSpace = "acescg"
+                    )
+                    color3f inputs:otherColor4 = (0.1, 0.1, 0.1) (
+                        colorSpace = "acescg"
+                    )
+                    color3f inputs:otherColor5 = (0.1, 0.1, 0.1) (
+                        colorSpace = "acescg"
+                    )
                     color3f inputs:otherColor6 = (0.1, 0.1, 0.1) (
                         colorSpace = "lin_rec709"
                     )
-                    color3f inputs:specColor = (0.114, 0.114, 0.114)
+                    color3f inputs:specColor = (0.114, 0.114, 0.114) (
+                        colorSpace = "acescg"
+                    )
                     float inputs:specRoughness = 0.38
 
                 }
                 "plastic2" {
-                    color3f inputs:diffColor = (0.17, 0.26, 0.23)
+                    color3f inputs:diffColor = (0.17, 0.26, 0.23) (
+                        colorSpace = "acescg"
+                    )
                     float inputs:specRoughness = 0.24
 
                 }
@@ -104,7 +122,9 @@ def "MaterialX"
             }
             variantSet "vs_simple_srf" = {
                 "plastic2" {
-                    color3f inputs:diffColor = (0.17, 0.26, 0.23)
+                    color3f inputs:diffColor = (0.17, 0.26, 0.23) (
+                        colorSpace = "acescg"
+                    )
                     float inputs:specRoughness = 0.24
 
                 }

@@ -7,6 +7,7 @@
 #include "pxr/imaging/hdSt/interleavedMemoryManager.h"
 #include "pxr/imaging/hdSt/bufferResource.h"
 #include "pxr/imaging/hdSt/bufferUtils.h"
+#include "pxr/imaging/hdSt/rangeAlignment.h"
 #include "pxr/imaging/hdSt/resourceRegistry.h"
 #include "pxr/imaging/hdSt/stagingBuffer.h"
 #include "pxr/imaging/hdSt/tokens.h"
@@ -227,6 +228,7 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::_StripedInterleavedBuff
       _needsCompaction(false),
       _stride(0),
       _bufferOffsetAlignment(bufferOffsetAlignment),
+      _rangeElementAlignment(1),
       _maxSize(maxSize),
       _bufferUsage(0)
 {
@@ -279,6 +281,15 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::_StripedInterleavedBuff
     _stride += _ComputePadding(structAlignment, _stride);
 
     _elementStride = _stride;
+
+    // Ranges that are bound on their own must start at an aligned offset.
+    // (The uniform buffer manager guarantees this by padding the stride.)
+    if (_bufferOffsetAlignment == 0) {
+        _rangeElementAlignment = HdSt_GetRangeElementAlignment(
+            HdSt_GetRangeBindingOffsetAlignment(
+                usageHint, _resourceRegistry->GetHgi()->GetCapabilities()),
+            _stride);
+    }
 
     // and also aligned if bufferOffsetAlignment exists (for UBO binding)
     if (_bufferOffsetAlignment > 0) {
@@ -424,13 +435,19 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
 
     HD_PERF_COUNTER_INCR(HdPerfTokens->vboRelocated);
 
-    // Calculate element count
+    // Calculate the element index of each range, and the element count
+    // (including any padding to align the start of ranges).
     size_t elementCount = 0;
+    std::vector<size_t> newIndices;
+    newIndices.reserve(ranges.size());
     TF_FOR_ALL (it, ranges) {
         HdBufferArrayRangeSharedPtr const &range = *it;
         if (!range) {
             TF_CODING_ERROR("Expired range found in the reallocation list");
         }
+        elementCount =
+            HdSt_AlignRangeIndex(elementCount, _rangeElementAlignment);
+        newIndices.push_back(elementCount);
         elementCount += (*it)->GetNumElements();
     }
     size_t totalSize = elementCount * _stride;
@@ -465,8 +482,6 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
 
     // if old and new buffer exist, copy unchanged data
     if (curBuf && newBuf) {
-        int index = 0;
-
         size_t rangeCount = GetRangeCount();
 
         // pre-pass to combine consecutive buffer range relocation
@@ -483,7 +498,7 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
             if (oldIndex >= 0) {
                 // copy old data
                 ptrdiff_t readOffset = oldIndex * _stride;
-                ptrdiff_t writeOffset = index * _stride;
+                ptrdiff_t writeOffset = newIndices[rangeIdx] * _stride;
 
                 int const oldSize = range->GetCapacity();
                 int const newSize = range->GetNumElements();
@@ -492,8 +507,7 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
                 relocator.AddRange(readOffset, writeOffset, copySize);
             }
 
-            range->SetIndex(index);
-            index += range->GetNumElements();
+            range->SetIndex(newIndices[rangeIdx]);
         }
 
         // buffer copy
@@ -501,8 +515,6 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
 
     } else {
         // just set index
-        int index = 0;
-
         size_t rangeCount = GetRangeCount();
         for (size_t rangeIdx = 0; rangeIdx < rangeCount; ++rangeIdx) {
             _StripedInterleavedBufferRangeSharedPtr range = _GetRangeSharedPtr(rangeIdx);
@@ -512,8 +524,7 @@ HdStInterleavedMemoryManager::_StripedInterleavedBuffer::Reallocate(
                 continue;
             }
 
-            range->SetIndex(index);
-            index += range->GetNumElements();
+            range->SetIndex(newIndices[rangeIdx]);
         }
     }
     if (oldBuf) {

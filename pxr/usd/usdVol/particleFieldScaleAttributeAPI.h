@@ -55,7 +55,8 @@ class SdfAssetPath;
 /// If the attribute is ignored or not provided, then a default unit
 /// scale should be applied to the kernel.
 ///
-class UsdVolParticleFieldScaleAttributeAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldScaleAttributeAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

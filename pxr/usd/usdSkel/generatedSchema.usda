@@ -247,3 +247,30 @@ class BlendShape "BlendShape" (
     )
 }
 
+class "SkelInstancedAnimationSourcesAPI" (
+    customData = {
+        string userDocBrief = """Provides an API for applying per-instance animation overrides 
+    to a UsdGeomPointInstancer whose prototypes are SkelRoot-endowed, by 
+    associating a collection of animation sources and time offsets."""
+    }
+)
+{
+    duration[] skel:animationOffsets (
+        customData = {
+            string userDocBrief = """An array of per-instance time offsets applied to the assigned 
+        animation sources."""
+        }
+    )
+    int[] skel:animationSourceIndices (
+        customData = {
+            string userDocBrief = """An array of per-instance indices into the 
+        skel:animationSources relationship."""
+        }
+    )
+    rel skel:animationSources (
+        customData = {
+            string userDocBrief = "Targets the SkelAnimation prims used for animation overrides."
+        }
+    )
+}
+

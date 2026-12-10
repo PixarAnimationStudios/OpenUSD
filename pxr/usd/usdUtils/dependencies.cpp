@@ -64,6 +64,12 @@ public:
                 processingFunc(layer, depInfo);
             
             if (processedInfo.GetAssetPath().empty()) {
+                // The processing function removed this dependency, so do
+                // not traverse into it either. This is as per
+                // UsdUtilsDependencyInfo contract for GetAssetPath which states
+                // that if the returned value is an empty string, the system
+                // will ignore this path as well as any dependencies associated
+                // with it.
                 return {};
             }
 

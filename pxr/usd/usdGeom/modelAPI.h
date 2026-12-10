@@ -150,7 +150,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdGeomTokens->rightHanded
 /// as the value.
 ///
-class UsdGeomModelAPI : public UsdAPISchemaBase
+class USDGEOM_API_TYPE UsdGeomModelAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

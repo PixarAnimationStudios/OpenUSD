@@ -56,6 +56,7 @@ HgiShaderFunctionTessellationDesc::HgiShaderFunctionTessellationDesc()
 
 HgiShaderFunctionDesc::HgiShaderFunctionDesc() 
   : shaderStage(0)
+  , shaderCodeExtensions(nullptr)
   , shaderCodeDeclarations(nullptr)
   , shaderCode(nullptr)
   , generatedShaderCodeOut(nullptr)
@@ -245,6 +246,7 @@ bool operator==(
     return lhs.debugName == rhs.debugName &&
            lhs.shaderStage == rhs.shaderStage &&
            // Omitted. Only used tmp during shader compile
+           // lhs.shaderCodeExtensions == rhs.shaderCodeExtensions
            // lhs.shaderCodeDeclarations == rhs.shaderCodeDeclarations
            // lhs.shaderCode == rhs.shaderCode
            // lhs.generatedShaderCodeOut == rhs.generatedShaderCodeOut
@@ -402,6 +404,21 @@ HgiShaderFunctionAddStageInput(
         HgiShaderFunctionParamDesc const &paramDesc)
 {
     functionDesc->stageInputs.push_back(paramDesc);
+}
+
+void
+HgiShaderFunctionAddWorkGroupLocalVariable(
+    HgiShaderFunctionDesc *desc,
+    const std::string &nameInShader,
+    const std::string &type,
+    const std::string &arraySize)
+{
+    HgiShaderFunctionParamDesc paramDesc;
+    paramDesc.nameInShader = nameInShader;
+    paramDesc.type = type;
+    paramDesc.arraySize = arraySize;
+
+    desc->stageWorkGroupLocalMembers.push_back(std::move(paramDesc));
 }
 
 void

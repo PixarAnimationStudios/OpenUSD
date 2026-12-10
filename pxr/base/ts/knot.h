@@ -62,16 +62,6 @@ public:
     TsKnot(
         TfType valueType);
 
-    /// Creates a knot with a specified value type and curve type.
-    ///
-    /// \deprecated The use of curveType for knots is deprecated, knots
-    /// now work in splines of any curve type. This constructor will be
-    /// removed in a future release.
-    TS_API
-    TsKnot(
-        TfType valueType,
-        TsCurveType curveType);
-
     TS_API
     TsKnot(const TsKnot &other);
 
@@ -166,22 +156,6 @@ public:
 
     TS_API
     bool ClearPreValue();
-
-    /// @}
-    /// \name Curve type
-    ///
-    /// \deprecated Knots no longer need to have a curve type that matches
-    /// the curve type of the spline. \c SetCurveType and \c GetCurveType
-    /// no longer do anything useful and will be removed in a future
-    /// release.
-    ///
-    /// @{
-
-    TS_API
-    bool SetCurveType(TsCurveType curveType);
-
-    TS_API
-    TsCurveType GetCurveType() const;
 
     /// @}
     /// \name Pre-tangent
@@ -324,9 +298,21 @@ public:
         const std::string &keyPath,
         VtValue value);
 
+    /// \brief Get the custom data at `keyPath`.
+    ///
+    /// If `keyPath` is not part of the customData, return an empty VtValue.
     TS_API
     VtValue GetCustomDataByKey(
         const std::string &keyPath) const;
+
+    /// \overload
+    ///
+    /// If `keyPath` is not part of the customData, return false and do not
+    /// modify the VtValue pointed to by `value`.
+    TS_API
+    bool GetCustomDataByKey(
+        const std::string &keyPath,
+        VtValue* value) const;
 
     /// @}
     /// \name Continuity queries

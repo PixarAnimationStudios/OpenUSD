@@ -66,6 +66,8 @@ TF_DEFINE_PRIVATE_TOKENS(
     (alpha_mode)
     (alpha_cutoff)
     (alpha)
+    // Opacity Parameters - Surface Unlit (reuses opacity, transmission above)
+    (surface_unlit)
     // Opacity Parameters - Other Surface shaders
     (convert)
     (ND_convert_color4_surfaceshader)
@@ -647,6 +649,19 @@ _GetGlTFSurfaceMaterialTag(HdMaterialNode2 const& terminal)
     return materialToken.GetString();
 }
 
+static std::string const&
+_GetSurfaceUnlitMaterialTag(HdMaterialNode2 const& terminal)
+{
+    // See MaterialX libraries/stdlib/stdlib_defs.mtlx (ND_surface_unlit).
+    // Opaque unless it transmits or has partial opacity (opacity < 1).
+    if (_ParamDiffersFrom(terminal, _tokens->transmission, 0.0f) ||
+        _ParamDiffersFrom(terminal, _tokens->opacity, 1.0f)) {
+        return HdStMaterialTagTokens->translucent.GetString();
+    }
+
+    return HdStMaterialTagTokens->defaultMaterialTag.GetString();
+}
+
 static const mx::TypeDesc
 _GetMxTypeDescription(std::string const& typeName)
 {
@@ -775,7 +790,11 @@ _IsTransparentShader(
     // if the network contains a transparent surface
 
     mx::DocumentPtr mxDocument = mx::createDocument();
+#if MTLX_COMBINED_VERSION >= 13902
+    mxDocument->setDataLibrary(HdMtlxStdLibraries());
+#else
     mxDocument->importLibrary(HdMtlxStdLibraries());
+#endif
 
     mx::NodePtr terminalNode = _AddStrippedSurfaceNode(
         mxDocument, "MxTerminalNode", terminal, hdNetwork);
@@ -814,6 +833,9 @@ _GetMaterialTag(
     }
     if (mtlxNodeFamily == _tokens->gltf_pbr) {
         return _GetGlTFSurfaceMaterialTag(terminal);
+    }
+    if (mtlxNodeFamily == _tokens->surface_unlit) {
+        return _GetSurfaceUnlitMaterialTag(terminal);
     }
 
     // For terminal nodes not fully specified we require more MaterialX info
@@ -1137,6 +1159,8 @@ _ReplaceFilenameInput(
         mxFilenameInputName.c_str(), mxNodeDef->getName().c_str());
 }
 
+static bool _IsTopologicalShader(TfToken const& nodeId);
+
 // Gather the Material Params from the glslfx ShaderPtr
 void
 _AddMaterialXParams(
@@ -1167,9 +1191,31 @@ _AddMaterialXParams(
                 anonNodeNamePrefix = HdMtlxCreateNameFromPath(anonNodePathIt->second);
             }
         }
+        const mx::NodeDefPtr mxNodeDef = HdMtlxGetNodeDef(hdNode.nodeTypeId);
+        // Only check the parameters of non-topological nodes here, as HdMtlx will check and
+        // warn about the topological nodes when building the MaterialX Document.
+        const bool warnOnMismatch = !_IsTopologicalShader(hdNode.nodeTypeId);
         for (auto const& [paramName, paramValue] : hdNode.parameters) {
             if (paramValue.IsHolding<std::string>() ||
                 paramValue.IsHolding<TfToken>()) {
+                continue;
+            }
+            // Types must match the nodeDef exactly. Rather than guessing at a
+            // conversion, drop the authored value so the default is used.
+            std::string mxDeclaredType;
+            if (!HdMtlxIsParameterValueCompatible(
+                    mxNodeDef, paramName.GetString(), paramValue,
+                    &mxDeclaredType)) {
+                if (warnOnMismatch) {
+                    TF_WARN("Ignoring the authored value of input '%s' on "
+                            "node <%s>: its type '%s' does not match the type "
+                            "'%s' declared by '%s'. Using the nodedef default "
+                            "value.",
+                            paramName.GetText(), nodePath.GetText(),
+                            paramValue.GetTypeName().c_str(),
+                            mxDeclaredType.c_str(),
+                            mxNodeDef->getName().c_str());
+                }
                 continue;
             }
             mxParamNameToValue.emplace(

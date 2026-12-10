@@ -32,6 +32,13 @@ TF_DEFINE_PUBLIC_TOKENS(HdRenderPassSchemaTokens,
 // --(BEGIN CUSTOM CODE: Schema Methods)--
 // --(END CUSTOM CODE: Schema Methods)--
 
+HdSampledDataSourceContainerSchema
+HdRenderPassSchema::GetNamespacedSettings() const
+{
+    return HdSampledDataSourceContainerSchema(_GetTypedDataSource<HdContainerDataSource>(
+        HdRenderPassSchemaTokens->namespacedSettings));
+}
+
 HdTokenDataSourceHandle
 HdRenderPassSchema::GetPassType() const
 {
@@ -49,14 +56,20 @@ HdRenderPassSchema::GetRenderSource() const
 /*static*/
 HdContainerDataSourceHandle
 HdRenderPassSchema::BuildRetained(
+        const HdContainerDataSourceHandle &namespacedSettings,
         const HdTokenDataSourceHandle &passType,
         const HdPathDataSourceHandle &renderSource
 )
 {
-    TfToken _names[2];
-    HdDataSourceBaseHandle _values[2];
+    TfToken _names[3];
+    HdDataSourceBaseHandle _values[3];
 
     size_t _count = 0;
+
+    if (namespacedSettings) {
+        _names[_count] = HdRenderPassSchemaTokens->namespacedSettings;
+        _values[_count++] = namespacedSettings;
+    }
 
     if (passType) {
         _names[_count] = HdRenderPassSchemaTokens->passType;
@@ -68,6 +81,14 @@ HdRenderPassSchema::BuildRetained(
         _values[_count++] = renderSource;
     }
     return HdRetainedContainerDataSource::New(_count, _names, _values);
+}
+
+HdRenderPassSchema::Builder &
+HdRenderPassSchema::Builder::SetNamespacedSettings(
+    const HdContainerDataSourceHandle &namespacedSettings)
+{
+    _namespacedSettings = namespacedSettings;
+    return *this;
 }
 
 HdRenderPassSchema::Builder &
@@ -90,6 +111,7 @@ HdContainerDataSourceHandle
 HdRenderPassSchema::Builder::Build()
 {
     return HdRenderPassSchema::BuildRetained(
+        _namespacedSettings,
         _passType,
         _renderSource
     );
@@ -119,6 +141,16 @@ const HdDataSourceLocator &
 HdRenderPassSchema::GetDefaultLocator()
 {
     static const HdDataSourceLocator locator(GetSchemaToken());
+    return locator;
+}
+
+/* static */
+const HdDataSourceLocator &
+HdRenderPassSchema::GetNamespacedSettingsLocator()
+{
+    static const HdDataSourceLocator locator =
+        GetDefaultLocator().Append(
+            HdRenderPassSchemaTokens->namespacedSettings);
     return locator;
 }
 

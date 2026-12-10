@@ -7,7 +7,7 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_IMPL_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_IMPL_H
 
-#include "workTaskflowExample/executorStack.h"
+#include "workTaskflowExample/executor.h"
 #include "workTaskflowExample/dispatcher.h"
 #include "workTaskflowExample/detachedTask.h"
 #include "workTaskflowExample/loops.h"

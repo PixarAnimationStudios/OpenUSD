@@ -21,7 +21,9 @@
 // 19 -> 20: Updated LegacyDisplayStyleOverrideSceneIndex refineLevelFallback
 // 20 -> 21: Update HdsiLightLinkingSceneIndex and HdsiRenderPassPruneSceneIndex
 //           to take the predicate library as an input argument.
+// 21 -> 22: Introducing HdsiPurposeFilteringSceneIndex.
+// 22 -> 23: Introducing HdsiBackPlateSceneIndex.
 
-#define HDSI_API_VERSION 21
+#define HDSI_API_VERSION 23
 
 #endif // PXR_IMAGING_HDSI_VERSION_H

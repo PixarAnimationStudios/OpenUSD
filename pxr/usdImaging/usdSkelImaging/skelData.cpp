@@ -27,7 +27,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 //
 static
 HdSceneIndexPrim
-_GetPrim(HdSceneIndexBaseRefPtr const &sceneIndex,
+_GetPrim(const HdSceneIndexBaseRefPtr &sceneIndex,
          const SdfPath &primPath)
 {
     TRACE_FUNCTION();
@@ -80,7 +80,7 @@ UsdSkelImagingSkelData::UsdSkelImagingSkelData(const SdfPath& path,
 
 UsdSkelImagingSkelData
 UsdSkelImagingComputeSkelData(
-    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const HdSceneIndexBaseRefPtr &sceneIndex,
     const SdfPath &primPath)
 {
     TRACE_FUNCTION();
@@ -125,7 +125,7 @@ _ComputeJointLocalTransforms(
     const UsdSkelImagingSkelData& data,
     const UsdSkelImagingAnimationSchema& animationSchema,
     const SdfPath& animationSource,
-    HdMatrix4fArrayDataSourceHandle const& restTransforms,
+    const HdMatrix4fArrayDataSourceHandle& restTransforms,
     const HdSampledDataSource::Time& shutterOffset)
 {
     // Remapping of skelAnimation's data to skeleton's hierarchy.
@@ -203,12 +203,18 @@ _ConcatJointTransforms(
 VtArray<GfMatrix4f>
 UsdSkelImagingComputeSkinningTransforms(
     const UsdSkelImagingSkelData &data,
-    HdMatrix4fArrayDataSourceHandle const &restTransforms,
+    const HdMatrix4fArrayDataSourceHandle &restTransforms,
     const VtArray<UsdSkelImagingAnimationSchema>& animationSchemas,
     const VtArray<SdfPath>& animationSources,
+    const HdDurationArrayDataSourceHandle& animationOffsets,
     const HdSampledDataSource::Time& shutterOffset)
 {
     TRACE_FUNCTION();
+
+    const VtArray<GfDuration> animOffsetValues = 
+        UsdSkelImagingGetTypedValue(animationOffsets, shutterOffset);
+    const bool useAnimOffset = !animOffsetValues.empty() && 
+        animOffsetValues.size() == animationSources.size();
 
     // Compute and fill the concatenated skinning transforms in parallel.
     // Since all the animationSources/Schemas share the same resolved skeleton
@@ -228,11 +234,14 @@ UsdSkelImagingComputeSkinningTransforms(
                         "ComputeSkinningTransforms inner loop");
 
                     for (size_t i = animStart; i < animEnd; ++i) {
+                        const float animOffset = useAnimOffset ? 
+                            static_cast<float>(animOffsetValues[i].GetValue()) : 
+                            0.0f;
                         VtArray<GfMatrix4f> xforms = _ConcatJointTransforms(
                             data.topology,
                             _ComputeJointLocalTransforms(
                                 data, animationSchemas[i], animationSources[i],
-                                restTransforms, shutterOffset),
+                                restTransforms, shutterOffset - animOffset),
                             data.primPath);
 
                         if (!_MultiplyInPlace(

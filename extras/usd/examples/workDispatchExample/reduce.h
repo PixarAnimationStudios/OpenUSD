@@ -7,13 +7,12 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_REDUCE_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_REDUCE_H
 
-#include <dispatch/dispatch.h>
+#include "workDispatchExample/globalQueue.h"
 
-inline size_t ceilDivide(size_t a, size_t b) {
-    return (a/b) + (a % b != 0);
-}
+#include <cstddef>
+#include <vector>
 
-/// Implements WorkParallelReduce
+/// Implements WorkParallelReduceN
 template <typename Fn, typename Rn, typename V>
 V
 WorkImpl_ParallelReduceN(
@@ -23,38 +22,22 @@ WorkImpl_ParallelReduceN(
     Rn &&reductionCallback,
     size_t grainSize)
 {
-    dispatch_queue_t queue = 
-        dispatch_queue_create("ReduceQueue",  DISPATCH_QUEUE_CONCURRENT);
-    // If N is less than grainsize, it's not worth incurring the overhead of
-    // parallel work so run serially instead.
-    if (n > grainSize) {
-        // Process the underlying data in grainsized chunks
-        size_t numIters = ceilDivide(n, grainSize); 
-        __block std::vector<V> vals(numIters);
-        dispatch_apply(numIters, queue, ^(size_t i) {
-            size_t startIdx = i*grainSize;
-            size_t endIdx = startIdx+grainSize >= n ? n : startIdx+grainSize;
-            V val = loopCallback(startIdx,endIdx, identity);
-            vals[i] = val;
-        });
-        // Merge each chunk with the chunk in the corresponding half i.e. if you
-        // have a vector of {a, b, c, d} you would call the reductionCallback on 
-        // {a,c} and {b,d} in one iteration. Repeat until only one value remains.
-        size_t size = vals.size();
-        size_t step = ceilDivide(size,2);
-        while (step > 1) {
-            dispatch_apply(step, queue, ^(size_t i) {
-                if (i+step < size) {
-                    V val = reductionCallback(vals[i], vals[i+step]);
-                    vals[i] = val;
-                }
-            });
-            size = step;
-            step = ceilDivide(step,2);
-        }
-        return reductionCallback(vals[0],vals[1]);
-    }
-    return loopCallback(0, n, identity);
+    // Compute a result for each chunk, then reduce adjacent results, since the
+    // reduction need only be associative, not commutative.  Wrap each result
+    // so that it is a separate object even if V is bool, since threads write
+    // them concurrently and std::vector<bool> packs its elements into words.
+    struct _Result { V value; };
+    const WorkDispatch_Chunks chunks(n, grainSize);
+    std::vector<_Result> results(chunks.count, _Result { identity });
+    WorkDispatch_Apply(chunks.count, [&](size_t i) {
+        results[i].value =
+            loopCallback(chunks.Begin(i), chunks.End(i), identity);
+    });
+    WorkDispatch_ApplyPairwise(chunks.count, [&](size_t i, size_t mid, size_t) {
+        results[i].value =
+            reductionCallback(results[i].value, results[mid].value);
+    });
+    return results.empty() ? identity : results[0].value;
 }
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_REDUCE_H

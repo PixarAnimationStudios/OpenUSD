@@ -8,18 +8,9 @@
 from pxr import Tf, Ts
 import sys, math, functools
 
-try:
-    from PySide6 import QtCore
-    from PySide6 import QtGui
-    from PySide6 import QtWidgets
-except ImportError:
-    try:
-        from PySide2 import QtCore
-        from PySide2 import QtGui
-        from PySide2 import QtWidgets
-    except ImportError:
-        sys.exit("Can't import PySide")
-
+from PySide6 import QtCore
+from PySide6 import QtGui
+from PySide6 import QtWidgets
 
 kColors = {
     Ts.AntiRegressionNone: '#3ab2ab',

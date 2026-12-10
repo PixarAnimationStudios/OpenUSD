@@ -71,20 +71,6 @@ UsdUtils_LocalizationClient::_CreateUsdUtilsDependencyInfo(
         assetPath, dependencies, rawAssetPath, expressionVariables);
 }
 
-static
-std::vector<std::string> 
-_AllDependenciesForInfo(
-    const UsdUtilsDependencyInfo &depInfo)
-{
-    const std::vector<std::string>& assetDeps = depInfo.GetDependencies();
-    std::vector<std::string> dependencies;
-    dependencies.reserve((assetDeps.size() + 1));
-    dependencies.insert(dependencies.end(), assetDeps.begin(), assetDeps.end());
-    dependencies.emplace_back(depInfo.GetAssetPath());
-
-    return dependencies;
-}
-
 UsdUtilsDependencyInfo 
 UsdUtils_CachedPathLocalizationClient::GetProcessedInfo(
     const SdfLayerRefPtr &layer, 
@@ -107,75 +93,122 @@ UsdUtils_CachedPathLocalizationClient::GetProcessedInfo(
     }
 }
 
-// Processes sublayer paths, removing duplicates and only updates the paths in
-// the writable layer if the processed list differs from the source list.
-std::vector<std::string> 
-UsdUtils_WritableLocalizationClient::ProcessSublayers(
+template <class RefOrPayloadType, UsdUtils_DependencyType DEP_TYPE>
+UsdUtilsDependencyInfo
+UsdUtils_CachedPathLocalizationClient::_GetProcessedRefOrPayloadInfo(
     const SdfLayerRefPtr &layer,
-    const VtDictionary &expressionVariables)
+    const VtDictionary &expressionVariables,
+    const RefOrPayloadType &refOrPayload)
 {
-    SdfSubLayerProxy sublayerPaths = layer->GetSubLayerPaths();
-    std::vector<std::string> processedPaths, dependencies;
+    const std::string processedPath = UsdUtils_EvaluateVariableExpressionInPath(
+        expressionVariables, refOrPayload.GetAssetPath());
 
-    for (const std::string& sublayerPath : sublayerPaths) {
-        const std::string processedPath = 
-        UsdUtils_EvaluateVariableExpressionInPath(
-            expressionVariables, sublayerPath);
-        if (processedPath.empty()) {
-            continue;
-        }
-
-        UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
-            processedPath, {}, sublayerPath, &expressionVariables);
-        UsdUtilsDependencyInfo info = GetProcessedInfo( 
-            layer, depInfo, UsdUtils_DependencyType::Sublayer);
-
-        if (info.GetAssetPath().empty()) {
-            continue;
-        }
-
-        // duplicate paths are not allowed when calling SetSubLayerPaths
-        auto existingValue = std::find(
-            processedPaths.begin(), processedPaths.end(), info.GetAssetPath());
-        if (existingValue != processedPaths.end()) {
-            continue;
-        }
-
-        processedPaths.emplace_back(info.GetAssetPath());
-        dependencies.emplace_back(info.GetAssetPath());
-        dependencies.insert(dependencies.end(), 
-            info.GetDependencies().begin(), info.GetDependencies().end());
+    // if an expression variable evaluated to nothing, then we do not need
+    // to take any action here
+    if (processedPath.empty()) {
+        return {};
     }
 
-    if (processedPaths != sublayerPaths) {
-        SdfLayerRefPtr writableLayer = _GetOrCreateWritableLayer(layer);
-        
-        if (writableLayer) {
-            writableLayer->SetSubLayerPaths(processedPaths);
-        }
-    }
-
-    return dependencies;
+    UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
+        processedPath, {}, refOrPayload.GetAssetPath(), &expressionVariables);
+    return GetProcessedInfo(layer, depInfo, DEP_TYPE);
 }
 
-std::vector<std::string> 
-UsdUtils_WritableLocalizationClient::ProcessPayloads(
+void
+UsdUtils_WritableLocalizationClient::BeginProcessingSublayers(
+    const SdfLayerRefPtr &layer)
+{
+    _currentSublayerPaths.clear();
+}
+
+UsdUtilsDependencyInfo
+UsdUtils_WritableLocalizationClient::ProcessSublayer(
+    const SdfLayerRefPtr &layer,
+    const VtDictionary &expressionVariables,
+    const std::string &sublayerPath)
+{
+    const std::string processedPath =
+        UsdUtils_EvaluateVariableExpressionInPath(
+            expressionVariables, sublayerPath);
+    if (processedPath.empty()) {
+        return {};
+    }
+
+    UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
+        processedPath, {}, sublayerPath, &expressionVariables);
+    UsdUtilsDependencyInfo info = GetProcessedInfo(
+        layer, depInfo, UsdUtils_DependencyType::Sublayer);
+
+    if (info.GetAssetPath().empty()) {
+        return {};
+    }
+
+    // duplicate paths are not allowed when calling SetSubLayerPaths
+    auto existingValue = std::find(
+        _currentSublayerPaths.begin(), _currentSublayerPaths.end(),
+        info.GetAssetPath());
+    if (existingValue == _currentSublayerPaths.end()) {
+        _currentSublayerPaths.emplace_back(info.GetAssetPath());
+    }
+
+    return info;
+}
+
+void
+UsdUtils_WritableLocalizationClient::EndProcessingSublayers(
+    const SdfLayerRefPtr &layer)
+{
+    if (_currentSublayerPaths != layer->GetSubLayerPaths()) {
+        SdfLayerRefPtr writableLayer = _GetOrCreateWritableLayer(layer);
+
+        if (writableLayer) {
+            writableLayer->SetSubLayerPaths(_currentSublayerPaths);
+        }
+    }
+
+    _currentSublayerPaths.clear();
+}
+
+UsdUtilsDependencyInfo
+UsdUtils_WritableLocalizationClient::ProcessPayload(
+    const SdfLayerRefPtr &layer,
+    const VtDictionary &expressionVariables,
+    const SdfPayload &payload)
+{
+    return _GetProcessedRefOrPayloadInfo
+        <SdfPayload, UsdUtils_DependencyType::Payload>(
+            layer, expressionVariables, payload);
+}
+
+void
+UsdUtils_WritableLocalizationClient::EndProcessingPayloads(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
     const SdfPrimSpecHandle &primSpec)
 {
-    return _ProcessReferencesOrPayloads
+    _ProcessReferencesOrPayloads
         <SdfPayloadListOp, UsdUtils_DependencyType::Payload>(layer,
         expressionVariables, primSpec, SdfFieldKeys->Payload);
 }
 
-std::vector<std::string> 
-UsdUtils_WritableLocalizationClient::ProcessReferences(
+UsdUtilsDependencyInfo
+UsdUtils_WritableLocalizationClient::ProcessReference(
+    const SdfLayerRefPtr &layer,
+    const VtDictionary &expressionVariables,
+    const SdfReference &reference)
+{
+    return _GetProcessedRefOrPayloadInfo
+        <SdfReference, UsdUtils_DependencyType::Reference>(
+            layer, expressionVariables, reference);
+}
+
+void
+UsdUtils_WritableLocalizationClient::EndProcessingReferences(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
     const SdfPrimSpecHandle &primSpec)
 {
-    return _ProcessReferencesOrPayloads
+    _ProcessReferencesOrPayloads
         <SdfReferenceListOp, UsdUtils_DependencyType::Reference>(layer,
         expressionVariables, primSpec, SdfFieldKeys->References);
 }
@@ -183,37 +216,39 @@ UsdUtils_WritableLocalizationClient::ProcessReferences(
 
 // Processes references or payloads for a prim.
 // Will only attempt to get a writable layer if asset path processing modifies
-// existing list ops.
+// existing list ops. Note: this is called in the 'end processing' functions for
+// references and payloads. All the path lookups here will be cache hits since
+// they have already been processed by the single per element processing
+// function for DEP_TYPE.
 template <class ListOpType, UsdUtils_DependencyType DEP_TYPE>
-std::vector<std::string> 
+void
 UsdUtils_WritableLocalizationClient::_ProcessReferencesOrPayloads(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
     const SdfPrimSpecHandle &primSpec,
     const TfToken &listOpToken)
 {
-    std::vector<std::string> dependencies;
     ListOpType processedListOps;
     if (!primSpec->HasField(listOpToken, &processedListOps)) {
-        return dependencies;
+        return;
     }
 
     const bool modified = processedListOps.ModifyOperations(
-        [this, &layer, &expressionVariables, &dependencies](
+        [this, &layer, &expressionVariables](
             const typename ListOpType::ItemType& item){
-            return 
+            return
                 _ProcessRefOrPayload <typename ListOpType::ItemType, DEP_TYPE>(
-                    layer, expressionVariables, item, &dependencies);
+                    layer, expressionVariables, item);
         });
 
     if (!modified) {
-        return dependencies;
+        return;
     }
 
     SdfLayerRefPtr writableLayer = _GetOrCreateWritableLayer(layer);
 
     if (!writableLayer) {
-        return dependencies;
+        return;
     }
 
     SdfPrimSpecHandle writablePrim = 
@@ -224,8 +259,6 @@ UsdUtils_WritableLocalizationClient::_ProcessReferencesOrPayloads(
     } else {
         writablePrim->ClearField(listOpToken);
     }
-
-    return dependencies;
 }
 
 template <class RefOrPayloadType, UsdUtils_DependencyType DEP_TYPE>
@@ -233,8 +266,7 @@ std::optional<RefOrPayloadType>
 UsdUtils_WritableLocalizationClient::_ProcessRefOrPayload(
     const SdfLayerRefPtr &layer,
     const VtDictionary& expressionVariables,
-    const RefOrPayloadType& refOrPayload,
-    std::vector<std::string>* dependencies)
+    const RefOrPayloadType& refOrPayload)
 {
     // If the asset path is empty this is a local payload. We can ignore
     // these since they refer to the same layer where the payload was
@@ -264,12 +296,6 @@ UsdUtils_WritableLocalizationClient::_ProcessRefOrPayload(
     RefOrPayloadType processedRefOrPayload = refOrPayload;
     processedRefOrPayload.SetAssetPath(info.GetAssetPath());
 
-    // Add the processed info to the list of paths the system will need
-    // to further traverse
-    dependencies->push_back(info.GetAssetPath());
-    dependencies->insert(dependencies->end(), 
-        info.GetDependencies().begin(), info.GetDependencies().end());
-
     return std::optional<RefOrPayloadType>(processedRefOrPayload);
 }
 
@@ -287,7 +313,7 @@ UsdUtils_WritableLocalizationClient::BeginProcessValue(
     }
 }
 
-std::vector<std::string> 
+UsdUtilsDependencyInfo
 UsdUtils_WritableLocalizationClient::ProcessValuePath(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
@@ -329,10 +355,10 @@ UsdUtils_WritableLocalizationClient::ProcessValuePath(
             relativeKeyPath, VtValue(SdfAssetPath(info.GetAssetPath())));
     }
 
-    return _AllDependenciesForInfo(info);
+    return info;
 }
 
-std::vector<std::string> 
+UsdUtilsDependencyInfo
 UsdUtils_WritableLocalizationClient::ProcessValuePathArrayElement(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
@@ -354,7 +380,7 @@ UsdUtils_WritableLocalizationClient::ProcessValuePathArrayElement(
     
     if (!info.GetAssetPath().empty()) {
         _currentPathArray.emplace_back(info.GetAssetPath());
-        return _AllDependenciesForInfo(info);
+        return info;
     }
     else {
         // We don't want to remove empty paths from arrays. They may be
@@ -474,7 +500,7 @@ UsdUtils_WritableLocalizationClient::EndProcessTimeSampleValue(
     }
 }
 
-std::vector<std::string>
+UsdUtilsDependencyInfo
 UsdUtils_WritableLocalizationClient::ProcessClipTemplateAssetPath(
     const SdfLayerRefPtr &layer,
     const SdfPrimSpecHandle &primSpec,
@@ -487,12 +513,12 @@ UsdUtils_WritableLocalizationClient::ProcessClipTemplateAssetPath(
         depInfo, UsdUtils_DependencyType::Reference);
 
     if (info.GetAssetPath() == templateAssetPath) {
-        return _AllDependenciesForInfo(info);
+        return info;
     }
 
     SdfLayerRefPtr writableLayer = _GetOrCreateWritableLayer(layer);
     if (!writableLayer) {
-        return _AllDependenciesForInfo(info);
+        return info;
     }
 
     SdfPrimSpecHandle writablePrim = 
@@ -507,7 +533,7 @@ UsdUtils_WritableLocalizationClient::ProcessClipTemplateAssetPath(
 
     writablePrim->SetInfo(UsdTokens->clips, VtValue(clipsDict));
 
-    return _AllDependenciesForInfo(info);
+    return info;
 }
 
 std::string 
@@ -587,108 +613,48 @@ UsdUtils_WritableLocalizationClient::ClearLayerUsedForWriting(
     _writableLayerMap.erase(layer);
 }
 
-std::vector<std::string> 
-UsdUtils_ReadOnlyLocalizationClient::ProcessSublayers(
-    const SdfLayerRefPtr &layer,
-    const VtDictionary &expressionVariables)
-{
-    SdfSubLayerProxy sublayerPaths = layer->GetSubLayerPaths();
-    std::vector<std::string> dependencies;
-
-    for (const auto &path : sublayerPaths) {
-        const std::string processedPath = 
-            UsdUtils_EvaluateVariableExpressionInPath(
-                expressionVariables, path);
-        if (processedPath.empty()) {
-            continue;
-        }
-
-        UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
-            processedPath, {}, path, &expressionVariables);
-        UsdUtilsDependencyInfo info = GetProcessedInfo(
-            layer, depInfo, UsdUtils_DependencyType::Sublayer);
-
-        if (info.GetAssetPath().empty()) {
-            continue;
-        }
-
-        dependencies.emplace_back(info.GetAssetPath());
-        dependencies.insert(dependencies.end(), 
-            info.GetDependencies().begin(), info.GetDependencies().end());
-    }
-
-    return dependencies;
-}
-
-std::vector<std::string>
-UsdUtils_ReadOnlyLocalizationClient::ProcessPayloads(
-    const SdfLayerRefPtr &layer,
-    const VtDictionary& expressionVariables,
-    const SdfPrimSpecHandle &primSpec)
-{
-    return ProcessReferencesOrPayloads
-        <SdfPayload, UsdUtils_DependencyType::Payload>(layer,
-            expressionVariables, primSpec->GetPayloadList().GetAppliedItems());
-}
-
-std::vector<std::string> 
-UsdUtils_ReadOnlyLocalizationClient::ProcessReferences(
-        const SdfLayerRefPtr &layer,
-        const VtDictionary& expressionVariables,
-        const SdfPrimSpecHandle &primSpec)
-{
-    return ProcessReferencesOrPayloads
-        <SdfReference, UsdUtils_DependencyType::Reference>(layer,
-            expressionVariables, primSpec->GetReferenceList().GetAppliedItems());
-}
-
-
-template <typename RefOrPayloadType, UsdUtils_DependencyType dependencyType>
-std::vector<std::string> 
-UsdUtils_ReadOnlyLocalizationClient::ProcessReferencesOrPayloads(
+UsdUtilsDependencyInfo
+UsdUtils_ReadOnlyLocalizationClient::ProcessSublayer(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
-    const std::vector<RefOrPayloadType>& appliedItems)
+    const std::string &sublayerPath)
 {
-    std::vector<std::string> dependencies;
-
-    for (const auto& refOrPayload: appliedItems) {
-        // If the asset path is empty this is a local reference or payload.
-        // We can ignore these since they refer to the same layer where it was 
-        // authored.
-        if (refOrPayload.GetAssetPath().empty()) {
-            continue;
-        }
-
-        const std::string& processedPath = 
-            UsdUtils_EvaluateVariableExpressionInPath(
-                expressionVariables, refOrPayload.GetAssetPath());
-        
-        // if an expression variable evaluated to nothing, then we do not need
-        // to take any action here
-        if (processedPath.empty()) {
-            continue;
-        }
-
-        UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
-            processedPath, {}, refOrPayload.GetAssetPath(),
-            &expressionVariables);
-        UsdUtilsDependencyInfo info = GetProcessedInfo(layer, depInfo,
-             dependencyType);
-
-        if (info.GetAssetPath().empty()) {
-            continue;
-        }
-
-        dependencies.emplace_back(info.GetAssetPath());
-        dependencies.insert(dependencies.end(), 
-            info.GetDependencies().begin(), info.GetDependencies().end());
+    const std::string processedPath =
+        UsdUtils_EvaluateVariableExpressionInPath(
+            expressionVariables, sublayerPath);
+    if (processedPath.empty()) {
+        return {};
     }
 
-    return dependencies;
+    UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(
+        processedPath, {}, sublayerPath, &expressionVariables);
+    return GetProcessedInfo(
+        layer, depInfo, UsdUtils_DependencyType::Sublayer);
 }
 
-std::vector<std::string>
+UsdUtilsDependencyInfo
+UsdUtils_ReadOnlyLocalizationClient::ProcessPayload(
+    const SdfLayerRefPtr &layer,
+    const VtDictionary &expressionVariables,
+    const SdfPayload &payload)
+{
+    return _GetProcessedRefOrPayloadInfo
+        <SdfPayload, UsdUtils_DependencyType::Payload>(
+            layer, expressionVariables, payload);
+}
+
+UsdUtilsDependencyInfo
+UsdUtils_ReadOnlyLocalizationClient::ProcessReference(
+    const SdfLayerRefPtr &layer,
+    const VtDictionary &expressionVariables,
+    const SdfReference &reference)
+{
+    return _GetProcessedRefOrPayloadInfo
+        <SdfReference, UsdUtils_DependencyType::Reference>(
+            layer, expressionVariables, reference);
+}
+
+UsdUtilsDependencyInfo
 UsdUtils_ReadOnlyLocalizationClient::ProcessValuePath(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
@@ -711,11 +677,11 @@ UsdUtils_ReadOnlyLocalizationClient::ProcessValuePath(
 
     UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(processedPath, 
         dependencies, authoredPath, &expressionVariables);
-    return _AllDependenciesForInfo(GetProcessedInfo(layer, depInfo,
-        UsdUtils_DependencyType::Reference));
+    return GetProcessedInfo(layer, depInfo,
+        UsdUtils_DependencyType::Reference);
 }
 
-std::vector<std::string>
+UsdUtilsDependencyInfo
 UsdUtils_ReadOnlyLocalizationClient::ProcessValuePathArrayElement(
     const SdfLayerRefPtr &layer,
     const VtDictionary &expressionVariables,
@@ -738,11 +704,11 @@ UsdUtils_ReadOnlyLocalizationClient::ProcessValuePathArrayElement(
 
     UsdUtilsDependencyInfo depInfo = _CreateUsdUtilsDependencyInfo(processedPath,
         dependencies, authoredPath, &expressionVariables);
-    return _AllDependenciesForInfo(GetProcessedInfo(layer, depInfo,
-        UsdUtils_DependencyType::Reference));
+    return GetProcessedInfo(layer, depInfo,
+        UsdUtils_DependencyType::Reference);
 }
 
-std::vector<std::string>
+UsdUtilsDependencyInfo
 UsdUtils_ReadOnlyLocalizationClient::ProcessClipTemplateAssetPath(
     const SdfLayerRefPtr &layer,
     const SdfPrimSpecHandle &primSpec,
@@ -750,9 +716,9 @@ UsdUtils_ReadOnlyLocalizationClient::ProcessClipTemplateAssetPath(
     const std::string &templateAssetPath,
     std::vector<std::string> dependencies)
 {
-    return _AllDependenciesForInfo(GetProcessedInfo(
+    return GetProcessedInfo(
         layer, {templateAssetPath, dependencies}, 
-        UsdUtils_DependencyType::ClipTemplateAssetPath));
+        UsdUtils_DependencyType::ClipTemplateAssetPath);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

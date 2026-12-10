@@ -334,6 +334,12 @@ HgiMetal::GetAPIName() const {
     return HgiTokens->Metal;
 }
 
+std::string
+HgiMetal::GetDebugToolName() const
+{
+    return "";
+}
+
 HgiMetalCapabilities const*
 HgiMetal::GetCapabilities() const
 {

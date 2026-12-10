@@ -7,8 +7,6 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_IMPL_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_IMPL_H
 
-#include <dispatch/dispatch.h>
-
 #include "workDispatchExample/detachedTask.h"
 #include "workDispatchExample/dispatcher.h"
 #include "workDispatchExample/loops.h"

@@ -7,30 +7,26 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DETACHED_TASK_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DETACHED_TASK_H
 
-#include "workDispatchExample/dispatcher.h"
-#include "workDispatchExample/api.h"
+#include "workDispatchExample/globalQueue.h"
 
-
+#include <memory>
 #include <type_traits>
 #include <utility>
 
-class WorkImpl_Dispatcher;
-
-WORK_DISPATCH_EXAMPLE_API
-WorkImpl_Dispatcher &
-WorkDispatch_GetDetachedDispatcher();
-
-WORK_DISPATCH_EXAMPLE_API
+/// Implements WorkRunDetachedTask
+///
+/// libdispatch's threads run tasks on its global queue without anyone waiting
+/// for them.  The global queue is never destroyed, so detached tasks may still
+/// run after main() returns.
+template <typename Fn>
 void
-WorkDispatch_EnsureDetachedTaskProgress();
-
-/// Invoke \p fn asynchronously, discard any errors it produces, and provide
-/// no way to wait for it to complete.
-template <class Fn>
-inline void _RunDetachedTaskImpl(Fn &&fn)
+WorkImpl_RunDetachedTask(Fn &&fn)
 {
-    WorkDispatch_GetDetachedDispatcher().Run(std::move(fn));
-    WorkDispatch_EnsureDetachedTaskProgress();
+    using Task = std::decay_t<Fn>;
+    WorkDispatch_AsyncF(new Task(std::forward<Fn>(fn)), [](void *task) {
+        const std::unique_ptr<Task> fn(static_cast<Task *>(task));
+        (*fn)();
+    });
 }
 
-#endif //PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DETACHED_TASK_H
+#endif // PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DETACHED_TASK_H

@@ -131,16 +131,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 // Dynamic leaf paths (e.g. per-capability) are built by _ExtendKey at runtime.
 TF_DEFINE_PRIVATE_TOKENS(
     _profilesTokens,
-    (profilesInfo)
     (capabilityUsages)
     (profileCompatibility)
-    ((capabilityUsagesKey,        "profilesInfo:capabilityUsages"))
-    ((profileCompatibilityKey,    "profilesInfo:profileCompatibility"))
+    ((capabilityUsagesKey,        "capabilityUsages"))
+    ((profileCompatibilityKey,    "profileCompatibility"))
 );
 
 // Append a dynamic leaf token to a static prefix.
 // e.g. _ExtendKey(capabilityUsagesKey, "usd.geom.mesh")
-//      -> "profilesInfo:capabilityUsages:usd.geom.mesh"
+//      -> "profiles:capabilityUsages:usd.geom.mesh"
 static TfToken
 _ExtendKey(const TfToken &prefix, const TfToken &leaf)
 {
@@ -157,7 +156,7 @@ UsdProfilesClaimsAPI::_GetProfilesInfoByKey(const TfToken &keyPath, T *val) cons
 {
     VtValue v;
     if (!GetPrim().GetMetadataByDictKey(
-            TfToken("customData"), keyPath, &v)) {
+            UsdProfilesTokens->profiles, keyPath, &v)) {
         return false;
     }
     if (!v.IsHolding<T>()) {
@@ -175,20 +174,14 @@ VtDictionary
 UsdProfilesClaimsAPI::GetProfilesInfo() const
 {
     VtDictionary result;
-    GetPrim().GetMetadataByDictKey(
-        TfToken("customData"),
-        _profilesTokens->profilesInfo,
-        &result);
+    GetPrim().GetMetadata(UsdProfilesTokens->profiles, &result);
     return result;
 }
 
 void
 UsdProfilesClaimsAPI::SetProfilesInfo(const VtDictionary &info) const
 {
-    GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
-        _profilesTokens->profilesInfo,
-        info);
+    GetPrim().SetMetadata(UsdProfilesTokens->profiles, info);
 }
 
 // ---------------------------------------------------------------------- //
@@ -207,7 +200,7 @@ void
 UsdProfilesClaimsAPI::SetCapabilityUsages(const VtDictionary &usages) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _profilesTokens->capabilityUsagesKey,
         usages);
 }
@@ -217,7 +210,7 @@ UsdProfilesClaimsAPI::SetCapabilityUsage(const TfToken &capability,
                                    const TfToken &degradationClass) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->capabilityUsagesKey, capability),
         VtValue(degradationClass));
 }
@@ -255,7 +248,7 @@ void
 UsdProfilesClaimsAPI::SetProfileCompatible(const TfToken &profile) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile),
         VtValue(VtArray<TfToken>()));
 }
@@ -266,7 +259,7 @@ UsdProfilesClaimsAPI::SetProfileCompatibleWithExceptions(
     const VtArray<TfToken> &exceptions) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile),
         VtValue(exceptions));
 }
@@ -284,7 +277,7 @@ void
 UsdProfilesClaimsAPI::ClearProfileCompatibility(const TfToken &profile) const
 {
     GetPrim().ClearMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile));
 }
 

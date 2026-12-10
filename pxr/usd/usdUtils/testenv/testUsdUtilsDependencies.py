@@ -7,7 +7,7 @@
 
 from pxr import Ar, Tf, UsdUtils, Sdf, Usd, Plug
 from pathlib import Path
-import os
+import os, shutil
 import unittest
 
 class TestUsdUtilsDependencies(unittest.TestCase):
@@ -402,6 +402,121 @@ class TestUsdUtilsDependencies(unittest.TestCase):
         ]
 
         self.assertEqual(expectedUnresolved, unresolved)
+
+    def test_ComputeAllDependenciesUserFuncFilterSkipsTraversal(self):
+        """Tests that layers filtered by the processing func are not
+        traversed for further dependencies"""
+
+        def CreateLayerWithRef(layerPath, refPath):
+            layer = Sdf.Layer.CreateNew(layerPath)
+            prim = Sdf.CreatePrimInLayer(layer, "/test")
+            prim.specifier = Sdf.SpecifierDef
+            prim.referenceList.Prepend(Sdf.Reference(refPath))
+            layer.Save()
+            return layer
+
+        # Each filtered layer references a missing layer, which would be
+        # reported as unresolved if the filtered layer were traversed.
+        testDir = "filterSkipsTraversal"
+        if os.path.exists(testDir):
+            shutil.rmtree(testDir)
+        os.mkdir(testDir)
+        CreateLayerWithRef(f"{testDir}/kept.usda", "./keptMissing.usda")
+        CreateLayerWithRef(f"{testDir}/excluded.usda", "./missing.usda")
+        CreateLayerWithRef(f"{testDir}/excludedExpr.usda", "./missingExpr.usda")
+
+        CreateLayerWithRef(
+            f"{testDir}/keptPayload.usda", "./keptMissingPayload.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedPayload.usda", "./missingPayload.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedExprPayload.usda", "./missingExprPayload.usda")
+
+        CreateLayerWithRef(
+            f"{testDir}/keptSublayer.usda", "./keptMissingSublayer.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedSublayer.usda", "./missingSublayer.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedExprSublayer.usda",
+            "./missingExprSublayer.usda")
+
+        CreateLayerWithRef(
+            f"{testDir}/keptAttr.usda", "./keptMissingAttr.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedAttr.usda", "./missingAttr.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedExprAttr.usda", "./missingExprAttr.usda")
+
+        CreateLayerWithRef(
+            f"{testDir}/keptArr.usda", "./keptMissingArr.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedArr.usda", "./missingArr.usda")
+        CreateLayerWithRef(
+            f"{testDir}/excludedExprArr.usda", "./missingExprArr.usda")
+
+        root = Sdf.Layer.CreateNew(f"{testDir}/root.usda")
+        root.expressionVariables = {"NAME": "excludedExpr"}
+        root.subLayerPaths.append("./keptSublayer.usda")
+        root.subLayerPaths.append("./excludedSublayer.usda")
+        root.subLayerPaths.append('`"./${NAME}Sublayer.usda"`')
+
+        prim = Sdf.CreatePrimInLayer(root, "/test")
+        prim.specifier = Sdf.SpecifierDef
+        prim.referenceList.Prepend(Sdf.Reference("./kept.usda"))
+        prim.referenceList.Prepend(Sdf.Reference("./excluded.usda"))
+        prim.referenceList.Prepend(Sdf.Reference('`"./${NAME}.usda"`'))
+
+        prim.payloadList.Prepend(Sdf.Payload("./keptPayload.usda"))
+        prim.payloadList.Prepend(Sdf.Payload("./excludedPayload.usda"))
+        prim.payloadList.Prepend(Sdf.Payload('`"./${NAME}Payload.usda"`'))
+
+        attr = Sdf.AttributeSpec(prim, 'assetAttrKept', 
+                                 Sdf.ValueTypeNames.Asset)
+        attr.default = 'keptAttr.usda'
+
+        attr = Sdf.AttributeSpec(prim, 'attrAssetExcluded', 
+                                 Sdf.ValueTypeNames.Asset)
+        attr.default = 'excludedAttr.usda'
+        attr = Sdf.AttributeSpec(prim, 'attrAssetExpExcluded', 
+                                 Sdf.ValueTypeNames.Asset)
+        attr.default = '`"./${NAME}Attr.usda"`'
+
+        attr = Sdf.AttributeSpec(prim, 'attrAssetArray',
+                                 Sdf.ValueTypeNames.AssetArray)
+        attr.default = Sdf.AssetPathArray(
+            ['keptArr.usda', 'excludedArr.usda', '`"./${NAME}Arr.usda"`'])
+
+        root.Save()
+
+        def FilterExcluded(layer, depInfo):
+            if "excluded" in depInfo.assetPath:
+                return UsdUtils.DependencyInfo()
+            return depInfo
+
+        layers, references, unresolved = \
+            UsdUtils.ComputeAllDependencies(root.identifier, FilterExcluded)
+
+        self.assertEqual(
+            [os.path.normcase(l.realPath) for l in layers],
+            [os.path.normcase(os.path.abspath(p)) for p in
+             (f"{testDir}/root.usda",
+              f"{testDir}/kept.usda",
+              f"{testDir}/keptArr.usda",
+              f"{testDir}/keptAttr.usda",
+              f"{testDir}/keptPayload.usda",
+              f"{testDir}/keptSublayer.usda")])
+        self.assertEqual(references, [])
+        self.assertEqual(
+            [os.path.normcase(p) for p in unresolved],
+            [os.path.normcase(os.path.abspath(f"{testDir}/keptMissing.usda")),
+             os.path.normcase(
+                 os.path.abspath(f"{testDir}/keptMissingArr.usda")),
+             os.path.normcase(
+                 os.path.abspath(f"{testDir}/keptMissingAttr.usda")),
+             os.path.normcase(
+                 os.path.abspath(f"{testDir}/keptMissingPayload.usda")),
+             os.path.normcase(
+                 os.path.abspath(f"{testDir}/keptMissingSublayer.usda"))])
 
 if __name__=="__main__":
     unittest.main()

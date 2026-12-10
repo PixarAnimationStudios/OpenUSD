@@ -144,7 +144,8 @@ class "ColorSpaceAPI"
         }
     }
 )
-{ ... }
+{
+}
 ```
 
 `impliesCapabilities` is a plain string array of capability names, like
@@ -428,15 +429,25 @@ have a scene loaded.
 (usdProfiles_data_layout)=
 ## Data Layout
 
-All ClaimsAPI data is stored in the prim's `customData` dictionary under the
-key `profilesInfo`, using two sub-dictionaries:
+All ClaimsAPI data is stored in the prim's registered `profiles` metadata
+field, using two sub-dictionaries:
 
 ```{code-block} usda
 def Mesh "Body" (
     prepend apiSchemas = ["ClaimsAPI"]
+    profiles = {
+        dictionary capabilityUsages = {
+            token "usd.geom.mesh" = "hard"
+            token "usd.shading.mtlx" = "hard"
+            token "usd.geom.hairAndFur" = "soft"
+        }
+        dictionary profileCompatibility = {
+            token[] "studio.vfx.26.08" = []
+            token[] "studio.mobile.v1" = ["usd.geom.hairAndFur"]
+        }
+    }
 )
 {
-    # mesh attributes ...
 }
 ```
 

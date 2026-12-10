@@ -14,6 +14,7 @@
 #include "pxr/imaging/hd/types.h"
 
 #include "pxr/base/gf/bbox3d.h"
+#include "pxr/base/gf/duration.h"
 #include "pxr/base/gf/matrix3f.h"
 #include "pxr/base/gf/matrix4f.h"
 #include "pxr/base/gf/matrix4d.h"
@@ -46,6 +47,11 @@ using HdFloatArrayDataSource = HdTypedSampledDataSource<VtArray<float>>;
 using HdFloatArrayDataSourceHandle = HdFloatArrayDataSource::Handle;
 using HdDoubleArrayDataSource = HdTypedSampledDataSource<VtArray<double>>;
 using HdDoubleArrayDataSourceHandle = HdDoubleArrayDataSource::Handle;
+
+using HdDurationDataSource = HdTypedSampledDataSource<GfDuration>;
+using HdDurationDataSourceHandle = HdDurationDataSource::Handle;
+using HdDurationArrayDataSource = HdTypedSampledDataSource<VtArray<GfDuration>>;
+using HdDurationArrayDataSourceHandle = HdDurationArrayDataSource::Handle;
 
 // Bool
 using HdBoolDataSource = HdTypedSampledDataSource<bool>;

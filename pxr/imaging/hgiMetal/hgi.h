@@ -112,6 +112,9 @@ public:
     TfToken const& GetAPIName() const override;
 
     HGIMETAL_API
+    std::string GetDebugToolName() const override;
+
+    HGIMETAL_API
     HgiMetalCapabilities const* GetCapabilities() const override;
 
     HGIMETAL_API

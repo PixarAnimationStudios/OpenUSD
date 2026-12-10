@@ -45,7 +45,6 @@ enum PcpErrorType {
     PcpErrorType_InvalidSublayerOffset,
     PcpErrorType_InvalidSublayerOwnership,
     PcpErrorType_InvalidSublayerPath,
-    PcpErrorType_InvalidVariantSelection,
     PcpErrorType_MutedAssetPath,
     PcpErrorType_InvalidAuthoredRelocation,
     PcpErrorType_InvalidConflictingRelocation,

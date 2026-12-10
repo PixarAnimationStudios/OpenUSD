@@ -21,11 +21,6 @@ if (${PXR_HEADLESS_TEST_MODE})
     return()
 endif()
 
-if (WIN32)
-    message(STATUS "Skipping ${PXR_PACKAGE} tests because they are currently unsupported on Windows")
-    return()
-endif()
-
 # usdrecord tests require plugin mechanism to find different renderer
 # plugins, which we do not support for static build configurations due to 
 # potential conflict in client applications linking against static build USD
@@ -76,6 +71,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 
     pxr_register_test(testUsdRecordMultipleFrames_NoGpu
@@ -93,6 +89,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 endif()
 
@@ -185,6 +182,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
     pxr_register_test(testUsdRecordMultipleFrames_SceneIndex_NoGpu
         PYTHON
@@ -201,6 +199,7 @@ if (PXR_BUILD_PRMAN_PLUGIN OR PXR_BUILD_EMBREE_PLUGIN)
         TESTENV testenv/RecordTest
         ENV
             RMANTREE=${RENDERMAN_LOCATION}
+            HDEMBREE_SAMPLES_TO_CONVERGENCE=16
     )
 endif()
 

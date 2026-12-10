@@ -86,6 +86,9 @@ public:
     HgiMetalShaderSectionPtrVector AccumulateBufferBindings(
         const HgiShaderFunctionBufferDescVector &buffers,
         HgiMetalShaderGenerator *generator);
+    HgiMetalShaderSectionPtrVector AccumulateWorkGroupLocalBindings(
+        const HgiShaderFunctionParamDescVector &buffers,
+        HgiMetalShaderGenerator *generator);
     HgiMetalShaderSectionPtrVector AccumulateTextureBindings(
         const HgiShaderFunctionTextureDescVector &textures,
         HgiMetalShaderGenerator *generator);
@@ -111,6 +114,7 @@ private:
     const HgiMetalShaderSectionPtrVector _inputs;
     const HgiMetalShaderSectionPtrVector _outputs;
     const HgiMetalShaderSectionPtrVector _bufferBindings;
+    const HgiMetalShaderSectionPtrVector _workGroupLocals;
     HgiMetalShaderSectionPtrVector _samplerBindings;
     HgiMetalShaderSectionPtrVector _textureBindings;
 };
@@ -161,12 +165,17 @@ _GetBuiltinInputKeyword(HgiShaderFunctionParamDesc const &param,
        {HgiShaderKeywordTokens->hdBaseVertex, "base_vertex"},
        {HgiShaderKeywordTokens->hdBaseInstance, "base_instance"},
        {HgiShaderKeywordTokens->hdGlobalInvocationID, "thread_position_in_grid"},
+       {HgiShaderKeywordTokens->hdLocalInvocationID, "thread_position_in_threadgroup"},
+       {HgiShaderKeywordTokens->hdWorkGroupID, "threadgroup_position_in_grid"},
+       {HgiShaderKeywordTokens->hdWorkGroupSize, "threads_per_threadgroup"},
+       {HgiShaderKeywordTokens->hdNumWorkGroups, "threadgroups_per_grid"},
        {HgiShaderKeywordTokens->hdPatchID, "patch_id"},
        {HgiShaderKeywordTokens->hdPositionInPatch, "position_in_patch"},
        {HgiShaderKeywordTokens->hdPrimitiveID, "primitive_id"},
        {HgiShaderKeywordTokens->hdFrontFacing, "front_facing"},
        {HgiShaderKeywordTokens->hdPosition, "position"},
-       {HgiShaderKeywordTokens->hdBaryCoordNoPersp, "barycentric_coord"},
+       {HgiShaderKeywordTokens->hdBaryCoord, "barycentric_coord"},
+       {HgiShaderKeywordTokens->hdBaryCoordNoPersp, "barycentric_coord, center_no_perspective"},
        {HgiShaderKeywordTokens->hdFragCoord, "position"},
        {HgiShaderKeywordTokens->hdPointCoord, "point_coord"},
        {HgiShaderKeywordTokens->hdSampleMaskIn, "sample_mask"},
@@ -338,6 +347,8 @@ _GetDeclarationDefinitions()
         // MSL does not have control flow attributes for branches
         "#define HGI_COMPILER_ATTR_FLATTEN\n"
         "#define HGI_COMPILER_ATTR_DONT_FLATTEN\n"
+
+        "#define barrier() threadgroup_barrier(metal::mem_flags::mem_none) \n"
         "\n";
 }
 
@@ -500,6 +511,7 @@ _ComputeHeader(id<MTLDevice> device, HgiShaderStage stage)
               "#define noperspective /*center_no_perspective MTL_FIXME*/\n"
               "#define dFdx    dfdx\n"
               "#define dFdy    dfdy\n"
+              "#define inversesqrt rsqrt\n"
 
               "#define lessThan(a, b) ((a) < (b))\n"
               "#define lessThanEqual(a, b) ((a) <= (b))\n"
@@ -591,6 +603,10 @@ _ComputeHeader(id<MTLDevice> device, HgiShaderStage stage)
     
               "#define textureQueryLevels(texture) texture.get_num_mip_levels()\n"
 
+              "template <typename T>\n"
+              "vec4 imageLoad(T texture, int2 coords) {\n"
+              "    return vec4(texture.read(uint2(coords.xy), (uint)0));\n"
+              "}\n"
               "template <typename T, typename Tv>\n"
               "void imageStore(T texture, short2 coords, Tv color) {\n"
               "    return texture.write(color, ushort2(coords.x, coords.y));\n"
@@ -705,6 +721,10 @@ ShaderStageData::ShaderStageData(
     , _bufferBindings(
         AccumulateBufferBindings(
             descriptor.buffers,
+            generator))
+    , _workGroupLocals(
+        AccumulateWorkGroupLocalBindings(
+            descriptor.stageWorkGroupLocalMembers,
             generator))
 {
     // Also populates _samplerBindings
@@ -898,6 +918,28 @@ ShaderStageData::AccumulateBufferBindings(
 }
 
 HgiMetalShaderSectionPtrVector
+ShaderStageData::AccumulateWorkGroupLocalBindings(
+    const HgiShaderFunctionParamDescVector &paramDescs,
+    HgiMetalShaderGenerator *generator)
+{
+    HgiMetalShaderSectionPtrVector stageShaderSections;
+
+    for(const HgiShaderFunctionParamDesc &paramDesc : paramDescs) {
+        const HgiShaderSectionAttributeVector attributes = {};
+        HgiMetalWorkGroupLocalShaderSection * const paramSection =
+            generator->CreateShaderSection<
+                HgiMetalWorkGroupLocalShaderSection>(
+                    paramDesc.nameInShader,
+                    paramDesc.type,
+                    paramDesc.arraySize,
+                    attributes);
+        stageShaderSections.push_back(paramSection);
+    }
+
+    return stageShaderSections;
+}
+
+HgiMetalShaderSectionPtrVector
 ShaderStageData::AccumulateTextureBindings(
     const HgiShaderFunctionTextureDescVector &textures,
     HgiMetalShaderGenerator *generator)
@@ -1031,7 +1073,8 @@ HgiMetalShaderStageEntryPoint::HgiMetalShaderStageEntryPoint(
     _scopePostfix(scopePostfix),
     _entryPointStageName(entryPointStageName),
     _outputTypeName(outputTypeName),
-    _entryPointFunctionName(entryPointFunctionName)
+    _entryPointFunctionName(entryPointFunctionName),
+    _entryPointAttributes(entryPointAttributes)
 {
     _Init(
         stageData.GetConstantParams(),
@@ -1593,6 +1636,17 @@ void HgiMetalShaderGenerator::_Execute(std::ostream &ss)
         }
     }
     ss <<"){\n";
+
+    ss << "\n// //////// Work Group Local Parameter Declarations ////////\n";
+    for (const HgiMetalShaderSectionUniquePtr &section : *shaderSections) {
+        std::stringstream paramDecl;
+        if (section->VisitWorkGroupLocalDeclarations(paramDecl)) {
+            ss << paramDecl.str() << ";\n";
+        }
+    }
+    ss << "\n";
+
+    ss << "\n// //////// Scope  ////////\n";
     ss << _generatorShaderSections->GetScopeTypeName() << " "
        << _generatorShaderSections->GetScopeInstanceName();
     

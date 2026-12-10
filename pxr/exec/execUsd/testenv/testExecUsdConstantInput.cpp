@@ -6,13 +6,14 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/pathUtils.h"
@@ -83,8 +84,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (constantString)
 );
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdConstantInputCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     self.PrimComputation(_tokens->computeConstantDouble)
         .Callback<double>(+[](const VdfContext &ctx) {
@@ -142,7 +142,7 @@ TestConstantInput()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
     const UsdStageConstRefPtr usdStage = UsdStage::Open(layer);
@@ -192,10 +192,7 @@ TestConstantInput()
 int main()
 {
     // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdConstantInput");
+    TestExecUsdSchemasRegisterPlugin();
 
     TestConstantInput();
 

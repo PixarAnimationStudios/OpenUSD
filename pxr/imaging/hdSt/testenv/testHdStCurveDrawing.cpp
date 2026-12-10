@@ -312,8 +312,67 @@ My_TestGLDrawing::InitTest()
         xPos += dx;
     }
 
+    xPos = 4;
+    yPos = -15.0;
+    zPos = 6.0;
+    dx = 3.0;
+    useNormals = false;
+
+    // Sixth row:
+    // Periodic bspline and catmullRom curves with vertex color and constant
+    // width and camera facing normals. Periodic curves have no ends, so every
+    // segment is drawn.
+    {
+        // "periodic" wrap mode isn't relevant for the linear curve type. Still,
+        // draw the linear curve to aid comparison.
+        dmat.SetTranslate(GfVec3d(xPos, yPos, zPos));
+        delegate.AddCurves(SdfPath("/curve1c"), HdTokens->linear, TfToken(),
+                    GfMatrix4f(dmat),
+                    HdInterpolationVertex, HdInterpolationConstant,
+                    useNormals);
+        xPos += dx;
+
+        // "periodic" wrap mode isn't supported for these four-vertex bezier
+        // curves. Still, draw the bezier curve to validate the result.
+        dmat.SetTranslate(GfVec3d(xPos, yPos, zPos));
+        delegate.AddCurves(SdfPath("/curve2c"), HdTokens->cubic,
+                    HdTokens->bezier,
+                    GfMatrix4f(dmat),
+                    HdInterpolationVertex, HdInterpolationConstant,
+                    useNormals);
+        delegate.SetCurveWrapMode(SdfPath("/curve2c"), HdTokens->periodic);
+        xPos += dx;
+
+        dmat.SetTranslate(GfVec3d(xPos, yPos, zPos));
+        delegate.AddCurves(SdfPath("/curve3c"), HdTokens->cubic,
+                    HdTokens->bspline,
+                    GfMatrix4f(dmat),
+                    HdInterpolationVertex, HdInterpolationConstant,
+                    useNormals);
+        delegate.SetCurveWrapMode(SdfPath("/curve3c"), HdTokens->periodic);
+        xPos += dx;
+
+        dmat.SetTranslate(GfVec3d(xPos, yPos, zPos));
+        delegate.AddCurves(SdfPath("/curve4c"), HdTokens->cubic,
+                    HdTokens->catmullRom,
+                    GfMatrix4f(dmat),
+                    HdInterpolationVertex, HdInterpolationConstant,
+                    useNormals);
+        delegate.SetCurveWrapMode(SdfPath("/curve4c"), HdTokens->periodic);
+        xPos += dx;
+
+        dmat.SetTranslate(GfVec3d(xPos, yPos, zPos));
+        delegate.AddCurves(SdfPath("/curve5c"), HdTokens->cubic,
+                    HdTokens->centripetalCatmullRom,
+                    GfMatrix4f(dmat),
+                    HdInterpolationVertex, HdInterpolationConstant,
+                    useNormals);
+        delegate.SetCurveWrapMode(SdfPath("/curve5c"), HdTokens->periodic);
+        xPos += dx;
+    }
+
     // center camera
-    SetCameraTranslate(GetCameraTranslate() + GfVec3f(-xPos/2, 3.0, -7.0));
+    SetCameraTranslate(GetCameraTranslate() + GfVec3f(-xPos/2, 3.7, -13.0));
 
     _driver->SetClearColor(GfVec4f(0.1f, 0.1f, 0.1f, 1.0f));
     _driver->SetClearDepth(1.0f);

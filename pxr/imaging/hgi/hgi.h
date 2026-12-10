@@ -71,11 +71,9 @@ using HgiUniquePtr = std::unique_ptr<class Hgi>;
 ///
 /// * Multi threaded support for resource creation and destruction.
 ///
-/// We currently do not rely on these additional multi-threading features in
-/// Hydra / Storm where we still wish to run OpenGL. In Hydra we make sure to
-/// use the main-thread for resource creation and command submission.
-/// One day we may wish to switch this to be multi-threaded so new Hgi backends
-/// are encouraged to support it.
+/// Backends that support concurrent creation of shader functions, shader
+/// programs and pipelines should advertise the capability bit
+/// HgiDeviceCapabilitiesBitsConcurrentShaderCreation.
 ///
 /// Pseudo code what should minimally be supported:
 ///
@@ -298,6 +296,11 @@ public:
     /// Thread safety: This call is thread safe.
     HGI_API
     virtual TfToken const& GetAPIName() const = 0;
+
+    /// Return the name of the debug tool in use (e.g. "Renderdoc")
+    /// Thread safety: This call is thread safe.
+    HGI_API
+    virtual std::string GetDebugToolName() const = 0;
 
     /// Returns the device-specific capabilities structure.
     /// Thread safety: This call is thread safe.

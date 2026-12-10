@@ -11,11 +11,13 @@ PXR_NAMESPACE_OPEN_SCOPE
 UsdProfilesTokensType::UsdProfilesTokensType() :
     enhancement("enhancement", TfToken::Immortal),
     hard("hard", TfToken::Immortal),
+    profiles("profiles", TfToken::Immortal),
     soft("soft", TfToken::Immortal),
     ClaimsAPI("ClaimsAPI", TfToken::Immortal),
     allTokens({
         enhancement,
         hard,
+        profiles,
         soft,
         ClaimsAPI
     })

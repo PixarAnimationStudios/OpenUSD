@@ -307,12 +307,54 @@ TestGetDescendantsAsInstanceProxies()
             Prim("/World/sets/Set_2/Prop_2/anim")}));
 }
 
-int 
+// Verify that postfix increment advances the iterator and returns its prior
+// value, as algorithms that evaluate `f(*it++)` expect.
+template <class Range>
+static void
+_TestPostfixIncrement(const Range &range)
+{
+    const std::vector<UsdPrim> expected(range.begin(), range.end());
+    TF_AXIOM(!expected.empty());
+
+    std::vector<UsdPrim> prims;
+    for (auto it = range.begin(); it != range.end(); ) {
+        const auto prior = it;
+        TF_AXIOM(it++ == prior);
+        prims.push_back(*prior);
+    }
+    TF_AXIOM(prims == expected);
+
+    prims.clear();
+    for (auto it = range.begin(); it != range.end(); ) {
+        prims.push_back(*it++);
+    }
+    TF_AXIOM(prims == expected);
+}
+
+static void
+TestPostfixIncrement()
+{
+    UsdStageRefPtr stage = UsdStage::Open("test.usda", UsdStage::LoadNone);
+    TF_AXIOM(stage);
+    _TestPostfixIncrement(stage->GetPseudoRoot().GetAllDescendants());
+    _TestPostfixIncrement(stage->GetPseudoRoot().GetAllChildren());
+
+    // Iterators over instance proxies also carry a proxy prim path.
+    UsdStageRefPtr nested = UsdStage::Open("nested/root.usda");
+    TF_AXIOM(nested);
+    _TestPostfixIncrement(nested->GetPseudoRoot().GetFilteredDescendants(
+        UsdTraverseInstanceProxies()));
+    _TestPostfixIncrement(nested->GetPrimAtPath(
+        SdfPath("/World/sets/Set_1/Prop_1")).GetAllChildren());
+}
+
+int
 main(int argc, char** argv)
 {
     TestRangeEqualityOperators();
     TestGetDescendants();
     TestGetDescendantsAsInstanceProxies();
+    TestPostfixIncrement();
 
     std::cout << "OK\n";
     return EXIT_SUCCESS;

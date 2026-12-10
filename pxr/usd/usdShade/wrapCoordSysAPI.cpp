@@ -172,14 +172,10 @@ WRAP_CUSTOM {
     using This = UsdShadeCoordSysAPI;
 
     _class
-        .def("HasLocalBindings", &This::HasLocalBindings) //deprecated
         .def("HasLocalBindingsForPrim", &This::HasLocalBindingsForPrim,
             (args("prim")))
         .staticmethod("HasLocalBindingsForPrim")
 
-        .def("GetLocalBindings",
-             &This::GetLocalBindings,
-             return_value_policy<TfPySequenceToList>()) //deprecated
         .def("GetLocalBindingsForPrim",
              &This::GetLocalBindingsForPrim,
              (args("prim")),
@@ -188,9 +184,6 @@ WRAP_CUSTOM {
         .def("GetLocalBinding",
              &This::GetLocalBinding)
 
-        .def("FindBindingsWithInheritance",
-             &This::FindBindingsWithInheritance,
-             return_value_policy<TfPySequenceToList>()) //deprecated
         .def("FindBindingsWithInheritanceForPrim",
              &This::FindBindingsWithInheritanceForPrim,
              return_value_policy<TfPySequenceToList>())
@@ -198,40 +191,19 @@ WRAP_CUSTOM {
         .def("FindBindingWithInheritance",
              &This::FindBindingWithInheritance)
 
-        .def("Bind", 
-            (bool(This::*)(const TfToken&, const SdfPath&) const)
-            &This::Bind,
-            (args("name"), args("path"))) //deprecated
-        .def("ApplyAndBind",
-            (bool(This::*)(const TfToken&, const SdfPath&) const)
-            &This::Bind,
-            (args("name"), args("path"))) //deprecated
         .def("Bind",
             (bool(This::*)(const SdfPath&) const)
             &This::Bind,
             (args("path")))
 
-        .def("ClearBinding", 
-            (bool(This::*)(const TfToken&, bool) const)
-            &This::ClearBinding,
-            (args("name"), arg("removeSpec"))) //deprecated
         .def("ClearBinding",
             (bool(This::*)(bool) const)
             &This::ClearBinding,
             (args("removeSpec")))
 
-        .def("BlockBinding", 
-            (bool(This::*)(const TfToken&) const)
-            &This::BlockBinding,
-            (args("name"))) //deprecated
         .def("BlockBinding",
             (bool(This::*)() const)
             &This::BlockBinding)
-
-        .def("GetCoordSysRelationshipName",
-            &This::GetCoordSysRelationshipName,
-            arg("coordSysName"))
-        .staticmethod("GetCoordSysRelationshipName") //deprecated
 
         .def("CanContainPropertyName", 
             &This::CanContainPropertyName, arg("name"))

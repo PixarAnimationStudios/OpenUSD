@@ -7,7 +7,6 @@
 #
 
 # Leaving these in for future debugging
-from __future__ import print_function
 import sys
 
 from pxr.Usdviewq.qt import QtCore, QtGui, QtWidgets
@@ -46,7 +45,24 @@ def _testInterpreterWorks(appController):
     # initializes. This is pretty brittle, but other options seem just as 
     # brittle,
     assert "usdviewApi" in appController._console.locals()
-    
+
+def _testInterpreterHandlesSyntaxError(appController):
+    #
+    # Simulate entering some invalid Python code into the interpreter and
+    # verify that the exception handling worked correctly by checking that
+    # the console text includes a report of the SyntaxError.
+    #
+
+    from PySide6 import QtTest
+    controller = appController._console._controller
+
+    QtTest.QTest.keyClicks(controller.textEdit, 'A Syntax Error')
+    QtTest.QTest.keyClick(controller.textEdit, QtCore.Qt.Key.Key_Return)
+
+    console_text = controller.textEdit.toPlainText()
+    assert 'A Syntax Error' in console_text
+    assert 'SyntaxError: invalid syntax' in console_text
 
 def testUsdviewInputFunction(appController):
     _testInterpreterWorks(appController)
+    _testInterpreterHandlesSyntaxError(appController)

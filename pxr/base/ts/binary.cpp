@@ -98,7 +98,17 @@ namespace
                 // Bit 3: curve type.
                 uint8_t flagByte = knot.dualValued;
                 flagByte |= static_cast<uint8_t>(knot.nextInterp) << 1;
-                flagByte |= static_cast<uint8_t>(knot.curveType) << 3;
+
+                // TsKnot no longer has a curveType member, but older USD code
+                // may be reading the data we're writing and they may expect
+                // curveType to be stored. Store the spline's curveType as the
+                // knot's curveType.
+                //
+                // Note: if we ever have (dataVersion >= 5) then no code reading
+                // or writing that data version will ever have knot curve types
+                // and we can use these header bits for something else.
+                flagByte |= static_cast<uint8_t>(data.curveType) << 3;
+
                 _WriteBytes<uint8_t>(buf, flagByte);
 
                 // Knot time and value.
@@ -200,14 +210,17 @@ void Ts_BinaryDataAccess::GetBinaryData(
     const bool hasLoops = (spline._GetInnerLoopParams() != Ts_LoopParams());
     const bool isHermite = (spline.GetCurveType() == TsCurveTypeHermite);
 
+    // Get the version to use for the spline's encoded data.
+    const uint8_t dataVersion = GetBinaryFormatVersion(spline);
+
     // Buffer size:
-    // Header: 2
-    // Extraps: 2 * sizeof(double)
+    // Header:  ((dataVersion > 2) ? 3 : 2)
+    // Extraps: ((dataVersion > 2) ? 4 : 2) * sizeof(double)
     // Loop params: sizeof(LoopParams)
     // Knots: N * sizeof(Ts_TypedKnotData<T>)
     const size_t bufSize =
-        2
-        + 2 * sizeof(double)
+        ((dataVersion > 2) ? 3 : 2)
+        + ((dataVersion > 2) ? 4 : 2) * sizeof(double)
         + sizeof(Ts_LoopParams)
         + data.times.size() * data.GetKnotStructSize();
     buf->reserve(bufSize);
@@ -233,7 +246,6 @@ void Ts_BinaryDataAccess::GetBinaryData(
     //       legacy timeValued to bit 6, because all 1-valued legacy time
     //       valued splines are upgraded to to dataVersion > 2 GfTimeCode
     //       splines.
-    const uint8_t dataVersion = GetBinaryFormatVersion(spline);
     uint8_t headerByte = (dataVersion
                           | (typeDescriptor << 4)
                           | (static_cast<uint8_t>(data.curveType) << 7));
@@ -353,8 +365,6 @@ namespace
                 knot.dualValued = flagByte & 0x01;
                 knot.nextInterp =
                     static_cast<TsInterpMode>((flagByte & 0x06) >> 1);
-                knot.curveType =
-                    static_cast<TsCurveType>((flagByte & 0x08) >> 3);
 
                 // Knot time and value.
                 READ(&knot.time);
@@ -514,9 +524,8 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
     // Move externally-parsed customData into SplineData.
     data->customData = std::move(customData);
 
-    // Wrap SplineData in Spline.
-    TsSpline spline;
-    spline._data.reset(data.release());
+    // Transfer data into a TsSpline.
+    TsSpline spline(data.release());
     spline._UpdateAllTangents();
     return spline;
 }

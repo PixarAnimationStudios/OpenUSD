@@ -172,6 +172,14 @@ vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, samplerCube envS
     vec3 envDir = normalize((transform * vec4(dir,0.0)).xyz);
     return textureLod(envSampler, envDir, lod).rgb;
 }
+#ifdef HD_HAS_domeLightIrradiance
+#define u_envRadiance HdGetSampler_domeLightPrefilter() 
+#define u_envIrradiance HdGetSampler_domeLightIrradiance() 
+#else
+#define u_envRadiance HdGetSampler_domeLightFallback()
+#define u_envIrradiance HdGetSampler_domeLightFallback()
+#endif
+
 struct LightData
 {
     int type;
@@ -283,13 +291,6 @@ void mxInit(vec4 Peye, vec3 Neye)
     image_color_frameendaction = HdGet_image_color_frameendaction();
 
     // Initialize Indirect Light Textures and values
-    #ifdef HD_HAS_domeLightIrradiance
-    u_envIrradiance = HdGetSampler_domeLightIrradiance();
-    u_envRadiance = HdGetSampler_domeLightPrefilter();
-    #else
-    u_envIrradiance = HdGetSampler_domeLightFallback();
-    u_envRadiance = HdGetSampler_domeLightFallback();
-    #endif
     u_envRadianceMips = textureQueryLevels(u_envRadiance);
 
     // Initialize Material Textures

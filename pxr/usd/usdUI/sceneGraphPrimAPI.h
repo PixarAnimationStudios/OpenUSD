@@ -44,7 +44,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdUITokens->rightHanded
 /// as the value.
 ///
-class UsdUISceneGraphPrimAPI : public UsdAPISchemaBase
+class USDUI_API_TYPE UsdUISceneGraphPrimAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

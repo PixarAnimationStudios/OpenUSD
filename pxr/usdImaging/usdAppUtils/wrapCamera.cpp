@@ -22,5 +22,7 @@ wrapCamera()
     def(
         "GetCameraAtPath",
         UsdAppUtilsGetCameraAtPath,
-        (arg("stage"), arg("cameraPath")));
+        (arg("stage"),
+         arg("cameraPath"),
+         arg("includeUnloaded")=false));
 }

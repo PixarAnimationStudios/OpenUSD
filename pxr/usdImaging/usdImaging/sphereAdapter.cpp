@@ -6,7 +6,7 @@
 //
 #include "pxr/usdImaging/usdImaging/sphereAdapter.h"
 
-#include "pxr/usdImaging/usdImaging/dataSourceImplicits-Impl.h"
+#include "pxr/usdImaging/usdImaging/dataSourceImplicits.h"
 #include "pxr/usdImaging/usdImaging/delegate.h"
 #include "pxr/usdImaging/usdImaging/indexProxy.h"
 #include "pxr/usdImaging/usdImaging/tokens.h"

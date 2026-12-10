@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -226,6 +227,112 @@ static bool TestLongPaths()
 
 #endif
 
+static void
+TestArchMapFileReadOnlyRegion()
+{
+    constexpr size_t fileSize = 256 * 1024 + 123;
+
+    std::srand(1);
+    std::vector<char> content(fileSize);
+    for (size_t i = 0; i != fileSize; ++i) {
+        content[i] = static_cast<char>(std::rand() >> 24);
+    }
+
+    const std::string fileName = ArchMakeTmpFileName("archFSRegion");
+    FILE *file;
+    ARCH_AXIOM((file = ArchOpenFile(fileName.c_str(), "wb")) != NULL);
+    ARCH_AXIOM(fwrite(content.data(), 1, fileSize, file) == fileSize);
+    fclose(file);
+    ARCH_AXIOM(ArchGetFileLength(fileName.c_str()) ==
+               static_cast<int64_t>(fileSize));
+
+    auto checkRegion = [&](ArchConstFileMapping const &m,
+                           int64_t offset, size_t length,
+                           std::string const &errMsg) {
+        ARCH_AXIOM(m);
+        ARCH_AXIOM(errMsg.empty());
+
+        ARCH_AXIOM(ArchGetFileMappingLength(m) == length);
+        ARCH_AXIOM(memcmp(m.get(), content.data() + offset, length) == 0);
+    };
+
+    // Region at the beginning of the file
+    {
+        constexpr int64_t offset = 0;
+        constexpr size_t length = 5 * 1024;
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, offset, length, &errMsg);
+        checkRegion(m, offset, length, errMsg);
+    }
+
+    // Region near the middle of the file
+    {
+        constexpr int64_t offset = 150 * 1024;
+        constexpr size_t length = 10 * 1024;
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, offset, length, &errMsg);
+        checkRegion(m, offset, length, errMsg);
+    }
+
+    // Region at the end of the file
+    {
+        constexpr int64_t offset = fileSize - 10 * 1024 - 1;
+        constexpr size_t length = 10 * 1024;
+        std::string errMsg;
+        ARCH_AXIOM((file = ArchOpenFile(fileName.c_str(), "rb")) != NULL);
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            file, offset, length, &errMsg);
+        fclose(file);
+        checkRegion(m, offset, length, errMsg);
+    }
+
+    // Error: Offset is negative
+    {
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, -100, 64, &errMsg);
+        
+        ARCH_AXIOM(!m);
+        ARCH_AXIOM(errMsg == "negative offset");
+    }
+
+    // Error: Length is zero
+    {
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, 100, 0, &errMsg);
+
+        ARCH_AXIOM(!m);
+        ARCH_AXIOM(errMsg == "length should not be zero");
+    }
+
+    // Error: Region extends past end of the file.
+    {
+        constexpr int64_t offset = fileSize - 100;
+        constexpr size_t length = 4 * 1024;
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, offset, length, &errMsg);
+        ARCH_AXIOM(!m);
+        ARCH_AXIOM(errMsg == "requested region exceeds file length");
+    }
+
+    // Error: Offset beyond end of file
+    {
+        constexpr int64_t offset = fileSize + 1;
+        constexpr size_t length = 64;
+        std::string errMsg;
+        ArchConstFileMapping m = ArchMapFileReadOnlyRegion(
+            fileName, offset, length, &errMsg);
+        ARCH_AXIOM(!m);
+        ARCH_AXIOM(errMsg == "requested region exceeds file length");
+    }
+
+    ARCH_AXIOM(ArchUnlinkFile(fileName.c_str()) == 0);
+}
+
 int main()
 {
     std::string firstName = ArchMakeTmpFileName("archFS");
@@ -305,6 +412,7 @@ int main()
     ArchRmDir(retpath.c_str());
 
     // Test other utilities
+    TestArchMapFileReadOnlyRegion();
     TestArchNormPath();
     TestArchAbsPath();
 

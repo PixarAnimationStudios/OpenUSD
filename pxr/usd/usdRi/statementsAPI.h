@@ -49,7 +49,8 @@ class SdfAssetPath;
 /// namespace.
 /// 
 ///
-class UsdRiStatementsAPI : public UsdAPISchemaBase
+class USDRI_API_TYPE UsdRiStatementsAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

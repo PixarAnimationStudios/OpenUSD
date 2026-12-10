@@ -11,14 +11,24 @@ def "MaterialX"
     {
         def NodeGraph "ND_addColor"
         {
-            color3f inputs:blue
-            color3f inputs:inColor
+            color3f inputs:blue (
+                colorSpace = "lin_rec709"
+            )
+            color3f inputs:inColor (
+                colorSpace = "lin_rec709"
+            )
             color3f outputs:out.connect = </MaterialX/NodeGraphs/ND_addColor/add.outputs:out>
 
             def Shader "add"
             {
                 uniform token info:id = "ND_add_color3"
+                color3f inputs:in1 (
+                    colorSpace = "lin_rec709"
+                )
                 color3f inputs:in1.connect = </MaterialX/NodeGraphs/ND_addColor.inputs:inColor>
+                color3f inputs:in2 (
+                    colorSpace = "lin_rec709"
+                )
                 color3f inputs:in2.connect = </MaterialX/NodeGraphs/ND_addColor.inputs:blue>
                 color3f outputs:out
             }
@@ -26,7 +36,9 @@ def "MaterialX"
 
         def NodeGraph "ND_vis_texcoords"
         {
-            color3f inputs:blueColor
+            color3f inputs:blueColor (
+                colorSpace = "lin_rec709"
+            )
             color3f outputs:out.connect = </MaterialX/NodeGraphs/ND_vis_texcoords/addColor.outputs:out>
 
             def Shader "texcoord"
@@ -49,7 +61,13 @@ def "MaterialX"
                 uniform token info:implementationSource = "sourceAsset"
                 uniform asset info:mtlx:sourceAsset = @NestedLocalCustomNodes.mtlx@
                 uniform token info:mtlx:sourceAsset:subIdentifier = "ND_addColor"
+                color3f inputs:blue (
+                    colorSpace = "lin_rec709"
+                )
                 color3f inputs:blue.connect = </MaterialX/NodeGraphs/ND_vis_texcoords.inputs:blueColor>
+                color3f inputs:inColor (
+                    colorSpace = "lin_rec709"
+                )
                 color3f inputs:inColor.connect = </MaterialX/NodeGraphs/ND_vis_texcoords/toColor3.outputs:out>
                 color3f outputs:out
             }

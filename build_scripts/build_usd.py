@@ -1614,26 +1614,15 @@ PYOPENGL = PythonDependency("PyOpenGL", GetPyOpenGLInstructions,
 
 def GetPySideInstructions():
     # For licensing reasons, this script cannot install PySide itself.
-    if MacOS():
-        # PySide6 is required for Apple Silicon support, so is the default
-        # across all macOS hardware platforms.
-        return ('PySide6 is not installed. If you have pip '
-                'installed, run "pip install PySide6" '
-                'to install it, then re-run this script.\n'
-                'If PySide6 is already installed, you may need to '
-                'update your PYTHONPATH to indicate where it is '
-                'located.')
-    else:
-        return ('PySide2 or PySide6 are not installed. If you have pip '
-                'installed, run "pip install PySide2" '
-                'to install it, then re-run this script.\n'
-                'If PySide2 is already installed, you may need to '
-                'update your PYTHONPATH to indicate where it is '
-                'located.')
+    return ('PySide6 is not installed. If you have pip '
+            'installed, run "pip install PySide6" '
+            'to install it, then re-run this script.\n'
+            'If PySide6 is already installed, you may need to '
+            'update your PYTHONPATH to indicate where it is '
+            'located.')
 
 PYSIDE = PythonDependency("PySide", GetPySideInstructions,
-                          moduleNames=["PySide2", "PySide6"])
-
+                          moduleNames=["PySide6"])
 
 ############################################################
 # Alembic
@@ -1940,10 +1929,6 @@ def InstallUSD(context, force, buildArgs):
             extraArgs.append('-DPXR_BUILD_PMC_PLUGIN=ON')
         else:
             extraArgs.append('-DPXR_BUILD_PMC_PLUGIN=OFF')
-
-        if Windows() and not context.targetWasm:
-            # Increase the precompiled header buffer limit.
-            extraArgs.append('-DCMAKE_CXX_FLAGS="/Zm150"')
 
         if MacOS():
             if context.buildAppleFramework:
@@ -2377,9 +2362,9 @@ group = parser.add_argument_group(title="TBB Options")
 subgroup = group.add_mutually_exclusive_group()
 subgroup.add_argument("--onetbb", dest="build_onetbb", action="store_true",
                       default=True,
-                      help="Build using oneTBB instead of TBB")
+                      help="Build using oneTBB (default)")
 subgroup.add_argument("--no-onetbb", dest="build_onetbb", action="store_false",
-                      help="Build using TBB (default)")
+                      help="Build using TBB2020 instead of oneTBB")
 
 group = parser.add_argument_group(title="AOMedia Polygonal Mesh Coding Options")
 subgroup = group.add_mutually_exclusive_group()
@@ -2846,19 +2831,16 @@ if PYSIDE in requiredDependencies:
     usdBuildArgs = context.GetBuildArguments(USD)
     given_pysideUic = 'PYSIDEUICBINARY' in " ".join(usdBuildArgs)
 
-    # The USD build will skip building usdview if pyside6-uic or pyside2-uic is
-    # not found, so check for it here to avoid confusing users. This list of 
+    # The USD build will skip building usdview if pyside6-uic is not found,
+    # so check for it here to avoid confusing users. This list of 
     # PySide executable names comes from cmake/modules/FindPySide.cmake
-    pyside6Uic = ["pyside6-uic"]
+    pyside6Uic = ["pyside6-uic", "python3-pyside6-uic"]
     found_pyside6Uic = any([which(p) for p in pyside6Uic])
-    pyside2Uic = ["pyside2-uic"]
-    found_pyside2Uic = any([which(p) for p in pyside2Uic])
-    if not given_pysideUic and not found_pyside2Uic and not found_pyside6Uic:
+    if not given_pysideUic and not found_pyside6Uic:
         PrintError("PySide's user interface compiler was not found -- please"
-                   " install PySide2 or PySide6 and adjust your PATH. (Note"
-                   " that this program may be named {0} depending on your"
-                   " platform)"
-                   .format(" or ".join(set(pyside2Uic+pyside6Uic))))
+                   " install PySide6 and adjust your PATH. (Note that this "
+                   "program may be named {0} depending on your platform)"
+                   .format(" or ".join(set(pyside6Uic))))
         sys.exit(1)
 
 # Summarize
@@ -3086,7 +3068,7 @@ if context.buildPython or context.buildTools:
         requiredInPath="\n    ".join(sorted(requiredInPath))))
 
 if context.buildPrman:
-    Print("See documentation at http://openusd.org/docs/RenderMan-USD-Imaging-Plugin.html "
+    Print("See documentation at https://openusd.org/release/plugins_renderman.html "
           "for setting up the RenderMan plugin.\n")
 
 if context.buildAppleFramework:

@@ -37,6 +37,7 @@ pxr_library(arch
         hash
         library
         mallocHook
+        process
         regex
         stackTrace
         symbols
@@ -82,6 +83,24 @@ pxr_build_test(testArchAbi
         ${CMAKE_DL_LIBS}
     CPPFILES
         testenv/testArchAbi.cpp
+)
+pxr_build_test_plugin(testArchProcessPlugin
+    LIBRARIES
+        arch
+    CPPFILES
+        testenv/testArchProcessPlugin.cpp
+)
+pxr_build_test(testArchProcess
+    LIBRARIES
+        arch
+    CPPFILES
+        testenv/testArchProcess.cpp
+)
+pxr_build_test(testArchProcessSharedLib
+    LIBRARIES
+        ${CMAKE_DL_LIBS}
+    CPPFILES
+        testenv/testArchProcessSharedLib.cpp
 )
 pxr_build_test(testArchAttributes
     LIBRARIES
@@ -209,6 +228,16 @@ if (NOT EMSCRIPTEN)
     )
     pxr_register_test(testArchError
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchError"
+    )
+    pxr_register_test(testArchProcess
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchProcess"
+    )
+    pxr_register_test(testArchProcessSharedLib
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchProcessSharedLib"
+        STDOUT_REDIRECT output.txt
+        DIFF_COMPARE output.txt
+        TESTENV testenv/baseline/testArchProcessSharedLib
+        TESTENV_DEST testArchProcessSharedLib/baseline
     )
     pxr_register_test(testArchStackTrace
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchStackTrace"

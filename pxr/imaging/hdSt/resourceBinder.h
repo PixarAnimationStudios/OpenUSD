@@ -18,6 +18,7 @@
 #include "pxr/base/tf/stl.h"
 #include "pxr/base/tf/staticTokens.h"
 
+#include <limits>
 #include <memory>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -357,14 +358,43 @@ public:
     // Hgi Binding
     ////////////////////////////////////////////////////////////
 
+    /// Buffer bindings are described by the part of the buffer that is bound:
+    ///
+    /// - For buffer object bindings (SSBO, UBO, bindless), [bindOffset,
+    ///   bindOffset + bindSize) is the window of the buffer that is bound. The
+    ///   shader sees the start of the window as the start of the buffer, so it
+    ///   should be the start of the range of a bar (rangeOffset) if the shader
+    ///   indexes the bar relative to its range, or zero if it indexes the
+    ///   entire buffer. bindOffset must satisfy the device's offset alignment.
+    /// - For vertex-style bindings (vertex attributes, draw indices, index
+    ///   buffers), bindOffset is the offset of the first value in the buffer,
+    ///   and bindSize is unused.
+    ///
+    /// Not to be confused with the member offset of a resource (the offset of
+    /// the resource's data in each element of an interleaved buffer, see
+    /// HdStBufferResource::GetOffset()), which is part of the data layout and
+    /// doesn't affect where the buffer is bound.
+
+    /// A bindSize requesting the buffer to be bound up to its end.
+    static constexpr size_t BindToEnd = std::numeric_limits<size_t>::max();
+
+    /// Describes the binding of the entire buffer of the resource.
     HDST_API
     void GetBufferBindingDesc(
                 HgiResourceBindingsDesc * bindingsDesc,
                 TfToken const & name,
                 HdStBufferResourceSharedPtr const & resource,
-                int offset,
-                int level = -1,
-                int numElements = 1) const;
+                int level = -1) const;
+
+    /// Describes the binding of a window of the buffer of the resource.
+    HDST_API
+    void GetBufferBindingDesc(
+                HgiResourceBindingsDesc * bindingsDesc,
+                TfToken const & name,
+                HdStBufferResourceSharedPtr const & resource,
+                size_t bindOffset,
+                size_t bindSize,
+                int level = -1) const;
 
     HDST_API
     void GetBufferArrayBindingDesc(
@@ -466,11 +496,15 @@ public:
     /// (to be used for frustum culling, draw indirect result)
     HDST_API
     void BindBuffer(TfToken const &name,
-                    HdStBufferResourceSharedPtr const &resource) const;
+                    HdStBufferResourceSharedPtr const &resource,
+                    int level = -1) const;
+    /// Binds a window of the buffer of the resource, see GetBufferBindingDesc.
     HDST_API
     void BindBuffer(TfToken const &name,
                     HdStBufferResourceSharedPtr const &resource,
-                    int offset, int level=-1, int numElements=1) const;
+                    size_t bindOffset,
+                    size_t bindSize,
+                    int level=-1) const;
     HDST_API
     void UnbindBuffer(TfToken const &name,
                       HdStBufferResourceSharedPtr const &resource,
@@ -567,6 +601,41 @@ private:
     };
     using _BindingMap = std::map<NameAndLevel, HdStBinding>;
     _BindingMap _bindingMap;
+
+    // Device limits, for validating buffer bindings (0 if unknown).
+    size_t _uniformBufferOffsetAlignment = 0;
+    size_t _shaderStorageBufferOffsetAlignment = 0;
+
+    // The offset at which the entire buffer of the resource is bound.
+    size_t _GetWholeBufferBindOffset(
+        HdStBinding::Type type,
+        HdStBufferResourceSharedPtr const & resource) const;
+
+    // Returns the size in bytes of a window starting at bindOffset, where a
+    // bindSize of BindToEnd is the rest of the buffer.
+    static size_t _GetBindSize(
+        HdStBufferResourceSharedPtr const & resource,
+        size_t bindOffset,
+        size_t bindSize);
+
+    // Validates a (resolved) bind window against the device alignment and the
+    // size of the buffer. Returns false if the buffer shouldn't be bound.
+    bool _ValidateBindWindow(
+        TfToken const & name,
+        HdStBinding::Type type,
+        HdStBufferResourceSharedPtr const & resource,
+        size_t bindOffset,
+        size_t bindSize) const;
+
+    // The window of the resource of a bar that a request binds: the range of
+    // the bar for range-relative requests, the entire buffer otherwise.
+    void _GetRequestBindWindow(
+        HdStBindingRequest const & req,
+        HdStBufferArrayRangeSharedPtr const & bar,
+        TfToken const & resourceName,
+        HdStBufferResourceSharedPtr const & resource,
+        size_t *bindOffset,
+        size_t *bindSize) const;
 };
 
 

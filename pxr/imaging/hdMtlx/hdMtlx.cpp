@@ -45,6 +45,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (texcoord)
     (geompropvalue)
     (geomprop)
+    (dot)
     ((defaultInput, "default"))
     (filename)
     (ND_surface)
@@ -68,6 +69,11 @@ TF_DEFINE_PRIVATE_TOKENS(
     (float2Array)
     (float3)
     (float3Array)
+    (vector3f)
+    (point3f)
+    (normal3f)
+    (texCoord2f)
+    (texCoord3f)
     (float4)
     (float4Array)
     (matrix3d)
@@ -293,6 +299,13 @@ _ConvertToMtlxType(const TfToken& usdTypeName)
            {_usdTypeTokens->float2Array, "vector2array"},
            {_usdTypeTokens->float3,      "vector3"},
            {_usdTypeTokens->float3Array, "vector3array"},
+           // Role types are authored on many MaterialX shaders and have the
+           // same MaterialX type as their underlying float type.
+           {_usdTypeTokens->vector3f,    "vector3"},
+           {_usdTypeTokens->point3f,     "vector3"},
+           {_usdTypeTokens->normal3f,    "vector3"},
+           {_usdTypeTokens->texCoord2f,  "vector2"},
+           {_usdTypeTokens->texCoord3f,  "vector3"},
            {_usdTypeTokens->float4,      "vector4"},
            {_usdTypeTokens->float4Array, "vector4array"},
            {_usdTypeTokens->matrix3d,    "matrix33"},
@@ -372,6 +385,56 @@ _GetNodeDef(TfToken const& hdNodeType, mx::DocumentPtr const& mxDoc)
     return stdLibraries->getNodeDef(nodeDefName);
 }
 
+// Returns the MaterialX type name for the value's USD type (ignoring roles),
+// or an empty string if the type has no MaterialX equivalent.
+static std::string
+_GetMxTypeForValue(VtValue const& value)
+{
+    return _ConvertToMtlxType(
+        SdfSchema::GetInstance().FindType(value).GetAsToken());
+}
+
+// The MaterialX types that are only distinguished by their USD role (and so 
+// can not be told apart from a value) are treated as the same type.
+static std::string
+_StripMxTypeRole(std::string const& mxType)
+{
+    if (mxType == "color3") {
+        return "vector3";
+    }
+    if (mxType == "color4") {
+        return "vector4";
+    }
+    return mxType;
+}
+
+bool
+HdMtlxIsParameterValueCompatible(
+    mx::NodeDefPtr const& mxNodeDef,
+    std::string const& mxInputName,
+    VtValue const& value,
+    std::string* mxDeclaredType)
+{
+    // If the MaterialX nodedef doesn't specify an input type, assume compatibility.
+    std::string mxInputType = _GetMxInputType(mxNodeDef, mxInputName);
+    if (mxInputType.empty()) {
+        return true;
+    }
+    if (mxDeclaredType) {
+        *mxDeclaredType = mxInputType;
+    }
+
+    const std::string valueMxType = _GetMxTypeForValue(value);
+
+    // Value types without a MaterialX equivalent are assumed compatible.
+    if (valueMxType.empty()) {
+        return true;
+    }
+
+    // Otherwise, check if the base types match.
+    return _StripMxTypeRole(valueMxType) == _StripMxTypeRole(mxInputType);
+}
+
 // Between MaterialX versions nodeDef names may change or nodes may be removed.
 // This function calls the above HdMtlxGetNodeDefName() to get the correct 
 // nodeDef name and returns a temporary nodeDef for nodes that have been removed
@@ -432,6 +495,20 @@ _AddParameterInputs(
         // Get the MaterialX Parameter info
         const HdMaterialNetworkInterface::NodeParamData paramData = 
             netInterface->GetNodeParameterData(hdNodeName, paramName);
+
+        // Types must match the nodeDef exactly. Rather than guessing at a
+        // conversion, drop the authored value so the nodeDef default is used.
+        std::string mxDeclaredType;
+        if (!HdMtlxIsParameterValueCompatible(
+                mxNodeDef, mxInputName, paramData.value, &mxDeclaredType)) {
+            TF_WARN("Ignoring the authored value of input '%s' on node <%s>: "
+                    "its type '%s' does not match the type '%s' declared by "
+                    "'%s'. Using the nodedef default value.",
+                    mxInputName.c_str(), hdNodeName.GetText(),
+                    paramData.value.GetTypeName().c_str(),
+                    mxDeclaredType.c_str(), mxNodeDef->getName().c_str());
+            continue;
+        }
         const std::string mxInputValue = HdMtlxConvertToString(paramData.value);
 
         // Set the input value, and colorspace on the mxNode
@@ -495,9 +572,12 @@ _AddMaterialXNode(
         return mxNode;
     }
 
-    // Texture based nodes: found by having filename input(s)
+    // Texture based nodes: found by having filename input(s). Dot nodes are
+    // excluded since they only pass a filename through to the node that
+    // reads the texture, they are not textures themselves.
     for (mx::InputPtr const& mxInput : mxNodeDef->getActiveInputs()) {
-        if (mxInput->getType() == _tokens->filename) {
+        if (mxInput->getType() == _tokens->filename &&
+            mxNodeCategory != _tokens->dot) {
             // Save the corresponding Mx and Hydra names for ShaderGen
             mxHdData->mxHdTextureMap[mxNodeName].insert(mxInput->getName());
             // Save the node path to adjust parameters after for ShaderGen
@@ -551,10 +631,18 @@ _AddNodeInput(
         // Add input with the connected ouptut type and set the output name 
         const mx::OutputPtr mxConnOutput = mxNextNodeDef->getOutput(
             conn.upstreamOutputName.GetString());
+        if (!mxConnOutput) {
+            TF_WARN("Could not find output named '%s' for node '%s' of type"
+                " '%s'\n", conn.upstreamOutputName.GetText(), 
+                conn.upstreamNodeName.GetText(), hdNextType.GetText());
+            return mxInput;
+        }
+
         TF_DEBUG(HDMTLX_DOCUMENT).Msg(
             "Adding input '%s' of type '%s' from multi output node <%s>\n", 
             inputName.GetText(), mxConnOutput->getType().c_str(),
             conn.upstreamNodeName.GetText());
+
         mxInput = mxCurrNode->addInput(inputName, mxConnOutput->getType());
         mxInput->setConnectedOutput(mxConnOutput);
     }
@@ -663,6 +751,12 @@ _GatherUpstreamNodes(
             mx::InputPtr mxInput =
                 _AddNodeInput(netInterface, currConn, connName, mxDoc, 
                     mxCurrNode, mxNextNode);
+            if (!mxInput) {
+                TF_WARN("Unable to connect node '%s' to input '%s' on node "
+                    "'%s'.\n", mxNextNode->getName().c_str(),
+                    connName.GetText(), mxCurrNode->getName().c_str());
+                continue;
+            }
             TF_DEBUG(HDMTLX_DOCUMENT).Msg(
                 "Connecting node '%s' to input '%s'\n",
                 mxNextNode->getName().c_str(), mxInput->getName().c_str());
@@ -708,6 +802,13 @@ _CreateNodeGraphFromTerminalNodeConnections(
             mx::InputPtr mxInput =
                 _AddNodeInput(netInterface, currConn, connName, mxDoc, 
                     mxShaderNode, mxUpstreamNode);
+            if (!mxInput) {
+                TF_WARN("Unable to connect output '%s' to input %s on terminal"
+                    "node '%s'\n",
+                    mxOutput->getName().c_str(), connName.GetText(), 
+                    terminalNodeName.GetText());
+                continue;
+            }
             TF_DEBUG(HDMTLX_DOCUMENT).Msg(
                 "Connecting NodeGraph output '%s' to input '%s'\n",
                 mxOutput->getName().c_str(), mxInput->getName().c_str());
@@ -784,7 +885,7 @@ HdMtlxCreateMtlxDocumentFromHdMaterialNetworkInterface(
 
     // Initialize a MaterialX Document
     mx::DocumentPtr mxDoc = mx::createDocument();
-#if MTLX_COMBINED_VERSION >= 13900
+#if MTLX_COMBINED_VERSION >= 13902
     mxDoc->setDataLibrary(libraries);
 #else
     mxDoc->importLibrary(libraries);

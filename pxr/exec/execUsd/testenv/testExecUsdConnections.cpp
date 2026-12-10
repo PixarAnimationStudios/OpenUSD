@@ -6,13 +6,14 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/pathUtils.h"
@@ -59,8 +60,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (computeConstant)
 );
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdConnectionsCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // A prim computation that computes the values of the string-valued
     // attributes that target the prim with attribute connections.
@@ -126,7 +126,7 @@ TestAttributeConnections()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             string attr = "attr value"
 
             // Note that 'attr2' does not exist
@@ -262,7 +262,7 @@ TestConnectionsComputationNotFound()
 
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             string attr = "Prim.attr"
             string attr.connect = [
                 </Target1.attr>,
@@ -270,18 +270,18 @@ TestConnectionsComputationNotFound()
                 </Target3.attr>
             ]
         }
-        def CustomSchema "Target1" {
+        def TestAdHocTyped "Target1" {
             # This attribute has the computeConstant computation.
             string attr = "Target1.attr"
         }
-        def CustomSchema "Target2" {
+        def TestAdHocTyped "Target2" {
             # This attribute does not have the computeConstant computation,
             # because the attribute has a different name.
             string otherAttr = "Target2.otherAttr"
         }
         def "Target3" {
             # This attribute does not have the computeConstant computation,
-            # because the prim is not a CustomSchema.
+            # because the prim is not a TestAdHocTyped.
             string attr = "Target3.attr"
         }
     )usd");
@@ -316,7 +316,7 @@ TestIncomingConnections()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             string attr = "attr value"
             string attr.connect = [</Prim>]
             string attr3 = "attr3 value"
@@ -375,7 +375,7 @@ static void TestDisconnectedValueKeys()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             int attr = 1
             int attrTarget = 2
         }
@@ -448,11 +448,7 @@ static void TestDisconnectedValueKeys()
 int main()
 {
     // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(
-        testPlugins[0]->GetName(), "testExecUsdConnections");
+    TestExecUsdSchemasRegisterPlugin();
 
     TestAttributeConnections();
     TestConnectionsComputationNotFound();

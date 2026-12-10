@@ -15,6 +15,7 @@ pxr_library(hgiGL
         hgi
         tf
         trace
+        work
 
     PRIVATE_CLASSES
         conversions
@@ -60,11 +61,6 @@ if (APPLE)
     return()
 endif()
 
-if (WIN32)
-    message(STATUS "Skipping ${PXR_PACKAGE} tests because they are currently unsupported on Windows")
-    return()
-endif()
-
 pxr_build_test(testHgiGL
     LIBRARIES
         hgiGL
@@ -88,7 +84,6 @@ pxr_register_test(testHgiGL
         copyBufferToTexture.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 
@@ -103,7 +98,6 @@ pxr_register_test(testHgiGLCommand
         testHgiGLCommand_triangle.png
     FAIL 1
     FAIL_PERCENT 0.001
-    PERCEPTUAL
     EXPECTED_RETURN_CODE 0
 )
 

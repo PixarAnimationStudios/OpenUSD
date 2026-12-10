@@ -1,0 +1,87 @@
+#usda 1.0
+(
+    endTimeCode = 10
+    startTimeCode = 0
+    upAxis = "Y"
+)
+
+# The joint translation x of A0 is 10 + t and of A1 is 100 + t, so the
+# skinning transforms tell which animation (and time offset) an instance got.
+def Scope "Anim"
+{
+    def SkelAnimation "A0"
+    {
+        uniform token[] joints = ["j"]
+        float3[] translations.timeSamples = {
+            0: [(10, 0, 0)],
+            10: [(20, 0, 0)],
+        }
+        quatf[] rotations = [(1, 0, 0, 0)]
+        half3[] scales = [(1, 1, 1)]
+    }
+
+    def SkelAnimation "A1"
+    {
+        uniform token[] joints = ["j"]
+        float3[] translations.timeSamples = {
+            0: [(100, 0, 0)],
+            10: [(110, 0, 0)],
+        }
+        quatf[] rotations = [(1, 0, 0, 0)]
+        half3[] scales = [(1, 1, 1)]
+    }
+}
+
+# Native instances with different animation sources.
+def Xform "Crowd"
+{
+    def "I0" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        instanceable = true
+        prepend references = @./rig.usda@
+    )
+    {
+        rel skel:animationSource = </Anim/A0>
+    }
+
+    def "I1" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        instanceable = true
+        prepend references = @./rig.usda@
+    )
+    {
+        rel skel:animationSource = </Anim/A1>
+    }
+
+    def "I2" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        instanceable = true
+        prepend references = @./rig.usda@
+    )
+    {
+        rel skel:animationSource = </Anim/A0>
+    }
+}
+
+# Instances: 0 -> (A0, 0), 1 -> (A1, 0), 2 -> (A0, 0), 3 -> (A1, 5)
+def PointInstancer "PI" (
+    prepend apiSchemas = ["SkelInstancedAnimationSourcesAPI"]
+)
+{
+    rel skel:animationSources = [</Anim/A0>, </Anim/A1>]
+    int[] skel:animationSourceIndices = [0, 1, 0, 1]
+    duration[] skel:animationOffsets = [0, 0, 0, 5]
+
+    point3f[] positions = [(0, 0, 0), (2, 0, 0), (4, 0, 0), (6, 0, 0)]
+    int[] protoIndices = [0, 0, 0, 0]
+    rel prototypes = [</PI/Protos/Rig>]
+
+    def Scope "Protos"
+    {
+        def "Rig" (
+            prepend references = @./rig.usda@
+        )
+        {
+        }
+    }
+}

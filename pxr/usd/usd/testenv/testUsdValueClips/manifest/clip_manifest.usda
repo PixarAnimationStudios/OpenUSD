@@ -4,6 +4,7 @@ def "Clip"
 {
     double inManifestAndInClip
     double inManifestNotInClip
+    double inManifestAndInClipNotInRef
 
     uniform double uniformInManifestAndInClip
 }

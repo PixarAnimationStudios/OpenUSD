@@ -43,15 +43,15 @@ struct UsdSkelImagingSkelData
     VtArray<GfMatrix4f> bindTransforms;
     VtArray<GfMatrix4f> inverseBindTransforms;
 
-    UsdSkelImagingSkelData(const SdfPath& path, 
-        const UsdSkelImagingSkeletonSchema& schema);
+    UsdSkelImagingSkelData(const SdfPath &path, 
+        const UsdSkelImagingSkeletonSchema &schema);
 };
 
 /// Compute data for prim in scene index.
 USDSKELIMAGING_API
 UsdSkelImagingSkelData
 UsdSkelImagingComputeSkelData(
-    HdSceneIndexBaseRefPtr const &sceneIndex,
+    const HdSceneIndexBaseRefPtr &sceneIndex,
     const SdfPath &primPath);
 
 /// Compute skinning transforms for extComputation.
@@ -60,10 +60,11 @@ VtArray<GfMatrix4f>
 UsdSkelImagingComputeSkinningTransforms(
     const UsdSkelImagingSkelData &data,
     /// From skeleton (might not be needed).
-    HdMatrix4fArrayDataSourceHandle const &restTransforms,
-    const VtArray<UsdSkelImagingAnimationSchema>& animationSchemas,
-    const VtArray<SdfPath>& animationSources,
-    const HdSampledDataSource::Time& shutterOffset);
+    const HdMatrix4fArrayDataSourceHandle &restTransforms,
+    const VtArray<UsdSkelImagingAnimationSchema> &animationSchemas,
+    const VtArray<SdfPath> &animationSources,
+    const HdDurationArrayDataSourceHandle &animationOffsets,
+    const HdSampledDataSource::Time &shutterOffset);
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

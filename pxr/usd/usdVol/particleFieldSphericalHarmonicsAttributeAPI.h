@@ -60,7 +60,8 @@ class SdfAssetPath;
 /// with degree 0.
 /// 
 ///
-class UsdVolParticleFieldSphericalHarmonicsAttributeAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldSphericalHarmonicsAttributeAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

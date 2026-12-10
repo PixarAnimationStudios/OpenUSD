@@ -36,7 +36,8 @@ class SdfAssetPath;
 /// \class UsdContrivedMultipleApplyAPI_1
 ///
 ///
-class UsdContrivedMultipleApplyAPI_1 : public UsdAPISchemaBase
+class USDCONTRIVED_API_TYPE UsdContrivedMultipleApplyAPI_1
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

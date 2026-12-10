@@ -6,18 +6,18 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
 #include "pxr/base/plug/notice.h"
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/declarePtrs.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/ostreamMethods.h"
-#include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/staticTokens.h"
 #include "pxr/exec/exec/computationBuilders.h"
 #include "pxr/exec/exec/registerSchema.h"
@@ -70,7 +70,7 @@ _PathAsString(const VdfContext &ctx)
     return paths.size() == 1 ? TfStringify(paths[0]) : TfStringify(paths);
 }
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdBuiltinComputationsCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     self.PrimComputation(_tokens->computePrimPath)
         .Callback(&_PathAsString)
@@ -132,7 +132,7 @@ TestComputePath(Fixture &fixture)
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
         def Scope "Parent" {
             string customAttr
-            def CustomSchema "Prim" {
+            def TestAdHocTyped "Prim" {
                 string attr.connect = [
                     </Parent.customAttr>, </Parent/Prim.customAttr>]
                 string customAttr
@@ -220,15 +220,7 @@ TestComputePath(Fixture &fixture)
 
 int main()
 {
-    // Load the custom schema.
-    const PlugPluginPtrVector testPlugins =
-        PlugRegistry::GetInstance().RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdBuiltinComputations");
-
-    const TfType customSchemaType =
-        TfType::FindByName("TestExecUsdBuiltinComputationsCustomSchema");
-    TF_AXIOM(!customSchemaType.IsUnknown());
+    TestExecUsdSchemasRegisterPlugin();
 
     std::vector tests {
         TestComputePath,

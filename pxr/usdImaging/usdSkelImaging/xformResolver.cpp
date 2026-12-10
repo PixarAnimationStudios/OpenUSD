@@ -8,11 +8,13 @@
 
 #include "pxr/usdImaging/usdSkelImaging/bindingSchema.h"
 #include "pxr/usdImaging/usdSkelImaging/dataSourceUtils.h"
+#include "pxr/usdImaging/usdSkelImaging/instancedAnimationSourcesSchema.h"
 
 #include "pxr/imaging/hd/sceneIndex.h"
 #include "pxr/imaging/hd/tokens.h"
 
 #include "pxr/imaging/hd/instancedBySchema.h"
+#include "pxr/imaging/hd/instancerTopologySchema.h"
 #include "pxr/imaging/hd/primvarsSchema.h"
 #include "pxr/imaging/hd/xformSchema.h"
 
@@ -114,18 +116,141 @@ private:
     const std::vector<HdMatrixDataSourceHandle> _inputSrcs;
 };
 
-// Follows the instancedBy schema to find instancers.
-// If the prototype has no skel root (as in the UsdSkelImagingBindingSchema),
-// we stop.
+/// Custom data source that provides the per-instance skel animation offset
+/// for a particular prototype. Because SkelInstancedAnimationSourcesAPI schema
+/// comes in as a flat array of per-instance offsets. We need to compute the 
+/// interleaved values of a particular prototype.
+class _ComposedProtoAnimOffsetsDataSource: public HdDurationArrayDataSource
+{
+public:
+    HD_DECLARE_DATASOURCE(_ComposedProtoAnimOffsetsDataSource);
+
+    VtValue GetValue(const Time shutterOffset) override {
+        return VtValue(GetTypedValue(shutterOffset));
+    }
+
+    VtArray<GfDuration> GetTypedValue(Time shutterOffset) override {
+        return (shutterOffset == 0.0f) ? _valueAtZero : _Compute(shutterOffset);
+    }
+
+    bool GetContributingSampleTimesForInterval(
+        const Time startTime, const Time endTime,
+        std::vector<Time>* outSampleTimes) override {
+
+        // TODO: we might need to consider samples on
+        // _instancerTopologySchema.GetInstanceIndices()
+        // because they can be animated.
+        const HdDurationArrayDataSourceHandle animOffsetsDs =
+            _animSourcesSchema.GetOffsets();
+        if (!animOffsetsDs) {
+            return false;
+        }
+
+        return animOffsetsDs->GetContributingSampleTimesForInterval(
+            startTime, endTime, outSampleTimes);
+    }
+
+private:
+    _ComposedProtoAnimOffsetsDataSource(
+        const SdfPath &prototypeRoot,
+        const HdInstancerTopologySchema &instancerTopologySchema,
+        const UsdSkelImagingInstancedAnimationSourcesSchema &animSourcesSchema)
+        : _prototypeRoot(prototypeRoot)
+        , _instancerTopologySchema(instancerTopologySchema) 
+        , _animSourcesSchema(animSourcesSchema)
+        , _valueAtZero(_Compute(0.0f))
+    {
+    }
+
+    VtArray<GfDuration> _Compute(const Time shutterOffset) {
+        TRACE_FUNCTION();
+        VtArray<GfDuration> animOffsets;
+
+        // instancer topology can be time-varying.
+        const VtIntArray instanceIndices = 
+            _instancerTopologySchema.ComputeInstanceIndicesForProto(
+                _prototypeRoot);
+
+        if (const HdDurationArrayDataSourceHandle animOffsetsDs = 
+            _animSourcesSchema.GetOffsets()) {
+            const VtArray<GfDuration> values = 
+                animOffsetsDs->GetTypedValue(shutterOffset);
+            const int numValues = static_cast<int>(values.size());
+            // Keep one entry per instance so the result stays aligned with
+            // the per-instance animation sources. Out-of-range instances
+            // get no offset.
+            animOffsets.reserve(instanceIndices.size());
+            for (const int i : instanceIndices) {
+                animOffsets.push_back(
+                    (i >= 0 && i < numValues) ? values[i] : GfDuration());
+            }
+        }
+        return animOffsets;
+    }
+
+    const SdfPath _prototypeRoot;
+    HdInstancerTopologySchema _instancerTopologySchema;
+    const UsdSkelImagingInstancedAnimationSourcesSchema _animSourcesSchema;
+    const VtArray<GfDuration> _valueAtZero;
+};
+
+SdfPath
+_GetSkelPrototypeRoot(
+    const HdSceneIndexBaseRefPtr &sceneIndex,
+    const HdInstancedBySchema &schema)
+{
+    const HdPathArrayDataSourceHandle prototypeRootsDs = 
+        schema.GetPrototypeRoots();
+    if (!prototypeRootsDs) {
+        return {};
+    }
+    const VtArray<SdfPath> prototypeRoots =
+        prototypeRootsDs->GetTypedValue(0.0f);
+    if (prototypeRoots.empty()) {
+        return {};
+    }
+    const SdfPath &prototypeRoot = prototypeRoots[0];
+    const HdBoolDataSourceHandle hasSkelRootDs =
+        UsdSkelImagingBindingSchema::GetFromParent(
+                sceneIndex->GetPrim(prototypeRoot).dataSource)
+            .GetHasSkelRoot();
+    // only if the protypeRoot is a valid skelRoot
+    if (hasSkelRootDs && hasSkelRootDs->GetTypedValue(0.0f)) {
+        return prototypeRoot;
+    }
+    return {};
+}
+
+SdfPath
+_GetInstancerPath(const HdInstancedBySchema &schema)
+{
+    const HdPathArrayDataSourceHandle pathsDs = schema.GetPaths();
+    if (!pathsDs) {
+        return {};
+    }
+    const VtArray<SdfPath> paths = pathsDs->GetTypedValue(0.0f);
+    if (paths.empty()) {
+        return {};
+    }
+    return paths[0];
+}
+
+}
+
+// Follows the instancedBy schema to find instancers and skelAnimationSource
+// schema on them. If the prototype has no skel root (as in the 
+// UsdSkelImagingBindingSchema), we stop.
 //
-VtArray<SdfPath>
-_ComputeInstancerPaths(
-    HdSceneIndexBaseRefPtr const &sceneIndex,
+UsdSkelImagingDataSourceXformResolver::_InstancerData::_InstancerData(
+    const HdSceneIndexBaseRefPtr &sceneIndex,
     HdContainerDataSourceHandle primSource)
 {
     TRACE_FUNCTION();
-    
-    VtArray<SdfPath> result;
+
+    // Whether we already took sources/offsets from an instancer. Tracked
+    // separately since a schema may provide neither (e.g. no offsets and
+    // all-empty sources), and we still want the closest instancer to win.
+    bool foundAnimSourcesSchema = false;
 
     while(true) {
         const auto instancedBySchema =
@@ -133,41 +258,80 @@ _ComputeInstancerPaths(
         if (!instancedBySchema) {
             break;
         }
-        const HdPathArrayDataSourceHandle prototypeRootsDs =
-            instancedBySchema.GetPrototypeRoots();
-        if (!prototypeRootsDs) {
+        
+        const SdfPath prototypeRoot = _GetSkelPrototypeRoot(
+            sceneIndex, instancedBySchema);
+        if (prototypeRoot.IsEmpty()) {
             break;
         }
-        const VtArray<SdfPath> prototypeRoots =
-            prototypeRootsDs->GetTypedValue(0.0f);
-        if (prototypeRoots.empty()) {
+        const SdfPath instancerPath = _GetInstancerPath(instancedBySchema);
+        if (instancerPath.IsEmpty()) {
             break;
         }
-        const SdfPath &prototypeRoot = prototypeRoots[0];
-        const HdBoolDataSourceHandle hasSkelRootDs =
-            UsdSkelImagingBindingSchema::GetFromParent(
-                    sceneIndex->GetPrim(prototypeRoot).dataSource)
-                .GetHasSkelRoot();
-        if (!(hasSkelRootDs && hasSkelRootDs->GetTypedValue(0.0f))) {
-            break;
-        }
-        const HdPathArrayDataSourceHandle pathsDs =
-            instancedBySchema.GetPaths();
-        if (!pathsDs) {
-            break;
-        }
-        const VtArray<SdfPath> paths = pathsDs->GetTypedValue(0.0f);
-        if (paths.empty()) {
-            break;
-        }
-        const SdfPath &instancerPath = paths[0];
+        paths.push_back(instancerPath);
         primSource = sceneIndex->GetPrim(instancerPath).dataSource;
-        result.push_back(instancerPath);
+
+        // For nested instances we traverse the chain up and find the first
+        // skelAnimationSourcesSchema available. If we already found one we
+        // skip the block below.
+        if (foundAnimSourcesSchema) {
+            continue;
+        }
+
+        const auto& instancerPrimDs = 
+            sceneIndex->GetPrim(instancerPath).dataSource;
+        if (!instancerPrimDs) {
+            continue;
+        }
+
+        const UsdSkelImagingInstancedAnimationSourcesSchema animSourcesSchema = 
+            UsdSkelImagingInstancedAnimationSourcesSchema::GetFromParent(
+                instancerPrimDs);
+        if (!animSourcesSchema) {
+            continue;
+        }
+
+        HdInstancerTopologySchema instancerTopologySchema =
+            HdInstancerTopologySchema::GetFromParent(instancerPrimDs);
+        if (!instancerTopologySchema) {
+            continue;
+        }
+        foundAnimSourcesSchema = true;
+        const VtIntArray instanceIndices = 
+            instancerTopologySchema.ComputeInstanceIndicesForProto(
+                prototypeRoot);
+
+        // Find and return the animation sources/offsets from the 
+        // skelAnimationSourcesSchema that correspond to the prototype that 
+        // we're instancing. 
+        // In the native instance case there is always only 1 prototype per 
+        // instancer so this is primarily for point instancers with 
+        // UsdSkelAnimationSourcesAPI applied to override animation source per 
+        // instance and that we have multiple UsdSkel prototypes.
+        //
+        if (const HdPathArrayDataSourceHandle animSourcesDs = 
+            animSourcesSchema.GetSources()) {
+            const VtArray<SdfPath> values = animSourcesDs->GetTypedValue(0.0f);
+            const int numValues = static_cast<int>(values.size());
+            // Keep one entry per instance so the result stays aligned with
+            // the per-instance offsets and the instancer's instances. An
+            // empty path for out-of-range instances means no animation, the
+            // same fallback the flattened sources data source uses.
+            animSources.reserve(instanceIndices.size());
+            for (const int i : instanceIndices) {
+                animSources.push_back(
+                    (i >= 0 && i < numValues) ? values[i] : SdfPath());
+            }
+        }
+
+        // Only create the offsets data source if offsets are authored. This
+        // is never the case for native instances, where the relocation only
+        // provides sources. A null handle means no offsets to consumers.
+        if (animSourcesSchema.GetOffsets()) {
+            animOffsets = _ComposedProtoAnimOffsetsDataSource::New(
+                prototypeRoot, instancerTopologySchema, animSourcesSchema);
+        }
     }
-
-    return result;
-}
-
 }
 
 const HdDataSourceLocator &
@@ -194,18 +358,28 @@ UsdSkelImagingDataSourceXformResolver::GetInstanceXformLocator()
 const HdDataSourceLocator &
 UsdSkelImagingDataSourceXformResolver::GetInstanceAnimationSourceLocator()
 {
-    static const HdDataSourceLocator locator(
-        HdPrimvarsSchema::GetDefaultLocator()
-            .Append(UsdSkelTokens->skelAnimationSource));
-    return locator;
+    // Covers both sources and offsets: the resolved skeleton caches both,
+    // so a change to either needs to rebuild it.
+    return UsdSkelImagingInstancedAnimationSourcesSchema::GetDefaultLocator();
 }
 
 UsdSkelImagingDataSourceXformResolver::UsdSkelImagingDataSourceXformResolver(
-    HdSceneIndexBaseRefPtr const &sceneIndex,
-    HdContainerDataSourceHandle const &primSource)
+    const HdSceneIndexBaseRefPtr &sceneIndex,
+    const HdContainerDataSourceHandle &primSource)
+ : UsdSkelImagingDataSourceXformResolver(
+    sceneIndex, primSource, _InstancerData(sceneIndex, primSource))
+{
+}
+
+UsdSkelImagingDataSourceXformResolver::UsdSkelImagingDataSourceXformResolver(
+    const HdSceneIndexBaseRefPtr &sceneIndex,
+    const HdContainerDataSourceHandle &primSource,
+    _InstancerData&& instancerData) 
  : _sceneIndex(sceneIndex)
  , _primSource(primSource)
- , _instancerPaths(_ComputeInstancerPaths(sceneIndex, primSource))
+ , _instancerPaths(std::move(instancerData.paths))
+ , _instanceAnimationSources(std::move(instancerData.animSources))
+ , _instanceAnimationOffsets(std::move(instancerData.animOffsets))
 {
 }
 
@@ -230,7 +404,7 @@ UsdSkelImagingDataSourceXformResolver::GetPrimLocalToCommonSpace() const
     for (const SdfPath &instancerPath : _instancerPaths) {
         HdContainerDataSourceHandle const primDs =
             _sceneIndex->GetPrim(instancerPath).dataSource;
-        if (auto const instanceXformSrc = HdMatrixArrayDataSource::Cast(
+        if (const auto instanceXformSrc = HdMatrixArrayDataSource::Cast(
                 HdPrimvarsSchema::GetFromParent(primDs)
                     .GetPrimvar(HdInstancerTokens->instanceTransforms)
                     .GetPrimvarValue())) {
@@ -239,7 +413,7 @@ UsdSkelImagingDataSourceXformResolver::GetPrimLocalToCommonSpace() const
                 _FirstMatrixDataSource::New(
                     instanceXformSrc));
         }
-        if (HdMatrixDataSourceHandle const xformSrc =
+        if (const HdMatrixDataSourceHandle xformSrc =
                 HdXformSchema::GetFromParent(primDs).GetMatrix()) {
             // Add instancer's transform.
             xformSrcs.push_back(xformSrc);
@@ -247,29 +421,10 @@ UsdSkelImagingDataSourceXformResolver::GetPrimLocalToCommonSpace() const
     }
 
     switch(xformSrcs.size()) {
-    case 0: return nullptr;
-    case 1: return xformSrcs[0];
-    default: return _MatrixProductDataSource::New(std::move(xformSrcs));
+        case 0: return nullptr;
+        case 1: return xformSrcs[0];
+        default: return _MatrixProductDataSource::New(std::move(xformSrcs));
     };
-}
-
-VtArray<SdfPath>
-UsdSkelImagingDataSourceXformResolver::GetInstanceAnimationSource() const
-{
-    // For nested instances we traverse the chain up and return the first 
-    // aggregated animation source instance primvar.
-    for (const SdfPath& instancerPath: _instancerPaths) {
-        const HdPrimvarsSchema& primvars = HdPrimvarsSchema::GetFromParent(
-            _sceneIndex->GetPrim(instancerPath).dataSource);
-        const VtArray<SdfPath>& instanceAnimSource = 
-            UsdSkelImagingGetTypedValue(HdPathArrayDataSource::Cast(
-                primvars.GetPrimvar(UsdSkelTokens->skelAnimationSource)
-                    .GetPrimvarValue()));
-        if (!instanceAnimSource.empty()) {
-            return instanceAnimSource;
-        }
-    }
-    return {};
 }
 
 

@@ -385,6 +385,9 @@ bool operator!=(
 ///   This label can be applied as debug label for gpu debugging.</li>
 /// <li>shaderStage:
 ///   The shader stage this function represents.</li>
+/// <li>shaderCodeExtensions:
+///   Optional ascii shader code containing extension declarations
+///   which need to be emitted before non-macro code.</li>
 /// <li>shaderCodeDeclarations:
 ///   Optional ascii shader code containing defines and type declarations
 ///   which need to be emitted before generated resource bindings.</li>
@@ -425,6 +428,7 @@ struct HgiShaderFunctionDesc
     HgiShaderFunctionDesc();
     std::string debugName;
     HgiShaderStage shaderStage;
+    const char *shaderCodeExtensions;
     const char *shaderCodeDeclarations;
     const char *shaderCode;
     std::string *generatedShaderCodeOut;
@@ -432,6 +436,7 @@ struct HgiShaderFunctionDesc
     std::vector<HgiShaderFunctionBufferDesc> buffers;
     std::vector<HgiShaderFunctionParamDesc> constantParams;
     std::vector<HgiShaderFunctionParamDesc> stageGlobalMembers;
+    std::vector<HgiShaderFunctionParamDesc> stageWorkGroupLocalMembers;
     std::vector<HgiShaderFunctionParamDesc> stageInputs;
     std::vector<HgiShaderFunctionParamDesc> stageOutputs;
     std::vector<HgiShaderFunctionParamBlockDesc> stageInputBlocks;
@@ -537,6 +542,15 @@ void
 HgiShaderFunctionAddStageInput(
         HgiShaderFunctionDesc *functionDesc,
         HgiShaderFunctionParamDesc const &paramDesc);
+
+/// Adds thread local storage variables.
+HGI_API
+void
+HgiShaderFunctionAddWorkGroupLocalVariable(
+    HgiShaderFunctionDesc *desc,
+    const std::string &nameInShader,
+    const std::string &type,
+    const std::string &arraySize);
 
 /// Interstage input.
 HGI_API
