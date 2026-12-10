@@ -61,6 +61,7 @@ pxr_test_scripts(
     testenv/testUsdAbcCamera.py
     testenv/testUsdAbcConversionBasisCurves.py
     testenv/testUsdAbcConversionSubdiv.py
+    testenv/testUsdAbcCurvesUv.py
     testenv/testUsdAbcFaceset.py
     testenv/testUsdAbcIndexedProperties.py
     testenv/testUsdAbcInstancing.py
@@ -107,6 +108,15 @@ pxr_register_test(testUsdAbcConversionBasisCurves
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdAbcConversionBasisCurves"
     TESTENV testenv/testUsdAbcConversionBasisCurves
     EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdAbcCurvesUv
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdAbcCurvesUv"
+    TESTENV testenv/testUsdAbcCurvesUv
+    EXPECTED_RETURN_CODE 0
+    ENV
+        USD_ABC_WRITE_UV_AS_ST_TEXCOORD2FARRAY=1
 )
 
 pxr_register_test(testUsdAbcFaceset
