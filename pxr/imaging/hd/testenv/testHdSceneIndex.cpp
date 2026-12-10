@@ -18,6 +18,7 @@
 #include "pxr/imaging/hd/flattenedDataSourceProviders.h"
 
 #include "pxr/imaging/hd/dependenciesSchema.h"
+#include "pxr/imaging/hd/primvarSchema.h"
 #include "pxr/imaging/hd/primvarsSchema.h"
 #include "pxr/imaging/hd/xformSchema.h"
 
@@ -1736,6 +1737,126 @@ bool TestDependencyForwardingSceneIndexForDependentDependencies()
 
 //-----------------------------------------------------------------------------
 
+// A change to the value of a constant primvar must dirty the descendants
+// that inherit it through the flattening scene index, once they have pulled
+// the flattened primvars. A change to a primvar that cannot be inherited
+// (non-constant interpolation, authored on the dirtied prim) need not.
+bool TestFlatteningSceneIndexInheritedPrimvars()
+{
+    using EventType = RecordingSceneIndexObserver::EventType;
+    using Event = RecordingSceneIndexObserver::Event;
+    using EventSet = RecordingSceneIndexObserver::EventSet;
+    using MutableFloatDS = _MutableRetainedTypedSampledDataSource<float>;
+
+    const TfToken constantName("constantPrimvar");
+    const TfToken vertexName("vertexPrimvar");
+
+    MutableFloatDS::Handle constantValueDs = MutableFloatDS::New(1.0f);
+
+    HdRetainedSceneIndexRefPtr sceneIndex = HdRetainedSceneIndex::New();
+    HdFlatteningSceneIndexRefPtr flatteningSceneIndex =
+        HdFlatteningSceneIndex::New(
+            sceneIndex, HdFlattenedDataSourceProviders());
+
+    // /A has a constant primvar, which /A/B and /A/B/C inherit, and a vertex
+    // primvar, which they do not.
+    sceneIndex->AddPrims({
+        {SdfPath("/A"), TfToken("huh"),
+         HdRetainedContainerDataSource::New(
+             HdPrimvarsSchema::GetSchemaToken(),
+             HdRetainedContainerDataSource::New(
+                 constantName,
+                 HdPrimvarSchema::Builder()
+                     .SetPrimvarValue(constantValueDs)
+                     .SetInterpolation(
+                         HdPrimvarSchema::BuildInterpolationDataSource(
+                             HdPrimvarSchemaTokens->constant))
+                     .Build(),
+                 vertexName,
+                 HdPrimvarSchema::Builder()
+                     .SetPrimvarValue(
+                         HdRetainedTypedSampledDataSource<VtArray<float>>::New(
+                             VtArray<float>({1.0f, 2.0f, 3.0f})))
+                     .SetInterpolation(
+                         HdPrimvarSchema::BuildInterpolationDataSource(
+                             HdPrimvarSchemaTokens->vertex))
+                     .Build()))},
+        {SdfPath("/A/B"), TfToken("huh"), HdRetainedContainerDataSource::New()},
+        {SdfPath("/A/B/C"), TfToken("huh"),
+         HdRetainedContainerDataSource::New()}});
+
+    const HdDataSourceLocator constantValueLocator =
+        HdPrimvarsSchema::GetDefaultLocator()
+            .Append(constantName)
+            .Append(HdPrimvarSchemaTokens->primvarValue);
+    const HdDataSourceLocator vertexValueLocator =
+        HdPrimvarsSchema::GetDefaultLocator()
+            .Append(vertexName)
+            .Append(HdPrimvarSchemaTokens->primvarValue);
+
+    // Pull the inherited value at the leaf, as a render delegate would. This
+    // populates the flattened primvars of /A, /A/B and /A/B/C.
+    if (!_CompareValue("INITIAL INHERITED PRIMVAR VALUE",
+            GetTypedValueFromScene<float>(
+                *flatteningSceneIndex, SdfPath("/A/B/C"),
+                constantValueLocator),
+            1.0f)) {
+        return false;
+    }
+
+    RecordingSceneIndexObserver observer;
+    flatteningSceneIndex->AddObserver(HdSceneIndexObserverPtr(&observer));
+
+    // Change the constant primvar's value (as a time change would for a
+    // time-sampled primvar) and dirty it: the descendants must be dirtied
+    // too, so a render delegate re-pulls the inherited value.
+    constantValueDs->SetValue(2.0f);
+    sceneIndex->DirtyPrims({{SdfPath("/A"), constantValueLocator}});
+
+    {
+        const EventSet baseline{
+            Event{EventType::EventType_PrimDirtied,
+                  SdfPath("/A"), TfToken(), constantValueLocator},
+            Event{EventType::EventType_PrimDirtied,
+                  SdfPath("/A/B"), TfToken(), constantValueLocator},
+            Event{EventType::EventType_PrimDirtied,
+                  SdfPath("/A/B/C"), TfToken(), constantValueLocator},
+        };
+        if (!_CompareValue("DIRTY CONSTANT PRIMVAR VALUE ->",
+                observer.GetEventsAsSet(), baseline)) {
+            return false;
+        }
+    }
+
+    if (!_CompareValue("UPDATED INHERITED PRIMVAR VALUE",
+            GetTypedValueFromScene<float>(
+                *flatteningSceneIndex, SdfPath("/A/B/C"),
+                constantValueLocator),
+            2.0f)) {
+        return false;
+    }
+
+    // A vertex primvar authored on /A is not inherited, so only /A is
+    // dirtied.
+    observer.Clear();
+    sceneIndex->DirtyPrims({{SdfPath("/A"), vertexValueLocator}});
+
+    {
+        const EventSet baseline{
+            Event{EventType::EventType_PrimDirtied,
+                  SdfPath("/A"), TfToken(), vertexValueLocator},
+        };
+        if (!_CompareValue("DIRTY VERTEX PRIMVAR VALUE ->",
+                observer.GetEventsAsSet(), baseline)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//-----------------------------------------------------------------------------
+
 #define xstr(s) str(s)
 #define str(s) #s
 #define TEST(X) std::cout << (++i) << ") " <<  str(X) << "..." << std::endl; \
@@ -1750,6 +1871,7 @@ main(int argc, char**argv)
 
     int i = 0;
     TEST(TestFlatteningSceneIndex);
+    TEST(TestFlatteningSceneIndexInheritedPrimvars);
     TEST(TestPrefixingSceneIndex);
     TEST(TestMergingSceneIndex);
     TEST(TestMergingSceneIndexPrimAddedNotices);
