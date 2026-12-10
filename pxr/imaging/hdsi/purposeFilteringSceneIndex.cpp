@@ -13,6 +13,7 @@
 
 #include "pxr/base/tf/debug.h"
 #include "pxr/base/tf/registryManager.h"
+#include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/work/loops.h"
 #include "pxr/base/trace/trace.h"
 
@@ -141,6 +142,10 @@ HdsiPurposeFilteringSceneIndex::SetPurposes(VtArray<TfToken> const &purposes)
     if (_acceptedPurposes == purposes) {
         return;
     }
+
+    TF_DEBUG(HDSI_PURPOSE_FILTERING_SCENE_INDEX).Msg(
+        "SetPurposes: accepted purposes = %s\n",
+        TfStringify(purposes).c_str());
 
     _acceptedPurposes = purposes;
 
