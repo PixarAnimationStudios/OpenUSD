@@ -8,6 +8,7 @@
 
 #include "pxr/pxr.h"
 #include "pxr/usd/pcp/dependency.h"
+#include "pxr/usd/pcp/dependencies.h"
 #include "pxr/usd/pcp/node.h"
 #include "pxr/usd/pcp/types.h"
 #include "pxr/usd/pcp/utils.h"
@@ -137,6 +138,28 @@ PcpDependencyFlagsToString(const PcpDependencyFlags depFlags)
         tags.insert("non-virtual");
     }
     return TfStringJoin(tags, ", ");
+}
+
+void
+PcpForEachDependentNode(
+    const SdfPath& sitePath,
+    const SdfLayerHandle& layer,
+    const SdfPath& depIndexPath,
+    const PcpCache& cache,
+    TfFunctionRef<void(const SdfPath&, const PcpNodeRef&)> fn)
+{
+    Pcp_ForEachDependentNode(sitePath, layer, depIndexPath, cache, fn);
+}
+
+void
+PcpForEachDependentNode(
+    const SdfPath& sitePath,
+    const PcpLayerStackRefPtr& layerStack,
+    const SdfPath& depIndexPath,
+    const PcpCache& cache,
+    TfFunctionRef<void(const SdfPath&, const PcpNodeRef&)> fn)
+{
+    Pcp_ForEachDependentNode(sitePath, layerStack, depIndexPath, cache, fn);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE
