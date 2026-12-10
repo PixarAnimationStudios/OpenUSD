@@ -121,6 +121,24 @@ pxr_register_test(testHgiVulkan
         HGIVULKAN_DEBUG=1
 )
 
+pxr_build_test(testHgiVulkanDepthRange
+    LIBRARIES
+        hgiVulkan
+        hgi
+        arch
+        gf
+        tf
+    CPPFILES
+        testenv/testHgiVulkanDepthRange.cpp
+)
+pxr_register_test(testHgiVulkanDepthRange
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHgiVulkanDepthRange"
+    EXPECTED_RETURN_CODE 0
+    ENV
+        HGI_ENABLE_VULKAN=1
+        HGIVULKAN_DEBUG=1
+)
+
 # This test is not currently supported on static builds as it relies on 
 # testHgiCommand, which is not linked in the static hgiVulkan library. 
 if (BUILD_SHARED_LIBS)

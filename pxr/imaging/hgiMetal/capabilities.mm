@@ -74,6 +74,8 @@ HgiMetalCapabilities::HgiMetalCapabilities(id<MTLDevice> device)
     
     _SetFlag(HgiDeviceCapabilitiesBitsDepthRangeMinusOnetoOne, false);
 
+    _SetFlag(HgiDeviceCapabilitiesBitsCustomDepthRange, true);
+
     _SetFlag(HgiDeviceCapabilitiesBitsCppShaderPadding, true);
     
     _SetFlag(HgiDeviceCapabilitiesBitsMetalTessellation, true);
