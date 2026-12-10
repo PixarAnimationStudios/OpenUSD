@@ -39,7 +39,7 @@
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DEFINE_ENV_SETTING(
-    USDIMAGING_SELECTION_USES_INCLUDE_NAMESPACE_DESCENDANTS, false,
+    USDIMAGING_SELECTION_USES_INCLUDE_NAMESPACE_DESCENDANTS, true,
     "If true, the UsdImagingSelectionSceneIndex leaves traversing the "
     "scene index to select the namespace descendants of a selected prim "
     "path to clients, such as HdxSelectionSceneIndexObserver.");
