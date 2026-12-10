@@ -5,10 +5,9 @@
     startTimeCode = 0
 )
 
-
 def Camera "cam" (
-    prepend apiSchemas = ["BackPlateAPI:p0", "BackPlateAPI:p1", 
-    "BackPlateAPI:p2", "BackPlateAPI:p3", "BackPlateAPI:p4"]
+    prepend apiSchemas = ["BackPlateAPI:p0", "BackPlateAPI:p1", "BackPlateAPI:p2",
+    "BackPlateAPI:p3", "BackPlateAPI:p4"]
 )
 {
     float verticalAperture = 10.0
@@ -24,13 +23,14 @@ def Camera "cam" (
     asset backPlate:p0:image = @./redRect.png@
     float3 backPlate:p0:translate:tweak = (-10.0, 5.0, -100.0) 
 
-    # Test translation
+    # Test visibility
     asset backPlate:p1:image = @./redRect.png@
-    float3 backPlate:p1:translate:tweak.timeSamples = {
-        0: (0.0, 5.0, -100.0),
-        1: (0.0, 3.0, -100.0),
-        2: (0.0, 6.0, -100.0),
+    token backPlate:p1:plateVisibility.timeSamples = {
+        0: "", # should default to visible
+        1: "mute",
+        2: "all",
     }
+    float3 backPlate:p1:translate:tweak = (0.0, 5.0, -100.0) 
 
     # Test scale
     asset backPlate:p2:image = @./redRect.png@

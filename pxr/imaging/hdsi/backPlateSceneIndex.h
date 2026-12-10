@@ -130,6 +130,52 @@ protected:
     HdsiBackPlateSceneIndex(
         const HdSceneIndexBaseRefPtr &inputSceneIndex);
 
+    
+    class _VisibilityDataSource : public HdBoolDataSource 
+    {
+    public:
+        HD_DECLARE_DATASOURCE(_VisibilityDataSource);
+
+        VtValue GetValue(Time t) override {
+            return VtValue(GetTypedValue(t));
+        }
+
+        bool GetTypedValue(Time shutterOffset) override {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            TfToken result = HdBackPlateSchemaTokens->all;
+
+            if (_GetDefaultTypedValue(
+                backPlate.GetPlateVisibility(), shutterOffset, &result)){
+                return result != HdBackPlateSchemaTokens->mute;
+                }
+            return true;
+        }
+
+        bool GetContributingSampleTimesForInterval(
+                Time startTime, Time endTime,
+                std::vector<Time> *outSampleTimes) override
+        {
+            HdBackPlateSchema backPlate = 
+                _GetBackPlateSchema(_instanceName, _primDS);
+            HdSampledDataSourceHandle source = backPlate.GetPlateVisibility();
+            if (!source) {
+                return false;
+            }
+            return source->GetContributingSampleTimesForInterval(
+                startTime, endTime, outSampleTimes);
+        }
+
+    private:
+        _VisibilityDataSource(TfToken const &instanceName,
+                            HdContainerDataSourceHandle const &primDS)
+        : _instanceName(instanceName)
+        , _primDS(primDS){}
+
+        TfToken const _instanceName;
+        HdContainerDataSourceHandle const _primDS;
+    };
+
     class _AssetPathDataSource : public HdAssetPathDataSource
     {
     public:

@@ -372,7 +372,7 @@ HdBackPlateSchema::BuildPlateVisibilityDataSource(
             HdRetainedTypedSampledDataSource<TfToken>::New(plateVisibility);
         return ds;
     }
-    if (plateVisibility == HdBackPlateSchemaTokens->none) {
+    if (plateVisibility == HdBackPlateSchemaTokens->mute) {
         static const HdRetainedTypedSampledDataSource<TfToken>::Handle ds =
             HdRetainedTypedSampledDataSource<TfToken>::New(plateVisibility);
         return ds;

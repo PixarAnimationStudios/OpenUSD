@@ -1357,7 +1357,7 @@
             ('plateVisibility', T_TOKEN, {}),
         ],
         STATIC_TOKEN_DATASOURCE_BUILDERS = [ # optional for shared token ds's
-            ('plateVisibility', ['all', 'solo', 'none']),
+            ('plateVisibility', ['all', 'solo', 'mute']),
         ],
     ),
 
