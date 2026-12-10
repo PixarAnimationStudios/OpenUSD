@@ -1553,7 +1553,7 @@ def InstallOpenSubdiv(context, force, buildArgs):
         if context.targetWasm:
             compileFlags, _ = GetWasmCompilerFlags(context.buildTarget)
 
-            extraArgs.append('-DBUILD_SHARED_LIB=OFF')
+            extraArgs.append('-DBUILD_SHARED_LIBS=OFF')
             extraArgs.append('-DCMAKE_CXX_FLAGS="{}"'.format(compileFlags))
             extraArgs.append('-DCMAKE_C_FLAGS="{}"'.format(compileFlags))
             extraArgs.append('-DNO_METAL=ON')
