@@ -1,0 +1,84 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {"major": 3, "minor": 28, "patch": 0},
+    "include" : [
+        "CMakePresets.flavors.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-x86-release",
+            "inherits": ["linux", "minimal", "dylib", "base"],
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "common-dylib-linux-x86-release",
+            "inherits": ["linux", "common", "dylib", "base"],
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        }
+    ],
+    "buildPresets" : [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-x86-release",
+            "configurePreset": "minimal-dylib-linux-x86-release",
+            "inherits": ["linux", "base"]
+        },
+        {
+            "name": "common-dylib-linux-x86-release",
+            "configurePreset": "common-dylib-linux-x86-release",
+            "inherits": ["linux", "base"]
+        }
+    ],
+    "testPresets" : [
+        {
+            "name": "linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "minimal-dylib-linux-x86-release-stable",
+            "configurePreset": "minimal-dylib-linux-x86-release",
+            "inherits": ["linux", "stable", "base"]
+        },
+        {
+            "name": "minimal-dylib-linux-x86-release-flaky",
+            "configurePreset": "minimal-dylib-linux-x86-release",
+            "inherits": ["linux", "flaky", "base"]
+        },
+        {
+            "name": "common-dylib-linux-x86-release-stable",
+            "configurePreset": "common-dylib-linux-x86-release",
+            "inherits": ["linux", "stable", "base"]
+        },
+        {
+            "name": "common-dylib-linux-x86-release-flaky",
+            "configurePreset": "common-dylib-linux-x86-release",
+            "inherits": ["linux", "flaky", "base"]
+        }
+    ]
+}

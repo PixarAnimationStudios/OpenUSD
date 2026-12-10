@@ -118,7 +118,19 @@ endif()
 # --TBB
 if (DEFINED PXR_FIND_TBB_IN_CONFIG)
     if (PXR_FIND_TBB_IN_CONFIG)
-        find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
+        block()
+            # Temporarily disable `CMAKE_INCLUDE_CURRENT_DIR` in case `FetchContent_Declare`
+            # is using `OVERRIDE_FIND_PACKAGE` to build TBB on discovery. TBB cannot build
+            # with `CMAKE_INCLUDE_CURRENT_DIR` enabled. OpenUSD should not force this on or
+            # require it.
+            set(CMAKE_INCLUDE_CURRENT_DIR OFF)
+            find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
+            if (NOT TARGET TBB::tbb)
+                message(FATAL_ERROR "Failed to generate TBB::tbb target. This may be because "
+                                    "`TBB_DIR` or `TBB_FIND_PACKAGE` evaluated to True which "
+                                    "can short circuit FetchContent `OVERRIDE_FIND_PACKAGE`.")
+            endif()
+        endblock()
     else()
         find_package(TBB REQUIRED COMPONENTS tbb)
     endif()
