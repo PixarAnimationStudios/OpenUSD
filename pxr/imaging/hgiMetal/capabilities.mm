@@ -82,7 +82,9 @@ HgiMetalCapabilities::HgiMetalCapabilities(id<MTLDevice> device)
     
     _SetFlag(HgiDeviceCapabilitiesBitsIndirectCommandBuffers, icbSupported);
 
-    _SetFlag(HgiDeviceCapabilitiesBitsSingleSlotResourceArrays, true);
+    // Each element of an array of textures occupies its own [[id(n)]] slot
+    // in a Metal argument buffer, so resource arrays are not single-slot.
+    _SetFlag(HgiDeviceCapabilitiesBitsSingleSlotResourceArrays, false);
 
     _SetFlag(HgiDeviceCapabilitiesForceEarlyFragmentTest, true);
 
