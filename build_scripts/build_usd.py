@@ -1478,12 +1478,6 @@ def InstallOpenImageIO(context, force, buildArgs):
         if not context.enablePtex:
             extraArgs.append('-DUSE_PTEX=OFF')
 
-        # OpenImageIO 2.3.5 changed the default postfix for debug library
-        # names from "" to "_d". USD's build system currently does not support
-        # finding the library under this name, so as an interim workaround
-        # we reset it back to its old value.
-        extraArgs.append('-DCMAKE_DEBUG_POSTFIX=""')
-
         # Homebrew-installed dependencies of OpenImageIO can cause build
         # and link issues when building for USD, so avoid using them.
         if MacOS():
