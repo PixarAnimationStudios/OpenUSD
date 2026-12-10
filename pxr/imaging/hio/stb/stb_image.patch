@@ -1,9 +1,19 @@
---- original/stb_image.h	2024-12-09 08:40:54
-+++ stb_image.h	2024-12-09 08:41:15
-@@ -490,14 +490,14 @@
- STBIDEF void     stbi_image_free      (void *retval_from_stbi_load);
+diff --git a/pxr/imaging/hio/stb/stb_image.h b/pxr/imaging/hio/stb/stb_image.h
+index 9e65b834c..b05df8c26 100644
+--- a/pxr/imaging/hio/stb/stb_image.h
++++ b/pxr/imaging/hio/stb/stb_image.h
+@@ -544,6 +544,7 @@ typedef struct
+    int is_16_bit;
+    int is_hdr;
+    int is_iphone_png;
++   float gamma;
+ } stbi_info_res;
  
- // get image dimensions & components without fully decoding
+ STBIDEF stbi_info_res stbi_info2_from_memory(stbi_uc const *buffer, int len);
+@@ -555,14 +556,14 @@ STBIDEF stbi_info_res stbi_info2_from_file(FILE *f);
+ #endif
+ 
+ // get image dimensions & components without fully decoding (old api)
 -STBIDEF int      stbi_info_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp);
 -STBIDEF int      stbi_info_from_callbacks(stbi_io_callbacks const *clbk, void *user, int *x, int *y, int *comp);
 +STBIDEF int      stbi_info_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp, float *gamma);
@@ -19,16 +29,7 @@
  STBIDEF int      stbi_is_16_bit          (char const *filename);
  STBIDEF int      stbi_is_16_bit_from_file(FILE *f);
  #endif
-@@ -913,7 +913,7 @@
- #ifndef STBI_NO_PNG
- static int      stbi__png_test(stbi__context *s);
- static void    *stbi__png_load(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri);
--static int      stbi__png_info(stbi__context *s, int *x, int *y, int *comp);
-+static int      stbi__png_info(stbi__context *s, int *x, int *y, int *comp, float *gamma);
- static int      stbi__png_is16(stbi__context *s);
- #endif
- 
-@@ -4626,11 +4626,12 @@
+@@ -4707,12 +4708,13 @@ static int stbi__check_png_header(stbi__context *s)
     return 1;
  }
  
@@ -38,19 +39,20 @@
     stbi__context *s;
     stbi_uc *idata, *expanded, *out;
     int depth;
+    int is_iphone;
 +   float gamma;
  } stbi__png;
  
  
-@@ -5086,6 +5087,7 @@
-    z->expanded = NULL;
+@@ -5169,6 +5171,7 @@ static int stbi__parse_png_file(stbi__png *z, int scan, int req_comp)
     z->idata = NULL;
     z->out = NULL;
+    z->is_iphone = 0;
 +   z->gamma = 0;
  
     if (!stbi__check_png_header(s)) return 0;
  
-@@ -5167,6 +5169,13 @@
+@@ -5254,6 +5257,13 @@ static int stbi__parse_png_file(stbi__png *z, int scan, int req_comp)
              break;
           }
  
@@ -64,7 +66,7 @@
           case STBI__PNG_TYPE('I','D','A','T'): {
              if (first) return stbi__err("first not IHDR", "Corrupt PNG");
              if (pal_img_n && !pal_len) return stbi__err("no PLTE","Corrupt PNG");
-@@ -5293,6 +5302,7 @@
+@@ -5374,6 +5384,7 @@ static void *stbi__png_load(stbi__context *s, int *x, int *y, int *comp, int req
  {
     stbi__png p;
     p.s = s;
@@ -72,61 +74,28 @@
     return stbi__do_png(&p, x,y,comp,req_comp, ri);
  }
  
-@@ -5304,7 +5314,7 @@
-    return r;
- }
- 
--static int stbi__png_info_raw(stbi__png *p, int *x, int *y, int *comp)
-+static int stbi__png_info_raw(stbi__png *p, int *x, int *y, int *comp, float *gamma)
- {
-    if (!stbi__parse_png_file(p, STBI__SCAN_header, 0)) {
-       stbi__rewind( p->s );
-@@ -5313,21 +5323,24 @@
-    if (x) *x = p->s->img_x;
-    if (y) *y = p->s->img_y;
-    if (comp) *comp = p->s->img_n;
-+   if (gamma) *gamma = p->gamma;
+@@ -5399,6 +5410,7 @@ static int stbi__png_info(stbi__context *s, stbi_info_res *res)
+    res->comp = p.s->img_n;
+    res->is_16_bit = p.depth == 16;
+    res->is_iphone_png = p.is_iphone;
++   res->gamma = p.gamma;
     return 1;
  }
- 
--static int stbi__png_info(stbi__context *s, int *x, int *y, int *comp)
-+static int stbi__png_info(stbi__context *s, int *x, int *y, int *comp, float *gamma)
- {
-    stbi__png p;
-    p.s = s;
--   return stbi__png_info_raw(&p, x, y, comp);
-+   p.gamma = 0;
-+   return stbi__png_info_raw(&p, x, y, comp, gamma);
- }
- 
- static int stbi__png_is16(stbi__context *s)
- {
-    stbi__png p;
-    p.s = s;
--   if (!stbi__png_info_raw(&p, NULL, NULL, NULL))
-+   p.gamma = 0;
-+   if (!stbi__png_info_raw(&p, NULL, NULL, NULL, NULL))
- 	   return 0;
-    if (p.depth != 16) {
-       stbi__rewind(p.s);
-@@ -7626,14 +7639,14 @@
- }
  #endif
+@@ -7435,34 +7447,35 @@ static stbi_info_res stbi__info2_main(stbi__context *s)
+    return res;
+ }
  
 -static int stbi__info_main(stbi__context *s, int *x, int *y, int *comp)
 +static int stbi__info_main(stbi__context *s, int *x, int *y, int *comp, float *gamma)
  {
-    #ifndef STBI_NO_JPEG
-    if (stbi__jpeg_info(s, x, y, comp)) return 1;
-    #endif
- 
-    #ifndef STBI_NO_PNG
--   if (stbi__png_info(s, x, y, comp))  return 1;
-+   if (stbi__png_info(s, x, y, comp, gamma))  return 1;
-    #endif
- 
-    #ifndef STBI_NO_GIF
-@@ -7685,23 +7698,23 @@
+    stbi_info_res res = stbi__info2_main(s);
+    if (res.type == STBI_type_unsupported) return 0;
+    if (x) *x = res.x;
+    if (y) *y = res.y;
+    if (comp) *comp = res.comp;
++   if (gamma) *gamma = res.gamma;
+    return 1;
  }
  
  #ifndef STBI_NO_STDIO
@@ -154,7 +123,7 @@
     fseek(f,pos,SEEK_SET);
     return r;
  }
-@@ -7728,18 +7741,18 @@
+@@ -7515,19 +7528,19 @@ STBIDEF int stbi_is_16_bit_from_file(FILE *f)
  }
  #endif // !STBI_NO_STDIO
  
@@ -170,10 +139,11 @@
 -STBIDEF int stbi_info_from_callbacks(stbi_io_callbacks const *c, void *user, int *x, int *y, int *comp)
 +STBIDEF int stbi_info_from_callbacks(stbi_io_callbacks const *c, void *user, int *x, int *y, int *comp, float *gamma)
  {
+    int result;
     stbi__context s;
     stbi__start_callbacks(&s, (stbi_io_callbacks *) c, user);
--   return stbi__info_main(&s,x,y,comp);
-+   return stbi__info_main(&s,x,y,comp, gamma);
+-   result = stbi__info_main(&s,x,y,comp);
++   result = stbi__info_main(&s,x,y,comp, gamma);
+    stbi__stop(&s);
+    return result;
  }
- 
- STBIDEF int stbi_is_16_bit_from_memory(stbi_uc const *buffer, int len)
