@@ -16,6 +16,7 @@
 #include "pxr/base/vt/arrayEditOps.h"
 #include "pxr/base/vt/streamOut.h"
 #include "pxr/base/vt/traits.h"
+#include "pxr/base/vt/valueComposeOver.h"
 
 #include "pxr/base/arch/hints.h"
 #include "pxr/base/tf/diagnostic.h"
@@ -410,6 +411,25 @@ struct VtValueTypeCanTransform<VtArrayEdit<ELEM>> :
 // VtArrayEdit can compose over itself, VtArray, and the VtBackground.
 template <class T>
 struct VtValueTypeCanCompose<VtArrayEdit<T>> : std::true_type {};
+
+/// Register compose-over functionality for `VtArrayEdit<T>`.
+template <class T>
+void
+VtRegisterArrayEditComposeOver()
+{
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtArrayEdit<T> const &weak) {
+            return strong.ComposeOver(weak);
+        });
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtArray<T> const &weak) {
+            return strong.ComposeOver(weak);
+        });
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtBackgroundType const &) {
+            return strong.ComposeOver(VtArray<T> {});
+        });
+}
 
 PXR_NAMESPACE_CLOSE_SCOPE
 
