@@ -13,12 +13,31 @@ set(build_shared_libs "${BUILD_SHARED_LIBS}")
 # Core USD Package Requirements 
 # ----------------------------------------------
 
+if (PXR_ALLOW_FETCH_CONTENT)
+    include(FetchContent)
+endif()
+
+
 # Threads.  Save the libraries needed in PXR_THREAD_LIBS;  we may modify
 # them later.  We need the threads package because some platforms require
 # it when using C++ functions from #include <thread>.
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
 set(PXR_THREAD_LIBS "${CMAKE_THREAD_LIBS_INIT}")
+
+if (PXR_ALLOW_FETCH_CONTENT)
+    # NOTE: Disabling `TBB_FIND_PACKAGE` is required to avoid OneTBB's `CMakeLists.txt` short
+    # circuting source builds. Setting `-DFETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER`
+    # is necessary as well in OneTBB 2021 but disabling `TBB_FIND_PACKAGE` should be
+    # sufficient when using 2022 due to a revised `CMakeLists.txt`.
+    # Disabling `TBB_STRICT` and `TBB_TEST` are recommended.
+    FetchContent_Declare(
+        TBB
+        URL https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2021.12.0.zip
+        URL_HASH SHA256=fe6ca052b5bdd2c6e0616b360c9b0dcbcc46e01bbd0aa8fd0517c17fc58931db
+        FIND_PACKAGE_ARGS 2021.12...2022 COMPONENTS tbb CONFIG
+    )
+endif()
 
 if(PXR_ENABLE_PYTHON_SUPPORT)
     # 1--Python.
@@ -116,7 +135,18 @@ if(WIN32)
 endif()
 
 # --TBB
-if (DEFINED PXR_FIND_TBB_IN_CONFIG)
+if (PXR_ALLOW_FETCH_CONTENT)
+    message(STATUS "Resolving OneTBB Via FetchContent_MakeAvailable."
+                   "Setting `PXR_FIND_TBB_IN_CONFIG` to `ON`.")
+    set(PXR_FIND_TBB_IN_CONFIG ON)
+    block()
+        # TODO: OpenUSD forces `CMAKE_INCLUDE_CURRENT_DIR` on but OneTBB
+        # requires it to be off. OpenUSD should be updated to not require
+        # it.
+        set(CMAKE_INCLUDE_CURRENT_DIR OFF)
+        FetchContent_MakeAvailable(TBB)
+    endblock()
+elseif (DEFINED PXR_FIND_TBB_IN_CONFIG)
     if (PXR_FIND_TBB_IN_CONFIG)
         find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
     else()
