@@ -134,6 +134,12 @@ concurrency is limited to 1.  In that case the loops, WorkParallelReduceN() and
 WorkParallelSort() invoke their callbacks serially on the calling thread, so
 an exception stops the work at the throwing callback.
 
+Legacy TBB (before oneTBB) hangs if a range's splitting constructor throws.
+Its parallel sort calls the comparator there, so with legacy TBB,
+WorkParallelSort() issues a fatal error if the comparator throws, and the
+splitting constructor of a range passed to WorkParallelForTBBRange() must not
+throw.
+
 \section work_Implementation Providing an Alternate Work Implementation
 
 You can provide your own work backend that uses your preferred dispatching 

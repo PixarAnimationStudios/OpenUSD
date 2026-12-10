@@ -20,7 +20,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// Sorts in-place a container that provides begin() and end() methods.
 ///
 /// If an element comparison throws, the exception propagates to the caller and
-/// the container is left in an unspecified state.  See \ref work_Exceptions.
+/// the container is left in an unspecified state.  With legacy TBB (before
+/// oneTBB), a fatal error is issued instead.  See \ref work_Exceptions.
 ///
 template <typename C>
 void 
@@ -40,7 +41,8 @@ WorkParallelSort(C* container)
 /// using a custom comparison functor.
 ///
 /// If \p comp throws, the exception propagates to the caller and the container
-/// is left in an unspecified state.  See \ref work_Exceptions.
+/// is left in an unspecified state.  With legacy TBB (before oneTBB), a fatal
+/// error is issued instead.  See \ref work_Exceptions.
 ///
 template <typename C, typename Compare>
 void 

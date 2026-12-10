@@ -15,6 +15,7 @@ if (use_tbb)
         workTBB/detachedTask_impl
         workTBB/dispatcher_impl
         workTBB/isolatingDispatcher_impl
+        workTBB/sort_impl
         workTBB/taskGraph_impl
         workTBB/threadLimits_impl
     )
@@ -22,7 +23,6 @@ if (use_tbb)
         workTBB/impl.h
         workTBB/loops_impl.h
         workTBB/reduce_impl.h
-        workTBB/sort_impl.h
         workTBB/tbb_version.h
         workTBB/withScopedParallelism_impl.h
     )   

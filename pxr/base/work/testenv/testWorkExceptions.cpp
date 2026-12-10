@@ -20,6 +20,10 @@
 #include "pxr/base/tf/diagnosticTrap.h"
 
 #include <tbb/blocked_range.h>
+#if __has_include(<tbb/tbb_stddef.h>)
+// Legacy TBB (before oneTBB) defines TBB_INTERFACE_VERSION_MAJOR here.
+#include <tbb/tbb_stddef.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -149,6 +153,11 @@ _TestLoops()
         TF_AXIOM(e.value == 4);
     }
 
+    // Legacy TBB hangs if a comparator throws during parallel sort, so
+    // WorkParallelSort() issues a fatal error instead.
+#if defined(TBB_INTERFACE_VERSION_MAJOR) && TBB_INTERFACE_VERSION_MAJOR < 12
+    printf("WorkParallelSort skipped with legacy TBB\n");
+#else
     printf("WorkParallelSort\n");
     try {
         std::vector<int> elems(n);
@@ -166,6 +175,7 @@ _TestLoops()
     catch (const _TestException &e) {
         TF_AXIOM(e.value == 5);
     }
+#endif
 }
 
 template <class Dispatcher>

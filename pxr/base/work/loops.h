@@ -236,7 +236,8 @@ WorkParallelForN(size_t n, Fn &&callback)
 ///
 ///
 /// If \p callback throws, the exception propagates to the caller.  See
-/// \ref work_Exceptions.
+/// \ref work_Exceptions.  With legacy TBB (before oneTBB), RangeType's
+/// splitting constructor must not throw: legacy TBB hangs if it does.
 ///
 template <typename RangeType, typename Fn>
 void
