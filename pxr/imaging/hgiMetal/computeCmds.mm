@@ -13,9 +13,43 @@
 #include "pxr/imaging/hgiMetal/resourceBindings.h"
 #include "pxr/imaging/hgiMetal/texture.h"
 
+#include "pxr/imaging/hgi/shaderFunction.h"
+#include "pxr/imaging/hgi/shaderProgram.h"
+
 #include "pxr/base/arch/defines.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
+
+namespace {
+
+// Returns the localSize declared by the compute shader function of the given
+// pipeline, or (0, 0, 0) if it does not declare a valid one.
+GfVec3i
+_GetComputeLocalSize(HgiComputePipelineHandle const& pipeline)
+{
+    HgiShaderProgramHandle const& program =
+        pipeline->GetDescriptor().shaderProgram;
+    if (!program) {
+        return GfVec3i(0);
+    }
+
+    for (HgiShaderFunctionHandle const& function :
+             program->GetDescriptor().shaderFunctions) {
+        if (!function) {
+            continue;
+        }
+        HgiShaderFunctionDesc const& desc = function->GetDescriptor();
+        if (desc.shaderStage == HgiShaderStageCompute) {
+            GfVec3i const& localSize = desc.computeDescriptor.localSize;
+            if (localSize[0] > 0 && localSize[1] > 0 && localSize[2] > 0) {
+                return localSize;
+            }
+        }
+    }
+    return GfVec3i(0);
+}
+
+} // anonymous namespace
 
 HgiMetalComputeCmds::HgiMetalComputeCmds(
     HgiMetal* hgi,
@@ -28,6 +62,7 @@ HgiMetalComputeCmds::HgiMetalComputeCmds(
     , _encoder(nil)
     , _secondaryCommandBuffer(false)
     , _dispatchMethod(desc.dispatchMethod)
+    , _localWorkGroupSize(0)
 {
     _CreateEncoder();
 }
@@ -69,6 +104,11 @@ HgiMetalComputeCmds::BindPipeline(HgiComputePipelineHandle pipeline)
     _CreateEncoder();
     _pipelineState = static_cast<HgiMetalComputePipeline*>(pipeline.Get());
     _pipelineState->BindPipeline(_encoder);
+
+    // Dispatch honors the threadgroup size declared by the compute shader.
+    // Reset it on every bind so that a shader without a localSize does not
+    // inherit the value of a previous pipeline.
+    _localWorkGroupSize = _GetComputeLocalSize(pipeline);
 }
 
 void
@@ -107,17 +147,20 @@ HgiMetalComputeCmds::Dispatch(int dimX, int dimY)
 
     uint32_t maxTotalThreads =
         [_pipelineState->GetMetalPipelineState() maxTotalThreadsPerThreadgroup];
-    uint32_t exeWidth =
-        [_pipelineState->GetMetalPipelineState() threadExecutionWidth];
 
-    uint32_t thread_width, thread_height;
-    thread_width = MIN(maxTotalThreads, exeWidth);
-    if (dimY == 1) {
-        thread_height = 1;
-    }
-    else {
-        thread_width = exeWidth;
-        thread_height = maxTotalThreads / thread_width;
+    const bool hasLocalSize = _localWorkGroupSize[0] > 0;
+    if (hasLocalSize) {
+        const int64_t localThreads = int64_t(_localWorkGroupSize[0]) *
+                                     int64_t(_localWorkGroupSize[1]) *
+                                     int64_t(_localWorkGroupSize[2]);
+        if (localThreads > maxTotalThreads) {
+            TF_RUNTIME_ERROR("Compute shader localSize (%d, %d, %d) exceeds "
+                             "the maximum of %u threads per threadgroup "
+                             "supported by the pipeline; skipping dispatch.",
+                             _localWorkGroupSize[0], _localWorkGroupSize[1],
+                             _localWorkGroupSize[2], maxTotalThreads);
+            return;
+        }
     }
 
 #if defined(ARCH_OS_OSX)
@@ -132,9 +175,38 @@ HgiMetalComputeCmds::Dispatch(int dimX, int dimY)
     }
 #endif
 
-    [_encoder dispatchThreads:MTLSizeMake(dimX, dimY, 1)
-        threadsPerThreadgroup:MTLSizeMake(MIN(thread_width, dimX),
-                                          MIN(thread_height, dimY), 1)];
+    if (hasLocalSize) {
+        // Dispatch enough whole threadgroups of the declared size to cover
+        // dimX x dimY threads. The shader must discard out of range
+        // invocations.
+        const NSUInteger localX = _localWorkGroupSize[0];
+        const NSUInteger localY = _localWorkGroupSize[1];
+        const NSUInteger localZ = _localWorkGroupSize[2];
+        const MTLSize numThreadgroups = MTLSizeMake(
+            (NSUInteger(dimX) + localX - 1) / localX,
+            (NSUInteger(dimY) + localY - 1) / localY,
+            1);
+        [_encoder dispatchThreadgroups:numThreadgroups
+                 threadsPerThreadgroup:MTLSizeMake(localX, localY, localZ)];
+    }
+    else {
+        uint32_t exeWidth =
+            [_pipelineState->GetMetalPipelineState() threadExecutionWidth];
+
+        uint32_t thread_width, thread_height;
+        thread_width = MIN(maxTotalThreads, exeWidth);
+        if (dimY == 1) {
+            thread_height = 1;
+        }
+        else {
+            thread_width = exeWidth;
+            thread_height = maxTotalThreads / thread_width;
+        }
+
+        [_encoder dispatchThreads:MTLSizeMake(dimX, dimY, 1)
+            threadsPerThreadgroup:MTLSizeMake(MIN(thread_width, dimX),
+                                              MIN(thread_height, dimY), 1)];
+    }
 
     if (!_secondaryCommandBuffer) {
         _hgi->SetHasWork();
