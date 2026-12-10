@@ -401,6 +401,13 @@ bool operator!=(
 ///   List of descriptions of constant params passed into a shader.</li>
 /// <li>stageGlobalMembers:
 ///   List of descriptions of params declared at global scope.</li>
+/// <li>stageWorkGroupMembers:
+///   List of descriptions of variables shared by all invocations of a
+///   compute work group. Only valid for compute shaders. An empty
+///   arraySize declares a scalar. The following source is generated:
+///   GLSL: shared type nameInShader[arraySize];
+///   MSL: threadgroup type nameInShader[arraySize]; declared in the kernel
+///   function and accessed by reference from the shader code.</li>
 /// <li>stageInputs:
 ///   List of descriptions of the inputs of the shader.</li>
 /// <li>stageOutputs:
@@ -432,6 +439,7 @@ struct HgiShaderFunctionDesc
     std::vector<HgiShaderFunctionBufferDesc> buffers;
     std::vector<HgiShaderFunctionParamDesc> constantParams;
     std::vector<HgiShaderFunctionParamDesc> stageGlobalMembers;
+    std::vector<HgiShaderFunctionParamDesc> stageWorkGroupMembers;
     std::vector<HgiShaderFunctionParamDesc> stageInputs;
     std::vector<HgiShaderFunctionParamDesc> stageOutputs;
     std::vector<HgiShaderFunctionParamBlockDesc> stageInputBlocks;
@@ -546,6 +554,17 @@ HgiShaderFunctionAddGlobalVariable(
    const std::string &nameInShader,
    const std::string &type,
    const std::string &arraySize);
+
+/// Adds a variable shared by all invocations of a compute work group to
+/// given shader function descriptor. Leave arraySize empty to declare a
+/// scalar. Only valid for compute shaders.
+HGI_API
+void
+HgiShaderFunctionAddWorkGroupMember(
+    HgiShaderFunctionDesc *desc,
+    const std::string &nameInShader,
+    const std::string &type,
+    const std::string &arraySize = std::string());
 
 /// Adds stage output function param descriptor to given shader function
 /// descriptor.

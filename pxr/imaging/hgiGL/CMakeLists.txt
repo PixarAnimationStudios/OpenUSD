@@ -88,6 +88,21 @@ pxr_register_test(testHgiGL
     EXPECTED_RETURN_CODE 0
 )
 
+pxr_build_test(testHgiGLWorkGroupMembers
+    LIBRARIES
+        hgiGL
+        hgi
+        tf
+        gf
+        garch
+    CPPFILES
+        testenv/testHgiGLWorkGroupMembers.cpp
+)
+pxr_register_test(testHgiGLWorkGroupMembers
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHgiGLWorkGroupMembers"
+    EXPECTED_RETURN_CODE 0
+)
+
 # This test is not currently supported on static builds as it relies on 
 # testHgiCommand, which is not linked in the static hgiGL library. 
 if (BUILD_SHARED_LIBS)

@@ -122,6 +122,23 @@ pxr_register_test(testHgiVulkan
         HGIVULKAN_DEBUG=1
 )
 
+pxr_build_test(testHgiVulkanWorkGroupMembers
+    LIBRARIES
+        hgiVulkan
+        hgi
+        tf
+        gf
+    CPPFILES
+        testenv/testHgiVulkanWorkGroupMembers.cpp
+)
+pxr_register_test(testHgiVulkanWorkGroupMembers
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHgiVulkanWorkGroupMembers"
+    EXPECTED_RETURN_CODE 0
+    ENV
+        HGI_ENABLE_VULKAN=1
+        HGIVULKAN_DEBUG=1
+)
+
 # This test is not currently supported on static builds as it relies on 
 # testHgiCommand, which is not linked in the static hgiVulkan library. 
 if (BUILD_SHARED_LIBS)

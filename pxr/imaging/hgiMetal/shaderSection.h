@@ -48,6 +48,10 @@ public:
     virtual bool VisitScopeConstructorInstantiation(std::ostream &ss);
     HGIMETAL_API
     virtual bool VisitEntryPointParameterDeclarations(std::ostream &ss);
+    /// Writes declarations at the start of the entry point function body,
+    /// before the scope instance is constructed.
+    HGIMETAL_API
+    virtual bool VisitEntryPointLocalDeclarations(std::ostream &ss);
     HGIMETAL_API
     virtual bool VisitEntryPointFunctionExecutions(
         std::ostream& ss,
@@ -435,6 +439,50 @@ private:
     HgiMetalKeywordInputShaderSection & operator=(
         const HgiMetalKeywordInputShaderSection&) = delete;
     HgiMetalKeywordInputShaderSection(const HgiMetalBufferShaderSection&) = delete;
+
+    const std::string _type;
+};
+
+/// \class HgiMetalWorkGroupMemberShaderSection
+///
+/// Declares a variable shared by all threads of a compute threadgroup.
+/// The threadgroup variable is declared in the kernel function and passed
+/// by reference to the scope, so that shader code can use it like a global
+/// variable, as in GLSL.
+///
+class HgiMetalWorkGroupMemberShaderSection final
+    : public HgiMetalShaderSection
+{
+public:
+    HGIMETAL_API
+    explicit HgiMetalWorkGroupMemberShaderSection(
+        const std::string &identifier,
+        const std::string &type,
+        const std::string &arraySize);
+
+    HGIMETAL_API
+    void WriteType(std::ostream& ss) const override;
+
+    HGIMETAL_API
+    bool VisitScopeMemberDeclarations(std::ostream &ss) override;
+    HGIMETAL_API
+    bool VisitScopeConstructorDeclarations(std::ostream &ss) override;
+    HGIMETAL_API
+    bool VisitScopeConstructorInitialization(std::ostream &ss) override;
+    HGIMETAL_API
+    bool VisitScopeConstructorInstantiation(std::ostream &ss) override;
+    HGIMETAL_API
+    bool VisitEntryPointLocalDeclarations(std::ostream &ss) override;
+
+private:
+    HgiMetalWorkGroupMemberShaderSection() = delete;
+    HgiMetalWorkGroupMemberShaderSection & operator=(
+        const HgiMetalWorkGroupMemberShaderSection&) = delete;
+    HgiMetalWorkGroupMemberShaderSection(
+        const HgiMetalWorkGroupMemberShaderSection&) = delete;
+
+    // Writes "threadgroup type &name" or "threadgroup type (&name)[size]".
+    void _WriteReference(std::ostream &ss, const std::string &prefix) const;
 
     const std::string _type;
 };

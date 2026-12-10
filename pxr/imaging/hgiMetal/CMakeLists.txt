@@ -73,3 +73,23 @@ pxr_library(hgiMetal
 
     DISABLE_PRECOMPILED_HEADERS
 )
+
+if (${PXR_HEADLESS_TEST_MODE})
+    message(STATUS "Skipping ${PXR_PACKAGE} tests because PXR_HEADLESS_TEST_MODE is ON")
+    return()
+endif()
+
+pxr_build_test(testHgiMetalWorkGroupMembers
+    LIBRARIES
+        hgiMetal
+        hgi
+        tf
+        "-framework Foundation"
+        "-framework Metal"
+    CPPFILES
+        testenv/testHgiMetalWorkGroupMembers.mm
+)
+pxr_register_test(testHgiMetalWorkGroupMembers
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHgiMetalWorkGroupMembers"
+    EXPECTED_RETURN_CODE 0
+)

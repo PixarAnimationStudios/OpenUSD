@@ -54,6 +54,12 @@ HgiMetalShaderSection::VisitScopeConstructorInstantiation(std::ostream &ss)
 }
 
 bool
+HgiMetalShaderSection::VisitEntryPointLocalDeclarations(std::ostream &ss)
+{
+    return false;
+}
+
+bool
 HgiMetalShaderSection::VisitEntryPointFunctionExecutions(
     std::ostream& ss,
     const std::string &scopeInstanceName)
@@ -1090,6 +1096,92 @@ HgiMetalKeywordInputShaderSection::VisitEntryPointFunctionExecutions(
     ss << " = ";
     WriteIdentifier(ss);
     ss << ";";
+    return true;
+}
+
+HgiMetalWorkGroupMemberShaderSection::HgiMetalWorkGroupMemberShaderSection(
+    const std::string &identifier,
+    const std::string &type,
+    const std::string &arraySize)
+  : HgiMetalShaderSection(
+      identifier,
+      {},
+      std::string(),
+      arraySize)
+  , _type(type)
+{
+}
+
+void
+HgiMetalWorkGroupMemberShaderSection::WriteType(std::ostream& ss) const
+{
+    ss << _type;
+}
+
+void
+HgiMetalWorkGroupMemberShaderSection::_WriteReference(
+    std::ostream &ss,
+    const std::string &prefix) const
+{
+    ss << "threadgroup ";
+    WriteType(ss);
+    if (GetArraySize().empty()) {
+        ss << " &" << prefix;
+        WriteIdentifier(ss);
+    } else {
+        ss << " (&" << prefix;
+        WriteIdentifier(ss);
+        ss << ")";
+        WriteArraySize(ss);
+    }
+}
+
+bool
+HgiMetalWorkGroupMemberShaderSection::VisitScopeMemberDeclarations(
+    std::ostream &ss)
+{
+    _WriteReference(ss, std::string());
+    ss << ";\n";
+    return true;
+}
+
+bool
+HgiMetalWorkGroupMemberShaderSection::VisitScopeConstructorDeclarations(
+    std::ostream &ss)
+{
+    _WriteReference(ss, "_");
+    return true;
+}
+
+bool
+HgiMetalWorkGroupMemberShaderSection::VisitScopeConstructorInitialization(
+    std::ostream &ss)
+{
+    WriteIdentifier(ss);
+    ss << "(_";
+    WriteIdentifier(ss);
+    ss << ")";
+    return true;
+}
+
+bool
+HgiMetalWorkGroupMemberShaderSection::VisitScopeConstructorInstantiation(
+    std::ostream &ss)
+{
+    WriteIdentifier(ss);
+    return true;
+}
+
+bool
+HgiMetalWorkGroupMemberShaderSection::VisitEntryPointLocalDeclarations(
+    std::ostream &ss)
+{
+    ss << "threadgroup ";
+    WriteType(ss);
+    ss << " ";
+    WriteIdentifier(ss);
+    WriteArraySize(ss);
+    ss << ";\n";
     return true;
 }
 

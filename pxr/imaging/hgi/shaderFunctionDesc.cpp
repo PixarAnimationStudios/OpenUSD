@@ -250,6 +250,7 @@ bool operator==(
            // lhs.generatedShaderCodeOut == rhs.generatedShaderCodeOut
            lhs.textures == rhs.textures &&
            lhs.constantParams == rhs.constantParams &&
+           lhs.stageWorkGroupMembers == rhs.stageWorkGroupMembers &&
            lhs.stageInputs == rhs.stageInputs &&
            lhs.stageOutputs == rhs.stageOutputs &&
            lhs.computeDescriptor == rhs.computeDescriptor &&
@@ -416,6 +417,20 @@ HgiShaderFunctionAddGlobalVariable(
     paramDesc.type = type;
     paramDesc.arraySize = arraySize;
     desc->stageGlobalMembers.push_back(std::move(paramDesc));
+}
+
+void
+HgiShaderFunctionAddWorkGroupMember(
+    HgiShaderFunctionDesc *desc,
+    const std::string &nameInShader,
+    const std::string &type,
+    const std::string &arraySize)
+{
+    HgiShaderFunctionParamDesc paramDesc;
+    paramDesc.nameInShader = nameInShader;
+    paramDesc.type = type;
+    paramDesc.arraySize = arraySize;
+    desc->stageWorkGroupMembers.push_back(std::move(paramDesc));
 }
 
 void

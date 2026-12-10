@@ -1370,6 +1370,15 @@ HgiMetalShaderGenerator::_BuildShaderStageEntryPoints(
                         functionAttributesSS.str());
         }
         case HgiShaderStageCompute: {
+            // Variables shared by all threads of a threadgroup.
+            for (const HgiShaderFunctionParamDesc &member :
+                    descriptor.stageWorkGroupMembers) {
+                CreateShaderSection<HgiMetalWorkGroupMemberShaderSection>(
+                    member.nameInShader,
+                    member.type,
+                    member.arraySize);
+            }
+
             _BuildComputeAttribute(functionAttributesSS,
                                    descriptor.computeDescriptor);
 
@@ -1595,6 +1604,17 @@ void HgiMetalShaderGenerator::_Execute(std::ostream &ss)
         }
     }
     ss <<"){\n";
+
+    std::stringstream localDecls;
+    bool hasLocalDecls = false;
+    for (const HgiMetalShaderSectionUniquePtr &section : *shaderSections) {
+        hasLocalDecls |= section->VisitEntryPointLocalDeclarations(localDecls);
+    }
+    if (hasLocalDecls) {
+        ss << "\n// //////// Entry Point Local Declarations ////////\n";
+        ss << localDecls.str();
+    }
+
     ss << _generatorShaderSections->GetScopeTypeName() << " "
        << _generatorShaderSections->GetScopeInstanceName();
     

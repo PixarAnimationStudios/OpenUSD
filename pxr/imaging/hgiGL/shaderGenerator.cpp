@@ -52,6 +52,20 @@ HgiGLShaderGenerator::HgiGLShaderGenerator(
     // Write out all GL shaders and add to shader sections
 
     if (descriptor.shaderStage == HgiShaderStageCompute) {
+        // Variables shared by all invocations of a work group.
+        for (const HgiShaderFunctionParamDesc &member :
+                descriptor.stageWorkGroupMembers) {
+            CreateShaderSection<HgiGLMemberShaderSection>(
+                member.nameInShader,
+                member.type,
+                HgiInterpolationDefault,
+                HgiSamplingDefault,
+                HgiStorageDefault,
+                HgiShaderSectionAttributeVector(),
+                "shared",
+                std::string(),
+                member.arraySize);
+        }
 
         int workSizeX = descriptor.computeDescriptor.localSize[0];
         int workSizeY = descriptor.computeDescriptor.localSize[1];
