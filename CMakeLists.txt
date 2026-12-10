@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.27)
 
-project(usd)
+project(openusd LANGUAGES C CXX)
 
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN)
     if (WIN32)
@@ -18,9 +18,11 @@ list(APPEND CMAKE_MODULE_PATH
     ${PROJECT_SOURCE_DIR}/cmake/modules
     ${PROJECT_SOURCE_DIR}/cmake/macros)
 
+include(GNUInstallDirs)
 include(Options)
 include(ProjectDefaults)
 include(Packages)
+include(CMakePackageConfigHelpers)
 
 # This has to be defined after Packages is included, because it relies on the
 # discovered path to the python executable.
