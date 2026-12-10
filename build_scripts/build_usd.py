@@ -1935,7 +1935,6 @@ def InstallUSD(context, force, buildArgs):
                 extraArgs.append('-DPXR_BUILD_APPLE_FRAMEWORK=ON')
                 # link to static libs for TBB and OSD when building a framework
                 extraArgs.append('-DTBB_USE_STATIC_LIBS=ON')
-                extraArgs.append('-DOPENSUBDIV_USE_STATIC_LIBS=ON')
             else:
                 extraArgs.append('-DPXR_BUILD_APPLE_FRAMEWORK=OFF')
 
@@ -1961,10 +1960,7 @@ def InstallUSD(context, force, buildArgs):
             extraArgs.append('-DTBB_tbb_LIBRARY_RELEASE="{}"'
                 .format(os.path.join(context.instDir, 'lib/libtbb.a')))
 
-            extraArgs.append('-DOPENSUBDIV_INCLUDE_DIR="{}"'
-                .format(os.path.join(context.instDir, 'include')))
-            extraArgs.append('-DOPENSUBDIV_OSDCPU_LIBRARY="{}"'
-                .format(os.path.join(context.instDir, 'lib/libosdCPU.a')))
+            extraArgs.append('-DOPENSUBDIV_OSDCPU_LIBRARY="OpenSubdiv::osdCPU_static"')
 
             extraArgs.append('-DBUILD_SHARED_LIBS=OFF')
 
