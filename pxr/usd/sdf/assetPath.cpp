@@ -36,6 +36,7 @@ TF_REGISTRY_FUNCTION(TfType)
 TF_REGISTRY_FUNCTION(VtValue)
 {
     VtValue::RegisterSimpleCast<std::string, SdfAssetPath>();
+    VtRegisterArrayEditComposeOver<SdfAssetPath>();
 }
 
 static const char Delimiter = '@';

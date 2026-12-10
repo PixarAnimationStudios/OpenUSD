@@ -91,21 +91,7 @@ Vt_ArrayEditStreamImpl(
 TF_REGISTRY_FUNCTION(VtValue)
 {
 #define VT_ARRAY_EDIT_REGISTER_OVER(unused, elem)                              \
-    VtRegisterComposeOver(                                                     \
-        +[](VtArrayEdit< VT_TYPE(elem) > const &strong,                        \
-            VtArrayEdit< VT_TYPE(elem) > const &weak) {                        \
-            return strong.ComposeOver(weak);                                   \
-        });                                                                    \
-    VtRegisterComposeOver(                                                     \
-        +[](VtArrayEdit< VT_TYPE(elem) > const &strong,                        \
-            VtArray< VT_TYPE(elem) > const &weak) {                            \
-            return strong.ComposeOver(weak);                                   \
-        });                                                                    \
-    VtRegisterComposeOver(                                                     \
-        +[](VtArrayEdit< VT_TYPE(elem) > const &strong,                        \
-            VtBackgroundType const &) {                                        \
-            return strong.ComposeOver(VtArray< VT_TYPE(elem) > {});            \
-        });
+    VtRegisterArrayEditComposeOver< VT_TYPE(elem) >();
     TF_PP_SEQ_FOR_EACH(VT_ARRAY_EDIT_REGISTER_OVER, ~, VT_SCALAR_VALUE_TYPES)
 #undef VT_ARRAY_EDIT_REGISTER_OVER
 }
