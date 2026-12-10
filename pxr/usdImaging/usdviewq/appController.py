@@ -299,10 +299,27 @@ class AppController(QtCore.QObject):
                 self._usdviewApi, self._mainWindow)
 
     def _openSettings(self, defaultSettings, config):
-        settingsPathDir = None if defaultSettings else self._outputBaseDirectory()
-        self._configManager = ConfigManager(settingsPathDir)
+        inputDir  = None if defaultSettings else self._inputBaseDirectory()
+        outputDir = None if defaultSettings else self._outputBaseDirectory()
+
+        self._configManager = ConfigManager(inputDir)
         self._configManager.loadSettings(
             config, SETTINGS_VERSION, isEphemeral=defaultSettings)
+
+        if not defaultSettings:
+            loadPath = self._configManager.settings._stateFilePath
+            if loadPath:
+                print("Loading state from: %s" % loadPath)
+
+        # If the load directory differs from the save directory, redirect
+        # future saves so we never write back into a read-only or shared
+        # state directory.
+        if not defaultSettings and inputDir and outputDir and inputDir != outputDir:
+            self._configManager._configDirPath = outputDir
+            settings = self._configManager.settings
+            if settings and not settings._isEphemeral:
+                settings._stateFilePath = os.path.join(
+                    outputDir, ConfigManager.EXTENSION)
 
     def _setupCustomFont(self):
         fontResourceDir = os.path.join(os.path.dirname(
@@ -2431,6 +2448,22 @@ class AppController(QtCore.QObject):
             self._lastPrimSearched = self._dataModel.selection.getFocusPrim()
             if (len(self._attrSearchResults) > 0):
                 self._attrViewFindNext()
+
+    @classmethod
+    def _inputBaseDirectory(cls):
+        """Returns the directory from which to load state files.
+
+        If USDVIEWQ_CONFIG_LOAD_DIR is set and points to an existing directory,
+        that path is returned.  Otherwise falls back to _outputBaseDirectory().
+        """
+        loadDir = os.getenv('USDVIEWQ_CONFIG_LOAD_DIR')
+        if loadDir:
+            if os.path.isdir(loadDir):
+                return loadDir
+            sys.stderr.write(
+                "WARNING: USDVIEWQ_CONFIG_LOAD_DIR '%s' is not a directory; "
+                "falling back to default state directory.\n" % loadDir)
+        return cls._outputBaseDirectory()
 
     @classmethod
     def _outputBaseDirectory(cls):

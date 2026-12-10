@@ -160,7 +160,7 @@ class Launcher(object):
                             dest='config',
                             default=ConfigManager.defaultConfig,
                             choices=ConfigManager(
-                                AppController._outputBaseDirectory()
+                                AppController._inputBaseDirectory()
                             ).getConfigs()[1:],
                             help='Load usdview with the state settings found '
                             'in the specified config. If not provided will '
