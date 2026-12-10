@@ -132,8 +132,16 @@ _ComputeFullyInactiveProtoMask(
     VtInt64Array instanceIds;
     usdPI.GetIdsAttr().Get(&instanceIds, stageGlobals.GetTime());
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
     TfSmallVector<size_t, 32> totalCount(numProtos, 0);
     TfSmallVector<size_t, 32> inactiveCount(numProtos, 0);
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
     for (size_t i = 0; i < protoIndices.size(); ++i) {
         const int protoIdx = protoIndices[i];
         if (protoIdx < 0 || size_t(protoIdx) >= numProtos) {
