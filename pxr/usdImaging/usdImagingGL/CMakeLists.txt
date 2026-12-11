@@ -4608,6 +4608,41 @@ pxr_register_test(testUsdImagingGLGeomSubsets_QuadrangulatedPoints_SceneIndex
         HD_ENABLE_FORCE_QUADRANGULATE=1
 )
 
+# Geom subsets on a subdivision surface with two face-varying primvars that have
+# different index buffers (two face-varying topology channels). Each draw item
+# (the remainder faces and each subset) must get the indices of every channel.
+pxr_register_test(testUsdImagingGLGeomSubsets_MultiFvar_Low
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -complexity 1.0 -offscreen -lighting -camlight -shading smooth -camera /World/Cam -stage multiFvar.usda -write testUsdImagingGLGeomSubsets_MultiFvar_Low.png"
+    IMAGE_DIFF_COMPARE
+        testUsdImagingGLGeomSubsets_MultiFvar_Low.png
+    FAIL 1
+    FAIL_PERCENT 2
+    EXPECTED_RETURN_CODE 0
+    TESTENV testenv/testUsdImagingGLGeomSubsets
+)
+
+pxr_register_test(testUsdImagingGLGeomSubsets_MultiFvar_Medium
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -complexity 1.1 -offscreen -lighting -camlight -shading smooth -camera /World/Cam -stage multiFvar.usda -write testUsdImagingGLGeomSubsets_MultiFvar_Medium.png"
+    IMAGE_DIFF_COMPARE
+        testUsdImagingGLGeomSubsets_MultiFvar_Medium.png
+    FAIL 1
+    FAIL_PERCENT 2
+    EXPECTED_RETURN_CODE 0
+    TESTENV testenv/testUsdImagingGLGeomSubsets
+)
+
+pxr_register_test(testUsdImagingGLGeomSubsets_MultiFvar_Adaptive
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -complexity 1.1 -offscreen -lighting -camlight -shading smooth -camera /World/Cam -stage multiFvar.usda -write testUsdImagingGLGeomSubsets_MultiFvar_Adaptive.png"
+    IMAGE_DIFF_COMPARE
+        testUsdImagingGLGeomSubsets_MultiFvar_Adaptive.png
+    FAIL 1
+    FAIL_PERCENT 2
+    EXPECTED_RETURN_CODE 0
+    TESTENV testenv/testUsdImagingGLGeomSubsets
+    ENV
+        HD_ENABLE_OPENSUBDIV3_ADAPTIVE=1
+)
+
 pxr_register_test(testUsdImagingGLAovVisualization_Storm_depth
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -stage viz_aov.usda -rendererAov depth -clear 0 0 0 1 -lighting -camera /main_cam -write testUsdImagingGLAovVisualization_Storm_depth.png"
     IMAGE_DIFF_COMPARE
