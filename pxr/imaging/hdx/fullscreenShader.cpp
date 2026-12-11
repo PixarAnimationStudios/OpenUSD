@@ -162,13 +162,17 @@ HdxFullscreenShader::SetProgram(
     // Setup the shader program
     HgiShaderProgramDesc programDesc;
     programDesc.debugName = _tokens->fullscreenShader.GetString();
-    programDesc.shaderFunctions.push_back(std::move(vertFn));
-    programDesc.shaderFunctions.push_back(std::move(fragFn));
+    // Copy (don't move) the handles so we can still validate them below.
+    programDesc.shaderFunctions.push_back(vertFn);
+    programDesc.shaderFunctions.push_back(fragFn);
     _shaderProgram = _GetHgi()->CreateShaderProgram(programDesc);
 
-    if (!_shaderProgram->IsValid() || !vertFn->IsValid() || !fragFn->IsValid()){
+    if (!_shaderProgram || !_shaderProgram->IsValid() ||
+        !vertFn || !vertFn->IsValid() || !fragFn || !fragFn->IsValid()) {
         TF_CODING_ERROR("Failed to create HdxFullscreenShader shader program");
-        HdxEffectsShader::PrintCompileErrors(_shaderProgram);
+        if (_shaderProgram) {
+            HdxEffectsShader::PrintCompileErrors(_shaderProgram);
+        }
         _DestroyShaderProgram(&_shaderProgram);
     }
 
