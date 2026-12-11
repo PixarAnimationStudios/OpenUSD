@@ -1,0 +1,136 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+    doc = """A subdivision surface with two face-varying primvars that have different
+    index buffers (two face-varying topology channels) and geom subsets whose materials
+    read those primvars. Each subset reads a different channel, and the remainder faces
+    read the first, so that a channel missing from any draw item's topology breaks
+    rendering. All materials are emissive only, so the image does not depend on lighting."""
+)
+
+def Xform "World"
+{
+    def Mesh "Grid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        # 2x2 grid of quads in the XY plane, facing +Z.
+        #   f2 f3
+        #   f0 f1
+        int[] faceVertexCounts = [4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 4, 3,  1, 2, 5, 4,  3, 4, 7, 6,  4, 5, 8, 7]
+        point3f[] points = [(-1, -1, 0), (0, -1, 0), (1, -1, 0),
+                            (-1,  0, 0), (0,  0, 0), (1,  0, 0),
+                            (-1,  1, 0), (0,  1, 0), (1,  1, 0)]
+        uniform token subdivisionScheme = "catmullClark"
+
+        # Face-varying channel A.
+        color3f[] primvars:colA = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0)] (
+            interpolation = "faceVarying"
+        )
+        int[] primvars:colA:indices = [0, 1, 2, 3,  0, 1, 2, 3,  3, 2, 1, 0,  1, 0, 3, 2]
+
+        # Face-varying channel B: different values and a different index layout, so it is
+        # a separate face-varying topology.
+        color3f[] primvars:colB = [(0, 0.6, 0.6), (0.6, 0, 0.6), (0.6, 0.6, 0), (0.3, 0.3, 0.3), (1, 1, 1)] (
+            interpolation = "faceVarying"
+        )
+        int[] primvars:colB:indices = [4, 4, 0, 0,  1, 1, 2, 2,  3, 3, 4, 4,  0, 1, 2, 3]
+
+        uniform token subsetFamily:materialBind:familyType = "nonOverlapping"
+        # Remainder faces (f3) use this material: reads channel A.
+        rel material:binding = </World/Looks/MatRemainder>
+
+        def GeomSubset "SubsetA" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token elementType = "face"
+            uniform token familyName = "materialBind"
+            int[] indices = [0, 1]
+            rel material:binding = </World/Looks/MatB>
+        }
+
+        def GeomSubset "SubsetB" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token elementType = "face"
+            uniform token familyName = "materialBind"
+            int[] indices = [2]
+            rel material:binding = </World/Looks/MatA>
+        }
+    }
+
+    def Scope "Looks"
+    {
+        def Material "MatA"
+        {
+            token outputs:surface.connect = </World/Looks/MatA/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = </World/Looks/MatA/Reader.outputs:result>
+                color3f inputs:specularColor = (0, 0, 0)
+                int inputs:useSpecularWorkflow = 1
+                token outputs:surface
+            }
+            def Shader "Reader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float3"
+                string inputs:varname = "colA"
+                float3 outputs:result
+            }
+        }
+
+        def Material "MatB"
+        {
+            token outputs:surface.connect = </World/Looks/MatB/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = </World/Looks/MatB/Reader.outputs:result>
+                color3f inputs:specularColor = (0, 0, 0)
+                int inputs:useSpecularWorkflow = 1
+                token outputs:surface
+            }
+            def Shader "Reader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float3"
+                string inputs:varname = "colB"
+                float3 outputs:result
+            }
+        }
+
+        def Material "MatRemainder"
+        {
+            token outputs:surface.connect = </World/Looks/MatRemainder/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = </World/Looks/MatRemainder/Reader.outputs:result>
+                color3f inputs:specularColor = (0, 0, 0)
+                int inputs:useSpecularWorkflow = 1
+                token outputs:surface
+            }
+            def Shader "Reader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float3"
+                string inputs:varname = "colA"
+                float3 outputs:result
+            }
+        }
+    }
+
+    def Camera "Cam"
+    {
+        double3 xformOp:translate = (0, 0, 8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        float2 clippingRange = (0.1, 100)
+    }
+}
