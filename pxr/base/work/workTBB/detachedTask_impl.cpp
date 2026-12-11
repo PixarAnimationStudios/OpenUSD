@@ -12,12 +12,24 @@
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <thread>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
 static std::atomic<std::thread *> detachedWaiter { nullptr };
 static std::atomic<bool> detachedTasksStopped { false };
+
+// The waiter thread holds this mutex while it waits on the detached
+// dispatcher.  At exit, _StopDetachedTasks locks it and never unlocks it.
+// Deliberately leaked, since the waiter thread may be blocked on it until the
+// process ends.
+static std::mutex &
+_GetWaiterMutex()
+{
+    static std::mutex *waiterMutex = new std::mutex;
+    return *waiterMutex;
+}
 
 WorkImpl_Dispatcher &
 WorkTBB_GetDetachedDispatcher()
@@ -42,6 +54,8 @@ WorkTBB_DetachedTasksStopped()
 //   runtime lock (for example the heap or locale lock) leaves it held, and
 //   the exiting thread's later attempt to take that lock ends the process
 //   before stdout is flushed.
+// - Stop the waiter thread.  Otherwise it can call into oneTBB after oneTBB's
+//   static objects are destroyed, and crash.
 static void
 _StopDetachedTasks()
 {
@@ -51,6 +65,11 @@ _StopDetachedTasks()
     // including their destructors (oneTBB destroys each task's functor before
     // it counts the task as finished).
     WorkTBB_GetDetachedDispatcher().Wait();
+
+    // Stop the waiter thread: block until it is out of dispatcher.Wait(), and
+    // keep the lock so it never calls Wait() again.  Deliberately never
+    // unlocked.
+    _GetWaiterMutex().lock();
 }
 
 void
@@ -70,7 +89,11 @@ WorkTBB_EnsureDetachedTaskProgress()
                 std::thread([&dispatcher]() {
                         while (true) {
                             // Process detached tasks.
-                            dispatcher.Wait();
+                            {
+                                std::lock_guard<std::mutex>
+                                    lock(_GetWaiterMutex());
+                                dispatcher.Wait();
+                            }
                             // Now sleep for a bit, and try again.
                             using namespace std::chrono_literals;
                             std::this_thread::sleep_for(50ms);
