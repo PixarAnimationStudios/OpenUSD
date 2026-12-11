@@ -93,7 +93,7 @@ endif()
 
 # hdSt links the imported target Ptex::Ptex_dynamic, so consumers must find
 # Ptex's own cmake package config to resolve it.
-if(@PXR_BUILD_IMAGING@ AND @PXR_ENABLE_PTEX_SUPPORT@)
+if(@PXR_BUILD_IMAGING@ AND @PXR_ENABLE_PTEX_SUPPORT@) # if(PXR_BUILD_IMAGING AND PXR_ENABLE_PTEX_SUPPORT)
     find_dependency(PTex CONFIG)
 endif()
 
