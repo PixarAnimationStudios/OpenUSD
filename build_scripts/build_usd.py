@@ -74,6 +74,9 @@ def MacOS():
 if MacOS():
     import apple_utils
 
+# Currently-supported C++ standard for use in compiler command lines.
+CPP_STANDARD='c++17'
+
 # WASM specific defines and helpers
 TARGET_WASM='wasm'
 TARGET_WASM64='wasm64'
@@ -906,9 +909,10 @@ def InstallBoost_Helper(context, force, buildArgs):
                         primaryArch, secondaryArch)
 
             if macOSArch:
-                bootstrapCmd += " cxxflags=\"{0} -std=c++17 -stdlib=libc++\" " \
+                bootstrapCmd += " cxxflags=\"{0} -std={1} -stdlib=libc++\" " \
                                 " cflags=\"{0}\" " \
-                                " linkflags=\"{0}\"".format(macOSArch)
+                                " linkflags=\"{0}\"".format(
+                                    macOSArch, CPP_STANDARD)
             bootstrapCmd += " --with-toolset=clang"
 
         Run(bootstrapCmd)
@@ -990,7 +994,8 @@ def InstallBoost_Helper(context, force, buildArgs):
             # https://github.com/boostorg/container/commit/79a75f470e75f35f5f2a91e10fcc67d03b0a2160
             b2_settings.append(f"define=BOOST_UNORDERED_HAVE_PIECEWISE_CONSTRUCT=0")
             if macOSArch:
-                b2_settings.append("cxxflags=\"{0} -std=c++17 -stdlib=libc++\"".format(macOSArch))
+                b2_settings.append("cxxflags=\"{0} -std={1} -stdlib=libc++\""
+                                   .format(macOSArch, CPP_STANDARD))
                 b2_settings.append("cflags=\"{0}\"".format(macOSArch))
                 b2_settings.append("linkflags=\"{0}\"".format(macOSArch))
 
@@ -1089,13 +1094,17 @@ def InstallTBB_Windows(context, force, buildArgs):
 
 def InstallTBB_MacOS(context, force, buildArgs):
     with CurrentWorkingDirectory(DownloadURL(TBB_URL, context, force)):
-        # Ensure that the tbb build system picks the proper architecture.
+        # Ensure that the tbb build system picks the proper architecture
+        # and standard library.
         PatchFile("build/macos.clang.inc",
                 [("-m64",
                   "-m64 -arch {0}".format(apple_utils.TARGET_X86)),
                  ("ifeq ($(arch),$(filter $(arch),armv7 armv7s arm64))",
                   "ifeq ($(arch),$(filter $(arch),armv7 armv7s {0}))"
-                        .format(apple_utils.GetTargetArmArch()))])
+                        .format(apple_utils.GetTargetArmArch())),
+                 ("CPLUS_FLAGS += -DUSE_PTHREAD $(ITT_NOTIFY)",
+                  "CPLUS_FLAGS += -DUSE_PTHREAD $(ITT_NOTIFY) -std={0}"
+                  .format(CPP_STANDARD))])
 
         if (MacOSTargetEmbedded(context) and 
             context.buildTarget != apple_utils.TARGET_IOS):
