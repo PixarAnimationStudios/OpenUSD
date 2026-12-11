@@ -1,0 +1,44 @@
+#usda 1.0
+(
+    """This test exercises nested point instancers with a draw mode."""
+)
+
+def PointInstancer "PI" (
+    kind = "assembly"
+    prepend apiSchemas = ["GeomModelAPI"]
+)
+{
+    uniform token model:drawMode = "cards"
+
+    rel prototypes = </PI/Protos/A>
+    float3[] positions = [ (0, 0, 0), (1, 0, 0) ]
+    int[] protoIndices = [ 0, 0 ]
+
+    def "Protos" (
+        kind = "group"
+    )
+    {
+        def Xform "A" (
+            kind = "component"
+            prepend apiSchemas = ["GeomModelAPI"]
+        )
+        {
+            def PointInstancer "PI"
+            {
+                rel prototypes = </PI/Protos/A/PI/Protos/B>
+                float3[] positions = [ (0, 0, 0), (0, 1, 0) ]
+                int[] protoIndices = [ 0, 0 ]
+
+                def "Protos"
+                {
+                    def Xform "B"
+                    {
+                        def Cone "Cone"
+                        {
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

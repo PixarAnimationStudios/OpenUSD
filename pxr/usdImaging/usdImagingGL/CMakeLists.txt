@@ -1843,6 +1843,19 @@ pxr_register_test(testUsdImagingGLPointInstancer_pi_pi_which_rot
     TESTENV testenv/testUsdImagingGLPointInstancer
 )
 
+# XXX This test demonstrates a failed TF_VERIFY when nested point instancers
+# are combined with drawMode.  Leaving disabled until we can fix this case.
+#
+# pxr_register_test(testUsdImagingGLPointInstancer_pi_pi_withDrawMode
+#     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -frameAll -lighting -camlight -stage pi_pi_withDrawMode.usda -write pi_pi_withDrawMode.png"
+#    IMAGE_DIFF_COMPARE
+#        pi_pi_withDrawMode.png
+#    FAIL 1
+#    FAIL_PERCENT 1
+#    EXPECTED_RETURN_CODE 0
+#    TESTENV testenv/testUsdImagingGLPointInstancer
+#)
+
 pxr_register_test(testUsdImagingGLPointInstancer_pi_pi2
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -offscreen -frameAll -lighting -camlight -stage pi_pi2.usda -write pi_pi2.png"
     IMAGE_DIFF_COMPARE
