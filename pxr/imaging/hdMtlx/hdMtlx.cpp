@@ -23,6 +23,8 @@
 #include "pxr/base/arch/fileSystem.h"
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/getenv.h"
+#include "pxr/base/tf/hash.h"
+#include "pxr/base/tf/hashmap.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/trace/trace.h"
 
@@ -536,6 +538,7 @@ _AddMaterialXNode(
     // Get the mxNode information
     const TfToken hdNodeType = netInterface->GetNodeType(hdNodeName);
     mx::NodeDefPtr mxNodeDef = HdMtlxGetNodeDef(hdNodeType, mxDoc);
+    const bool foundNodeDef = bool(mxNodeDef);
     if (!mxNodeDef) {
         TF_WARN("NodeDef not found for Node '%s'", hdNodeType.GetText());
         // Instead of returning here, use a ND_surface definition so that the
@@ -559,7 +562,10 @@ _AddMaterialXNode(
     mx::NodePtr mxNode = mxNodeGraph->getNode(mxNodeName);
     if (!mxNode) {
         mxNode = mxNodeGraph->addNode(mxNodeCategory, mxNodeName, mxNodeType);
-        if (mxNode->getNodeDef()) {
+        // Set ND string for temporary NodeDefs like 'swizzle'. Note that
+        // getNodeDef() is expensive. It rescans the document and rebuilds a
+        // cache, which is invalidated by edits including setNodeDefString().
+        if (!foundNodeDef || mxDoc->getNodeDef(mxNodeDefString)) {
             mxNode->setNodeDefString(mxNodeDefString);
         }
     }
@@ -702,14 +708,22 @@ _GatherUpstreamNodes(
     mx::NodeGraphPtr *mxNodeGraph,
     mx::NodePtr *mxUpstreamNode,
     std::string const& connectionName,
-    HdMtlxTexturePrimvarData *mxHdData)
+    HdMtlxTexturePrimvarData *mxHdData,
+    TfHashMap<TfToken, mx::NodePtr, TfHash>& visited)
 {
     const TfToken &hdNodeName = hdConnection.upstreamNodeName;
     if (netInterface->GetNodeType(hdNodeName).IsEmpty()) {
         TF_WARN("Could not find the connected Node '%s'", hdNodeName.GetText());
         return;
     }
-    
+
+    // Return if the node was already added
+    auto visitedIt = visited.find(hdNodeName);
+    if (visitedIt != visited.end()) {
+        *mxUpstreamNode = visitedIt->second;
+        return;
+    }
+
     // Initilize the mxNodeGraph if needed
     if (!(*mxNodeGraph)) {
         const std::string nodeGraphName = mxDoc->createValidChildName(
@@ -724,6 +738,8 @@ _GatherUpstreamNodes(
     if (!mxCurrNode) {
         return;
     }
+
+    visited[hdNodeName] = mxCurrNode;
 
     TF_DEBUG(HDMTLX_DOCUMENT).Msg(
         "Adding node <%s> of type '%s' to the nodegraph <%s>\n",
@@ -740,7 +756,7 @@ _GatherUpstreamNodes(
             // Gather the nodes uptream from the mxCurrNode
             _GatherUpstreamNodes(
                 netInterface, currConn, mxDoc, mxNodeGraph,
-                mxUpstreamNode, connName.GetString(), mxHdData);
+                mxUpstreamNode, connName.GetString(), mxHdData, visited);
 
             if (!mxUpstreamNode) {
                 continue;
@@ -777,6 +793,7 @@ _CreateNodeGraphFromTerminalNodeConnections(
     HdMtlxTexturePrimvarData * mxHdData)
 {
     mx::NodeGraphPtr mxNodeGraph;
+    TfHashMap<TfToken, mx::NodePtr, TfHash> visited;
     for (TfToken const &connName : terminalNodeConnectionNames) {
         
         const std::string & nodeGraphOutput = connName.GetString();
@@ -788,7 +805,7 @@ _CreateNodeGraphFromTerminalNodeConnections(
             mx::NodePtr mxUpstreamNode;
             _GatherUpstreamNodes(
                 netInterface, currConn, mxDoc, &mxNodeGraph,
-                &mxUpstreamNode, nodeGraphOutput, mxHdData);
+                &mxUpstreamNode, nodeGraphOutput, mxHdData, visited);
 
             if (!mxUpstreamNode) {
                 continue;
