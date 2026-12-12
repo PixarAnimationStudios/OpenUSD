@@ -117,6 +117,7 @@ PlugPlugin::_NewPlugin(const Plug_RegistrationMetadata &metadata,
                        metadata.resourcePath, metadata.plugInfo, pluginType));
 
     if (TfDebug::IsEnabled(PLUG_REGISTRATION) &&
+        pluginType == LibraryType &&
         !metadata.pluginPath.empty() &&
         !TfIsFile(pluginCreationPath, /* resolveSymlinks =*/ true)) {
             TF_DEBUG(PLUG_REGISTRATION).
