@@ -13,12 +13,27 @@ set(build_shared_libs "${BUILD_SHARED_LIBS}")
 # Core USD Package Requirements 
 # ----------------------------------------------
 
+if (PXR_ALLOW_FETCH_CONTENT)
+    include(FetchContent)
+endif()
+
+
 # Threads.  Save the libraries needed in PXR_THREAD_LIBS;  we may modify
 # them later.  We need the threads package because some platforms require
 # it when using C++ functions from #include <thread>.
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
 set(PXR_THREAD_LIBS "${CMAKE_THREAD_LIBS_INIT}")
+
+if (PXR_ALLOW_FETCH_CONTENT)
+    # NOTE: Disabling `TBB_FIND_PACKAGE`, `TBB_STRICT` and `TBB_TEST` are recommended.
+    FetchContent_Declare(
+        TBB
+        URL https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2021.13.4.zip
+        URL_HASH SHA256=43525a1b83272b3eaed6e3d17ef29a5b6f150595fd053d4626d3e8012a2be7ad
+        FIND_PACKAGE_ARGS 2021.13...2022 COMPONENTS tbb CONFIG
+    )
+endif()
 
 if(PXR_ENABLE_PYTHON_SUPPORT)
     # 1--Python.
@@ -116,7 +131,36 @@ if(WIN32)
 endif()
 
 # --TBB
-if (DEFINED PXR_FIND_TBB_IN_CONFIG)
+if (PXR_ALLOW_FETCH_CONTENT)
+    message(STATUS "Resolving OneTBB Via FetchContent_MakeAvailable."
+                   "Setting `PXR_FIND_TBB_IN_CONFIG` to `ON`.")
+    set(PXR_FIND_TBB_IN_CONFIG ON)
+    block(PROPAGATE TBB_VERSION)
+        # TODO: OpenUSD forces `CMAKE_INCLUDE_CURRENT_DIR` on but OneTBB
+        # requires it to be off. OpenUSD should be updated to not require
+        # it.
+        set(CMAKE_INCLUDE_CURRENT_DIR OFF)
+        FetchContent_MakeAvailable(TBB)
+        get_target_property(_pxr_tbb_imported TBB::tbb IMPORTED)
+        # If TBB::tbb isn't imported, assume that it's been fetched and
+        # built from source
+        if (NOT _pxr_tbb_imported)
+            FetchContent_GetProperties(TBB SOURCE_DIR _pxr_fetched_source_dir)
+            # Extract TBB_VERSION from the fetched source for propagation
+            get_directory_property(
+                TBB_VERSION
+                DIRECTORY ${_pxr_fetched_source_dir}
+                DEFINITION TBB_VERSION
+            )
+        endif()
+    endblock()
+    # Ensure that `TBB_VERSION` is propagated for `pxrConfig.cmake`.
+    if (NOT DEFINED TBB_VERSION)
+        message(ERROR "`TBB_VERSION` was not propagated and will be missing "
+                      "in the generated config.")
+    endif()
+
+elseif (DEFINED PXR_FIND_TBB_IN_CONFIG)
     if (PXR_FIND_TBB_IN_CONFIG)
         find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
     else()
