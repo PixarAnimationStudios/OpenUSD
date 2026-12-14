@@ -18,7 +18,7 @@
 #include "pxr/base/arch/math.h"
 #include "pxr/base/arch/inttypes.h"
 
-#include <math.h>
+#include <cmath>
 #include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -47,7 +47,7 @@ inline int TfAbs(int v) {
 
 /// Returns the absolute value of the given \c double value.
 inline double TfAbs(double v) {
-    return fabs(v);
+    return std::fabs(v);
 }
 
 /// Returns the smaller of the two given \c  values.
