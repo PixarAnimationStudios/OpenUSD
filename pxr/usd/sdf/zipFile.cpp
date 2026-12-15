@@ -11,6 +11,7 @@
 #include "pxr/usd/ar/resolver.h"
 
 #include "pxr/base/arch/fileSystem.h"
+#include "pxr/base/arch/systemInfo.h"
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/envSetting.h"
 #include "pxr/base/tf/errorMark.h"
@@ -1052,7 +1053,15 @@ _ModTimeAndDate(const std::string& filename)
     ArchGetModificationTime(filename.c_str(), &mtime);
 
     const std::time_t t = static_cast<std::time_t>(mtime);
-    const std::tm* localTime = std::localtime(&t);
+
+    std::tm timeBuf;
+    std::tm* localTime = ArchLocaltime_r(&t, &timeBuf);
+    if (!localTime) {
+        TF_WARN(
+            "Could not compute modification time for '%s'", filename.c_str());
+        // Date 0x0021 is the MS-DOS epoch, i.e. the smallest valid date.
+        return std::make_pair(0, 0x0021);
+    }
 
     // MS-DOS time encoding is a 16-bit value where:
     // - bits 0-4: second divided by 2
