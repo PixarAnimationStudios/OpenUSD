@@ -38,8 +38,12 @@
 #include "pxr/base/gf/matrix4f.h"
 #include "pxr/base/gf/quaternion.h"
 
+#include "pxr/base/tf/hash.h"
 #include "pxr/base/trace/trace.h"
 #include "pxr/base/work/loops.h"
+
+#include <algorithm>
+#include <unordered_map>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -208,7 +212,9 @@ UsdSkelImagingDataSourceResolvedPointsBasedPrim(
  , _resolvedSkeletonSchema(std::move(resolvedSkeletonSchema))
  , _blendShapeDataCache(sceneIndex, primPath)
  , _jointInfluencesDataCache(_primSource, _skeletonPrimSource)
- , _xformResolver(sceneIndex, _primSource)
+ // Meshes don't use the instance animation sources.
+ , _xformResolver(sceneIndex, _primSource,
+                  /* computeAnimationSources = */ false)
 {
 }
 
@@ -320,9 +326,21 @@ public:
         // dualQuat or skinningXforms inputs. see:
         // _ExtComputationInputNamesForClassicLinear() in
         // dataSourceResolvedExtComputationPrim.cpp.
-        static const TfTokenVector names = 
+        static const TfTokenVector names =
             HdSkinningSettings::GetSkinningInputNames();
-        return names;
+        // Leave out skinningDualQuats for linear skinning. The shader only
+        // reads it in the DQS path (guarded by HD_HAS_hydra_skinningDualQuats),
+        // so computing and uploading it for classicLinear is wasted.
+        static const TfTokenVector linearNames = [] {
+            TfTokenVector result;
+            for (const TfToken &name : names) {
+                if (name != HdSkinningInputTokens->skinningDualQuats) {
+                    result.push_back(name);
+                }
+            }
+            return result;
+        }();
+        return _IsDualQuatSkinning() ? names : linearNames;
     }
 
     HdDataSourceBaseHandle Get(const TfToken &name) override
@@ -339,6 +357,10 @@ public:
                 _resolvedPrimSource->GetSkinningScaleTransforms());
         }
         if (name == HdSkinningInputTokens->skinningDualQuats) {
+            // See GetNames().
+            if (!_IsDualQuatSkinning()) {
+                return nullptr;
+            }
             return UsdSkelImaging_DataSourcePrimvar::New(
                 _resolvedPrimSource->GetSkinningDualQuats());
         }
@@ -590,6 +612,30 @@ private:
     const HdMatrix4fArrayDataSourceHandle _skelSkinningXforms;
 };
 
+// Hash and equality to use a list of blend shape names as a map key.
+struct _TokenSpanHash
+{
+    size_t operator()(const TfSpan<const TfToken> &tokens) const
+    {
+        size_t result = tokens.size();
+        for (const TfToken &token : tokens) {
+            result = TfHash::Combine(result, token);
+        }
+        return result;
+    }
+};
+
+struct _TokenSpanEqual
+{
+    bool operator()(const TfSpan<const TfToken> &a,
+                    const TfSpan<const TfToken> &b) const
+    {
+        return a.size() == b.size() &&
+            (a.data() == b.data() ||
+             std::equal(a.begin(), a.end(), b.begin()));
+    }
+};
+
 // Data source for locator extComputations:inputValues:blendShapeWeights on
 // skinningComputation prim.
 class _BlendShapeWeightsDataSource : public HdFloatArrayDataSource
@@ -618,6 +664,34 @@ public:
 
         const size_t numSubShapes = _blendShapeData->numSubShapes;
 
+        // The lookup of each blend shape name only depends on the list of
+        // names, which is the same for every instance using the same
+        // animation (or the same character). So compute one name mapping
+        // per distinct list of names, and per instance only evaluate the
+        // weights.
+        std::vector<UsdSkelImagingBlendShapeNameMapping> mappings;
+        // For each entry, the index into mappings.
+        std::vector<size_t> mappingIndex(blendShapeRanges.size(), 0);
+        {
+            TRACE_SCOPE("Compute blend shape name mappings");
+            // The keys point into blendShapesValue.
+            std::unordered_map<
+                TfSpan<const TfToken>, size_t,
+                _TokenSpanHash, _TokenSpanEqual> namesToMappingIndex;
+            for (size_t i = 0; i < blendShapeRanges.size(); ++i) {
+                const GfVec2i& range = blendShapeRanges[i];
+                const auto shapes = blendShapes.subspan(range[0], range[1]);
+                const auto [it, inserted] =
+                    namesToMappingIndex.emplace(shapes, mappings.size());
+                if (inserted) {
+                    mappings.push_back(
+                        UsdSkelImagingComputeBlendShapeNameMapping(
+                            *_blendShapeData, shapes));
+                }
+                mappingIndex[i] = it->second;
+            }
+        }
+
         // XXX TODO
         // might wanna tweak the grainSize here to speed up when there's not as
         // many agents, since this is not as expensive as we initially thought.
@@ -633,22 +707,14 @@ public:
                         
                         for (size_t i = rangeStart; i < rangeEnd; ++i) {
                             const GfVec2i& range = blendShapeRanges[i];
-                            const auto shapes = 
-                                blendShapes.subspan(range[0], range[1]);
                             const auto weights = 
                                 blendShapeWeights.subspan(range[0], range[1]);
 
-                            const VtFloatArray& outWeights = 
-                                UsdSkelImagingComputeBlendShapeWeights(
-                                    *_blendShapeData, shapes, weights);
-
-                            // XXX
-                            // outWeights.size() should equal to numSubShapes
-                            // do we need a TF_VERIFY here?
-                            for (size_t j = 0; j < numSubShapes; ++j) {
-                                new (start + i * numSubShapes + j) 
-                                    float(outWeights[j]);
-                            }
+                            UsdSkelImagingComputeBlendShapeWeightsWithMapping(
+                                *_blendShapeData,
+                                mappings[mappingIndex[i]],
+                                weights,
+                                start + i * numSubShapes);
                         }
                     }, 5000 /* grainSize */);
             });

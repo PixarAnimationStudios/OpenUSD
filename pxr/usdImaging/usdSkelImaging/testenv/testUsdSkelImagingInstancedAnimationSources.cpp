@@ -11,7 +11,8 @@
 // - Retained scene index cases for the xform resolver and the resolved
 //   skeleton.
 // - Full UsdImagingCreateSceneIndices pipeline cases (native instance
-//   relocation, point instancer prototype permutation).
+//   relocation, point instancer prototype permutation, blend shape weights
+//   of instances whose animations order the blend shapes differently).
 //
 // The API adapter is tested in
 // testUsdSkelImagingInstancedAnimationSourcesAdapter.
@@ -37,6 +38,7 @@
 
 #include "pxr/imaging/hd/instancedBySchema.h"
 #include "pxr/imaging/hd/instancerTopologySchema.h"
+#include "pxr/imaging/hd/primvarsSchema.h"
 #include "pxr/imaging/hd/retainedDataSource.h"
 #include "pxr/imaging/hd/retainedSceneIndex.h"
 #include "pxr/imaging/hd/sceneIndexPrimView.h"
@@ -45,6 +47,7 @@
 #include "pxr/imaging/hd/tokens.h"
 
 #include "pxr/usd/usd/stage.h"
+#include "pxr/usd/usdSkel/animation.h"
 
 #include "pxr/base/gf/matrix4d.h"
 #include "pxr/base/tf/errorMark.h"
@@ -107,7 +110,8 @@ void _FillLinear(const float v, VtFloatArray * const out)
 }
 
 // Value is base + t, with samples at -2, -1, 0, 1, 2. Counts the sample time
-// queries so tests can check that they are deduplicated.
+// queries so tests can check that they are deduplicated. The base can be
+// changed to simulate an edit of the animation.
 template <typename T>
 class _LinearDataSource : public HdTypedSampledDataSource<T>
 {
@@ -136,12 +140,14 @@ public:
             std::size(samples), samples, startTime, endTime, outSampleTimes);
     }
 
+    void SetBase(const float base) { _base = base; }
+
     int numQueries = 0;
 
 private:
     explicit _LinearDataSource(const float base) : _base(base) {}
 
-    const float _base;
+    float _base;
 };
 
 using _LinearTranslations = _LinearDataSource<VtVec3fArray>;
@@ -520,10 +526,10 @@ TestNearestInstancerWins()
         // Inner sources: A1.
         { "inner wins", true, true, { 20 } },
         // Inner offsets only: it stops the walk, so the skeleton falls back
-        // to its own animation (A2), not the outer's two A0.
+        // to its own animation (A2), not the outer's A0 and A1.
         { "inner offsets only", true, false, { 30 } },
         // Inner without topology: the outer instancer is used.
-        { "inner without topology", false, true, { 10, 10 } },
+        { "inner without topology", false, true, { 10, 20 } },
     };
 
     for (const _Case &c : cases) {
@@ -536,7 +542,7 @@ TestNearestInstancerWins()
         entries.push_back(
             { outer, HdPrimTypeTokens->instancer,
               _Instancer(_Topology({ protoOuter }, { { 0, 1 } }),
-                         _AnimSources(anims, { 0, 0 })) });
+                         _AnimSources(anims, { 0, 1 })) });
         entries.push_back(
             { inner, HdPrimTypeTokens->instancer,
               _Instancer(
@@ -553,6 +559,46 @@ TestNearestInstancerWins()
         const auto si = UsdSkelImagingSkeletonResolvingSceneIndex::New(input);
 
         _VerifyNear(_SkinningX(_GetResolved(si, skel)), c.expected, c.name);
+    }
+}
+
+// When all instances share the same source and the same constant offset, the
+// resolved skeleton keeps a single animation entry instead of one per
+// instance. Different offsets keep one entry per instance.
+void
+TestUniformInstances()
+{
+    _Begin("TestUniformInstances");
+
+    struct _Case {
+        const char *name;
+        std::vector<double> offsets;
+        _Floats at0;
+        _Floats at1;
+    };
+    const _Case cases[] = {
+        { "no offsets", {}, { 10 }, { 11 } },
+        { "same offset", { 0.5, 0.5, 0.5 }, { 9.5f }, { 10.5f } },
+        { "different offsets", { 0, 0.5, 0 }, { 10, 9.5f, 10 },
+          { 11, 10.5f, 11 } },
+    };
+
+    for (const _Case &c : cases) {
+        std::cout << "  " << c.name << std::endl;
+
+        _Entries animEntries;
+        const std::vector<_Anim> anims = _MakeAnims(3, &animEntries);
+        const auto si = _SimpleScene(
+            animEntries,
+            _Instancer(_Topology({ _proto }, { { 0, 1, 2 } }),
+                       _AnimSources(anims, { 0, 0, 0 }, c.offsets)));
+        const auto resolved = _GetResolved(si, _skel);
+
+        _VerifyNear(_SkinningX(resolved), c.at0, c.name);
+        _VerifyNear(_SkinningX(resolved, 1.0f), c.at1, c.name);
+        _VerifyNear(_Weights(resolved), c.at0, c.name);
+        TF_VERIFY(resolved.GetBlendShapeRanges()->GetTypedValue(0.0f).size() ==
+                  c.at0.size(), "%s", c.name);
     }
 }
 
@@ -610,6 +656,50 @@ TestInstancerDirtying()
     }
 
     si->RemoveObserver(HdSceneIndexObserverPtr(&listener));
+}
+
+// The resolved skeleton caches its skinning transforms and blend shape
+// weights. Dirtying an animation's translations or weights drops them, so the
+// same resolved skeleton returns the new values.
+void
+TestAnimationDirtying()
+{
+    _Begin("TestAnimationDirtying");
+
+    _Entries animEntries;
+    const std::vector<_Anim> anims = _MakeAnims(2, &animEntries);
+    HdRetainedSceneIndexRefPtr input;
+    const auto si = _SimpleScene(
+        animEntries,
+        _Instancer(_Topology({ _proto }, { { 0, 1, 2 } }),
+                   _AnimSources(anims, { 0, 1, 0 })),
+        &input);
+    const auto resolved = _GetResolved(si, _skel);
+    _VerifyNear(_SkinningX(resolved), { 10, 20, 10 }, "initial skinning");
+    _VerifyNear(_Weights(resolved), { 10, 20, 10 }, "initial weights");
+
+    using Schema = UsdSkelImagingAnimationSchema;
+
+    std::cout << "  translations" << std::endl;
+    anims[0].translations->SetBase(50.0f);
+    input->DirtyPrims({ { anims[0].path, Schema::GetTranslationsLocator() } });
+    _VerifyNear(_SkinningX(resolved), { 50, 20, 50 }, "translations");
+    _VerifyNear(_SkinningX(resolved, 1.0f), { 51, 21, 51 }, "translations");
+    _VerifyNear(_Weights(resolved), { 10, 20, 10 }, "translations: weights");
+
+    std::cout << "  blendShapeWeights" << std::endl;
+    anims[1].weights->SetBase(60.0f);
+    input->DirtyPrims(
+        { { anims[1].path, Schema::GetBlendShapeWeightsLocator() } });
+    _VerifyNear(_Weights(resolved), { 10, 60, 10 }, "blendShapeWeights");
+    _VerifyNear(_Weights(resolved, 1.0f), { 11, 61, 11 }, "blendShapeWeights");
+    _VerifyNear(_SkinningX(resolved), { 50, 20, 50 },
+                "blendShapeWeights: skinning");
+
+    // A refetched resolved skeleton agrees.
+    const auto refetched = _GetResolved(si, _skel);
+    _VerifyNear(_SkinningX(refetched), { 50, 20, 50 }, "refetched skinning");
+    _VerifyNear(_Weights(refetched), { 10, 60, 10 }, "refetched weights");
 }
 
 // Contributing sample times account for the per-instance offsets, query each
@@ -690,16 +780,22 @@ const SdfPath _piPath("/PI");
 const SdfPath _piProto("/PI/Protos/Rig");
 
 HdSceneIndexBaseRefPtr
-_LoadPipeline(UsdStageRefPtr * const stage)
+_CreatePipeline(const UsdStageRefPtr &stage)
 {
-    *stage = UsdStage::Open("scene.usda");
-    TF_AXIOM(*stage);
     UsdImagingCreateSceneIndicesInfo info;
-    info.stage = *stage;
+    info.stage = stage;
     const UsdImagingSceneIndices sceneIndices =
         UsdImagingCreateSceneIndices(info);
     sceneIndices.stageSceneIndex->SetTime(UsdTimeCode(5.0));
     return sceneIndices.finalSceneIndex;
+}
+
+HdSceneIndexBaseRefPtr
+_LoadPipeline(UsdStageRefPtr * const stage)
+{
+    *stage = UsdStage::Open("scene.usda");
+    TF_AXIOM(*stage);
+    return _CreatePipeline(*stage);
 }
 
 bool
@@ -781,6 +877,137 @@ TestPipelineDeferred()
     TF_VERIFY(numNi == 1 && numPi == 1, "%d %d", numNi, numPi);
 }
 
+// The prim named name in the copy of the point instancer's prototype root
+// that the pipeline makes for the instancer (root/ForInstancer*/name).
+SdfPath
+_FindPrim(const HdSceneIndexBaseRefPtr &si, const SdfPath &root,
+          const std::string &name)
+{
+    SdfPath result;
+    for (const SdfPath &path : HdSceneIndexPrimView(si, root)) {
+        if (path.GetName() == name &&
+            path.GetParentPath().GetParentPath() == root &&
+            TfStringStartsWith(
+                path.GetParentPath().GetName(), "ForInstancer")) {
+            TF_VERIFY(result.IsEmpty(), "%s", path.GetText());
+            result = path;
+        }
+    }
+    TF_VERIFY(!result.IsEmpty(), "%s", name.c_str());
+    return result;
+}
+
+// The deferred blendShapeWeights primvar of a skinned mesh: numSubShapes
+// weights per instance.
+_Floats
+_MeshBlendShapeWeights(const HdSceneIndexBaseRefPtr &si, const SdfPath &path)
+{
+    _Floats result;
+    const HdSampledDataSourceHandle value =
+        HdPrimvarsSchema::GetFromParent(si->GetPrim(path).dataSource)
+            .GetPrimvar(HdSkinningInputTokens->blendShapeWeights)
+            .GetPrimvarValue();
+    if (TF_VERIFY(value, "%s", path.GetText())) {
+        const VtValue v = value->GetValue(0.0f);
+        if (TF_VERIFY(v.IsHolding<VtFloatArray>(), "%s", path.GetText())) {
+            const VtFloatArray &weights = v.UncheckedGet<VtFloatArray>();
+            result.assign(weights.begin(), weights.end());
+        }
+    }
+    return result;
+}
+
+// Deferred skinning: blend shape weights land on the right sub shapes when
+// the instances' animations list the blend shapes in different orders. The
+// resolved skeleton has the animations' names and weights per instance, and
+// the mesh maps them to its sub shapes once per distinct list of names. The
+// second case has many distinct lists (70).
+void
+TestPipelineBlendShapeOrder()
+{
+    _Begin("TestPipelineBlendShapeOrder");
+
+    const TfToken s("s");
+    const TfToken t("t");
+
+    for (const bool manyLists : { false, true }) {
+        std::cout << "  manyLists = " << manyLists << std::endl;
+
+        const UsdStageRefPtr stage = UsdStage::Open("blendShapeOrder.usda");
+        TF_AXIOM(stage);
+
+        // Instances A0, A0, A1, A0 (see blendShapeOrder.usda).
+        VtTokenArray expectedShapes = { s, t, s, t, t, s, s, t };
+        _Floats expectedSkel = { 0.25f, 0.75f, 0.25f, 0.75f,
+                                 0.5f, 0.125f, 0.25f, 0.75f };
+        // Sub shapes s, t.
+        _Floats expectedMesh = { 0.25f, 0.75f, 0.25f, 0.75f,
+                                 0.125f, 0.5f, 0.25f, 0.75f };
+
+        if (manyLists) {
+            // Animation i has a blend shape xi the mesh doesn't have, so each
+            // list is distinct. Even i list (xi, s, t), odd i (t, xi, s).
+            expectedShapes.clear();
+            expectedSkel.clear();
+            expectedMesh.clear();
+            SdfPathVector sources;
+            VtIntArray indices;
+            VtVec3fArray positions;
+            for (size_t i = 0; i < 70; ++i) {
+                const TfToken x(TfStringPrintf("x%zu", i));
+                const float ws = 0.01f * i;
+                const float wt = 0.5f + 0.001f * i;
+                const VtTokenArray shapes = i % 2 == 0
+                    ? VtTokenArray{ x, s, t } : VtTokenArray{ t, x, s };
+                const VtFloatArray weights = i % 2 == 0
+                    ? VtFloatArray{ 1.0f, ws, wt }
+                    : VtFloatArray{ wt, 1.0f, ws };
+
+                const UsdSkelAnimation anim = UsdSkelAnimation::Define(
+                    stage, SdfPath(TfStringPrintf("/Anim/B%zu", i)));
+                anim.CreateJointsAttr(VtValue(VtTokenArray{ _jointToken }));
+                anim.CreateTranslationsAttr(
+                    VtValue(VtVec3fArray{ GfVec3f(0) }));
+                anim.CreateRotationsAttr(VtValue(VtQuatfArray{ GfQuatf(1) }));
+                anim.CreateScalesAttr(VtValue(VtVec3hArray{ GfVec3h(1) }));
+                anim.CreateBlendShapesAttr(VtValue(shapes));
+                anim.CreateBlendShapeWeightsAttr(VtValue(weights));
+
+                sources.push_back(anim.GetPath());
+                indices.push_back(static_cast<int>(i));
+                positions.push_back(GfVec3f(2.0f * i, 0, 0));
+                expectedShapes.insert(
+                    expectedShapes.end(), shapes.begin(), shapes.end());
+                expectedSkel.insert(
+                    expectedSkel.end(), weights.begin(), weights.end());
+                expectedMesh.push_back(ws);
+                expectedMesh.push_back(wt);
+            }
+            const UsdPrim pi = stage->GetPrimAtPath(_piPath);
+            TF_AXIOM(pi.GetRelationship(TfToken("skel:animationSources"))
+                         .SetTargets(sources));
+            TF_AXIOM(pi.GetAttribute(TfToken("skel:animationSourceIndices"))
+                         .Set(indices));
+            TF_AXIOM(pi.GetAttribute(TfToken("positions")).Set(positions));
+            TF_AXIOM(pi.GetAttribute(TfToken("protoIndices"))
+                         .Set(VtIntArray(indices.size(), 0)));
+        }
+
+        const HdSceneIndexBaseRefPtr si = _CreatePipeline(stage);
+        const SdfPath skelPath = _FindPrim(si, _piProto, "Skel");
+        const SdfPath meshPath = _FindPrim(si, _piProto, "Mesh");
+
+        const auto resolved = _GetResolved(si, skelPath);
+        if (TF_VERIFY(resolved.GetBlendShapes())) {
+            TF_VERIFY(resolved.GetBlendShapes()->GetTypedValue(0.0f) ==
+                      expectedShapes);
+        }
+        _VerifyNear(_Weights(resolved), expectedSkel, "skeleton weights");
+        _VerifyNear(_MeshBlendShapeWeights(si, meshPath), expectedMesh,
+                    "mesh weights");
+    }
+}
+
 // Non-deferred skinning: through the skel scene index plugin, the point
 // instancer's prototype is permuted into one copy per distinct (source,
 // offset). Native instances are not relocated.
@@ -835,10 +1062,13 @@ main()
     TestResolution();
     TestOffsets();
     TestNearestInstancerWins();
+    TestUniformInstances();
     TestInstancerDirtying();
+    TestAnimationDirtying();
     TestSampleTimes();
     if (deferred) {
         TestPipelineDeferred();
+        TestPipelineBlendShapeOrder();
     } else {
         TestPipelineNonDeferred();
     }

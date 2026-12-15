@@ -42,9 +42,15 @@ class UsdSkelImagingDataSourceXformResolver
 {
 public:
     /// Construct from data source of relevant prim.
+    ///
+    /// If computeAnimationSources is false, the instance animation
+    /// sources/offsets are not computed (they're empty). Prims that only need
+    /// the transform and instancer paths (e.g. skinned meshes) should pass
+    /// false: computing them visits every instance of the instancer.
     UsdSkelImagingDataSourceXformResolver(
         const HdSceneIndexBaseRefPtr &sceneIndex,
-        const HdContainerDataSourceHandle &primSource);
+        const HdContainerDataSourceHandle &primSource,
+        bool computeAnimationSources = true);
 
     /// Data source for the transform.
     HdMatrixDataSourceHandle GetPrimLocalToCommonSpace() const;
@@ -90,7 +96,8 @@ private:
 
         _InstancerData(
             const HdSceneIndexBaseRefPtr &sceneIndex,
-            HdContainerDataSourceHandle primSource);
+            HdContainerDataSourceHandle primSource,
+            bool computeAnimationSources);
     };
     UsdSkelImagingDataSourceXformResolver(
         const HdSceneIndexBaseRefPtr &sceneIndex,

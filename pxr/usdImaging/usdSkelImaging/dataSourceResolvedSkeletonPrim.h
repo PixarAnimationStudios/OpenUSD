@@ -146,6 +146,9 @@ private:
         const HdDataSourceLocatorSet &dirtyLocators,
         HdDataSourceLocatorSet * newDirtyLocators);
 
+    // Drops the cached animated data sources.
+    void _InvalidateAnimatedDataSources();
+
     // Path to this skeleton prim.
     const SdfPath _primPath;
     // Input data source for this skeleton prim.
@@ -211,12 +214,85 @@ private:
     // Serves GetSkelLocalToWorld - taking instancing into account.
     UsdSkelImagingDataSourceXformResolver _xformResolver;
 
-    // Paths of skel animation prims bound to the instancer.
-    // They came in as sources attribute on the instancer 
-    // skelAnimationSources schema.
-    const VtArray<SdfPath> _instanceAnimationSources;
+    // Paths of skel animation prims bound to the instancer and the matching
+    // offsets. They came in as sources and offsets attributes on the
+    // instancer skelAnimationSources schema.
+    //
+    // If all instances use the same animation source and the same (not
+    // time-varying) offset, we keep a single entry instead of one per
+    // instance, so the skinning inputs are computed once, as for a native
+    // instance prototype.
+    struct _InstanceAnimation
+    {
+        VtArray<SdfPath> sources;
+        HdDurationArrayDataSourceHandle offsets;
+    };
+    static _InstanceAnimation _ComputeInstanceAnimation(
+        const UsdSkelImagingDataSourceXformResolver &xformResolver);
+    const _InstanceAnimation _instanceAnimation;
     // Animation schema from the above skel animation prims.
     const VtArray<UsdSkelImagingAnimationSchema> _instanceAnimationSchemas;
+
+    // The animated data sources below are created once per resolved
+    // skeleton, not once per call (i.e. per skinned mesh). Invalidated by
+    // _InvalidateAnimatedDataSources().
+    class _SkinningTransformsCache
+        : public UsdSkelImagingSharedPtrThunk<HdMatrix4fArrayDataSource>
+    {
+    public:
+        _SkinningTransformsCache(
+            UsdSkelImagingDataSourceResolvedSkeletonPrim * resolvedSkeleton);
+    protected:
+        Handle _Compute() override;
+    private:
+        UsdSkelImagingDataSourceResolvedSkeletonPrim * const _resolvedSkeleton;
+    };
+    _SkinningTransformsCache _skinningTransformsCache;
+
+    class _BlendShapesCache
+        : public UsdSkelImagingSharedPtrThunk<HdTokenArrayDataSource>
+    {
+    public:
+        _BlendShapesCache(
+            const UsdSkelImagingDataSourceResolvedSkeletonPrim *
+                resolvedSkeleton);
+    protected:
+        Handle _Compute() override;
+    private:
+        const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+            _resolvedSkeleton;
+    };
+    mutable _BlendShapesCache _blendShapesCache;
+
+    class _BlendShapeWeightsCache
+        : public UsdSkelImagingSharedPtrThunk<HdFloatArrayDataSource>
+    {
+    public:
+        _BlendShapeWeightsCache(
+            const UsdSkelImagingDataSourceResolvedSkeletonPrim *
+                resolvedSkeleton);
+    protected:
+        Handle _Compute() override;
+    private:
+        const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+            _resolvedSkeleton;
+    };
+    mutable _BlendShapeWeightsCache _blendShapeWeightsCache;
+
+    class _BlendShapeRangesCache
+        : public UsdSkelImagingSharedPtrThunk<HdVec2iArrayDataSource>
+    {
+    public:
+        _BlendShapeRangesCache(
+            const UsdSkelImagingDataSourceResolvedSkeletonPrim *
+                resolvedSkeleton);
+    protected:
+        Handle _Compute() override;
+    private:
+        const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+            _resolvedSkeleton;
+    };
+    mutable _BlendShapeRangesCache _blendShapeRangesCache;
 };
 
 HD_DECLARE_DATASOURCE_HANDLES(UsdSkelImagingDataSourceResolvedSkeletonPrim);

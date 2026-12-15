@@ -26,6 +26,7 @@
 #include "pxr/base/trace/trace.h"
 #include "pxr/base/work/loops.h"
 
+#include <unordered_map>
 #include <unordered_set>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -137,6 +138,31 @@ _GetMergedOffsetContributingSampleTimes(
     return HdGetContributingSampleTimesForInterval(
         sampleTimes.size(), sampleTimes.data(),
         startTime, endTime, outSampleTimes);
+}
+
+// For each animation entry, the index of the first entry with the same
+// animation source path. Blend shape names and the number of blend shape
+// weights don't depend on the animation offset, so entries sharing a
+// source can share them. Identity if the sizes differ.
+static std::vector<size_t>
+_ComputeFirstIndexPerAnimationSource(
+    const VtArray<SdfPath>& animationSources, const size_t numAnimations)
+{
+    TRACE_FUNCTION();
+
+    std::vector<size_t> result(numAnimations);
+    if (animationSources.size() != numAnimations) {
+        for (size_t i = 0; i < numAnimations; ++i) {
+            result[i] = i;
+        }
+        return result;
+    }
+    std::unordered_map<SdfPath, size_t, SdfPath::Hash> pathToIndex;
+    for (size_t i = 0; i < numAnimations; ++i) {
+        result[i] =
+            pathToIndex.emplace(animationSources[i], i).first->second;
+    }
+    return result;
 }
 
 /// Data source for resolvedSkeleton/skinningTransforms
@@ -293,8 +319,12 @@ public:
 private:
     _BlendShapesDataSource(
         const VtArray<UsdSkelImagingAnimationSchema>& animationSchemas,
+        const VtArray<SdfPath>& animationSources,
         HdVec2iArrayDataSourceHandle blendShapeRanges)
       : _animSchemas(animationSchemas)
+      , _firstIndexPerSource(
+          _ComputeFirstIndexPerAnimationSource(
+              animationSources, animationSchemas.size()))
       , _blendShapeRanges(std::move(blendShapeRanges))
       , _valueAtZero(_Compute(0.0f))
     {
@@ -312,6 +342,25 @@ private:
         const GfVec2i& lastRange = ranges.back();
         const int numBlendShapes = lastRange[0] + lastRange[1];
 
+        // Read the blend shape names once per distinct animation source
+        // instead of once per entry.
+        std::vector<VtTokenArray> shapesPerEntry(_animSchemas.size());
+        {
+            TRACE_SCOPE("Read blendShapes per animation source");
+            // In parallel for when (almost) every entry has its own source.
+            WorkParallelForN(
+                _animSchemas.size(),
+                [&](size_t begin, size_t end) {
+                    for (size_t i = begin; i < end; ++i) {
+                        if (_firstIndexPerSource[i] == i) {
+                            shapesPerEntry[i] = UsdSkelImagingGetTypedValue(
+                                _animSchemas[i].GetBlendShapes(),
+                                shutterOffset);
+                        }
+                    }
+                });
+        }
+
         // XXX TODO
         // This is a performance hotspot, should investigate why it's so
         // expensive even in parallel. Initial guess is the cost of processing
@@ -327,10 +376,8 @@ private:
                             "ComputeBlendShapes inner loop");
 
                         for (size_t i = animStart; i < animEnd; ++i) {
-                            const VtTokenArray& shapes = 
-                                UsdSkelImagingGetTypedValue(
-                                    _animSchemas[i].GetBlendShapes(), 
-                                    shutterOffset);
+                            const VtTokenArray& shapes =
+                                shapesPerEntry[_firstIndexPerSource[i]];
                             const int shapesSize = shapes.size();
                             // Guard against shapes shorter than the range;
                             // every slot must still be constructed.
@@ -350,6 +397,8 @@ private:
     }
 
     const VtArray<UsdSkelImagingAnimationSchema> _animSchemas;
+    // See _ComputeFirstIndexPerAnimationSource.
+    const std::vector<size_t> _firstIndexPerSource;
     const HdVec2iArrayDataSourceHandle _blendShapeRanges;
     const VtTokenArray _valueAtZero;
 };
@@ -528,8 +577,12 @@ public:
 private:
     _BlendShapeRangesDataSource(
         const VtArray<UsdSkelImagingAnimationSchema>& animationSchemas,
+        const VtArray<SdfPath>& animationSources,
         std::shared_ptr<const std::vector<size_t>> blendShapeCounts)
       : _animSchemas(animationSchemas)
+      , _firstIndexPerSource(
+          _ComputeFirstIndexPerAnimationSource(
+              animationSources, animationSchemas.size()))
       , _blendShapeCounts(std::move(blendShapeCounts))
       , _valueAtZero(_Compute(0.0f))
     {
@@ -557,13 +610,22 @@ private:
         result.resize(
             _animSchemas.size(),
             [&] (GfVec2i* start, GfVec2i* end)
-            {   
+            {
+                // Read the number of weights once per distinct animation
+                // source instead of once per entry.
+                std::vector<size_t> numWeightsPerEntry(_animSchemas.size(), 0);
                 for (size_t i = 0; i < _animSchemas.size(); ++i) {
                     const size_t numShapes =
                         hasCounts ? (*_blendShapeCounts)[i] : 0;
-                    const size_t numWeights = UsdSkelImagingGetTypedValue(
-                        _animSchemas[i].GetBlendShapeWeights(),
-                        shutterOffset).size();
+                    const size_t first = _firstIndexPerSource[i];
+                    if (first != i) {
+                        numWeightsPerEntry[i] = numWeightsPerEntry[first];
+                    } else {
+                        numWeightsPerEntry[i] = UsdSkelImagingGetTypedValue(
+                            _animSchemas[i].GetBlendShapeWeights(),
+                            shutterOffset).size();
+                    }
+                    const size_t numWeights = numWeightsPerEntry[i];
                     const int size = static_cast<int>(
                         std::min(numShapes, numWeights));
                     new (start + i) GfVec2i(offset, size);
@@ -574,6 +636,8 @@ private:
     }
 
     const VtArray<UsdSkelImagingAnimationSchema> _animSchemas;
+    // See _ComputeFirstIndexPerAnimationSource.
+    const std::vector<size_t> _firstIndexPerSource;
     const std::shared_ptr<const std::vector<size_t>> _blendShapeCounts;
     const VtVec2iArray _valueAtZero;
 };
@@ -974,9 +1038,13 @@ UsdSkelImagingDataSourceResolvedSkeletonPrim(
  // Should verify if the instancer we get from _xformResolver that instances
  // this skeleton and the instancer with prototypes bound to this skeleton are
  // the same thing. Is it possible that they could be different?
- , _instanceAnimationSources(_xformResolver.GetInstanceAnimationSources())
+ , _instanceAnimation(_ComputeInstanceAnimation(_xformResolver))
  , _instanceAnimationSchemas(
-    _GetInstanceAnimationSchemas(_instanceAnimationSources, sceneIndex))
+    _GetInstanceAnimationSchemas(_instanceAnimation.sources, sceneIndex))
+ , _skinningTransformsCache(this)
+ , _blendShapesCache(this)
+ , _blendShapeWeightsCache(this)
+ , _blendShapeRangesCache(this)
 {
 }
 
@@ -1035,24 +1103,70 @@ UsdSkelImagingDataSourceResolvedSkeletonPrim::Get(const TfToken &name)
     return nullptr;
 }
 
+UsdSkelImagingDataSourceResolvedSkeletonPrim::_InstanceAnimation
+UsdSkelImagingDataSourceResolvedSkeletonPrim::_ComputeInstanceAnimation(
+    const UsdSkelImagingDataSourceXformResolver &xformResolver)
+{
+    TRACE_FUNCTION();
+
+    _InstanceAnimation result{
+        xformResolver.GetInstanceAnimationSources(),
+        xformResolver.GetInstanceAnimationOffsets() };
+    const VtArray<SdfPath> &sources = result.sources;
+
+    if (sources.size() < 2) {
+        return result;
+    }
+    for (const SdfPath &source : sources) {
+        if (source != sources[0]) {
+            return result;
+        }
+    }
+
+    // Consumers ignore offsets whose size doesn't match the sources, so
+    // those collapse to no offsets.
+    HdDurationArrayDataSourceHandle uniformOffsets;
+    if (result.offsets) {
+        std::vector<HdSampledDataSource::Time> sampleTimes;
+        if (result.offsets->GetContributingSampleTimesForInterval(
+                -1.0f, 1.0f, &sampleTimes)) {
+            return result;
+        }
+        const VtArray<GfDuration> offsets =
+            result.offsets->GetTypedValue(0.0f);
+        if (offsets.size() == sources.size()) {
+            for (const GfDuration &offset : offsets) {
+                if (offset != offsets[0]) {
+                    return result;
+                }
+            }
+            uniformOffsets =
+                HdRetainedTypedSampledDataSource<VtArray<GfDuration>>::New(
+                    VtArray<GfDuration>{ offsets[0] });
+        }
+    }
+
+    return { VtArray<SdfPath>{ sources[0] }, uniformOffsets };
+}
+
 bool 
 UsdSkelImagingDataSourceResolvedSkeletonPrim::
 _ShouldResolveInstanceAnimation() const
 {
     const VtArray<SdfPath>& instancerPaths = GetInstancerPaths();
-    return !instancerPaths.empty() && !_instanceAnimationSources.empty();
+    return !instancerPaths.empty() && !_instanceAnimation.sources.empty();
 }
 
 VtArray<SdfPath>
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetAnimationSource() const {
     return _ShouldResolveInstanceAnimation() ?
-        _instanceAnimationSources : VtArray<SdfPath>{_animationSource};
+        _instanceAnimation.sources : VtArray<SdfPath>{_animationSource};
 }
 
 HdDurationArrayDataSourceHandle 
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetAnimationOffset() const {
     return _ShouldResolveInstanceAnimation() ?
-        _xformResolver.GetInstanceAnimationOffsets() : nullptr;
+        _instanceAnimation.offsets : nullptr;
 }
 
 VtArray<UsdSkelImagingAnimationSchema>
@@ -1073,35 +1187,47 @@ HdMatrix4fArrayDataSourceHandle
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetSkinningTransforms()
 {
     TRACE_FUNCTION();
-    return _SkinningTransformsDataSource::New(
-        _skelDataCache.Get(), _restTransformsDataSource, 
-        GetAnimationSchema(), GetAnimationSource(), GetAnimationOffset());
+    // Cached, see _InvalidateAnimatedDataSources().
+    return _skinningTransformsCache.Get();
 }
 
-HdTokenArrayDataSourceHandle 
+HdTokenArrayDataSourceHandle
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetBlendShapes() const
 {
     TRACE_FUNCTION();
-    // relationship doesn't take animation offset.
-    return _BlendShapesDataSource::New(
-        GetAnimationSchema(), GetBlendShapeRanges());
+    // Cached, see _InvalidateAnimatedDataSources().
+    return _blendShapesCache.Get();
 }
 
-HdFloatArrayDataSourceHandle 
+HdFloatArrayDataSourceHandle
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetBlendShapeWeights() const
 {
     TRACE_FUNCTION();
-    return _BlendShapeWeightsDataSource::New(
-        GetAnimationSchema(), GetAnimationSource(), GetBlendShapeRanges(),
-        GetAnimationOffset());
+    // Cached, see _InvalidateAnimatedDataSources().
+    return _blendShapeWeightsCache.Get();
 }
 
 HdVec2iArrayDataSourceHandle
 UsdSkelImagingDataSourceResolvedSkeletonPrim::GetBlendShapeRanges() const
 {
     TRACE_FUNCTION();
-    return _BlendShapeRangesDataSource::New(
-        GetAnimationSchema(), _blendShapeCountsCache.Get());
+    // Cached, see _InvalidateAnimatedDataSources().
+    return _blendShapeRangesCache.Get();
+}
+
+// The skinning transforms, blend shapes, blend shape weights and ranges
+// data sources each compute their value at shutter offset 0 in their
+// constructor, and they are fetched once per skinned mesh. So they are
+// created once per resolved skeleton, and dropped whenever a dirty notice
+// reaches this prim, so a consumer refetching after a dirty notice still
+// gets fresh values.
+void
+UsdSkelImagingDataSourceResolvedSkeletonPrim::_InvalidateAnimatedDataSources()
+{
+    _skinningTransformsCache.Invalidate();
+    _blendShapesCache.Invalidate();
+    _blendShapeWeightsCache.Invalidate();
+    _blendShapeRangesCache.Invalidate();
 }
 
 const HdDataSourceLocatorSet &
@@ -1313,6 +1439,9 @@ ProcessDirtyLocators(
     HdDataSourceLocatorSet newDirtyLocators;
     bool result = false;
 
+    // See _InvalidateAnimatedDataSources().
+    _InvalidateAnimatedDataSources();
+
     if (dirtiedPrimType == UsdSkelImagingPrimTypeTokens->skeleton) {
         result =
             _ProcessSkeletonDirtyLocators(
@@ -1388,17 +1517,112 @@ _BlendShapeCountsCache::_Compute()
 
     const VtArray<UsdSkelImagingAnimationSchema> animSchemas =
         _resolvedSkeleton->GetAnimationSchema();
+    // Read blendShapes once per distinct animation source; entries
+    // sharing a source share the count.
+    const std::vector<size_t> firstIndexPerSource =
+        _ComputeFirstIndexPerAnimationSource(
+            _resolvedSkeleton->GetAnimationSource(), animSchemas.size());
 
     auto result = std::make_shared<std::vector<size_t>>(animSchemas.size());
     WorkParallelForN(
         animSchemas.size(),
         [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) {
-                (*result)[i] = UsdSkelImagingGetTypedValue(
-                    animSchemas[i].GetBlendShapes()).size();
+                if (firstIndexPerSource[i] == i) {
+                    (*result)[i] = UsdSkelImagingGetTypedValue(
+                        animSchemas[i].GetBlendShapes()).size();
+                }
             }
         });
+    for (size_t i = 0; i < animSchemas.size(); ++i) {
+        (*result)[i] = (*result)[firstIndexPerSource[i]];
+    }
     return result;
+}
+
+// Caches for the animated data sources.
+
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_SkinningTransformsCache::_SkinningTransformsCache(
+    UsdSkelImagingDataSourceResolvedSkeletonPrim * const resolvedSkeleton)
+ : _resolvedSkeleton(resolvedSkeleton)
+{
+}
+
+HdMatrix4fArrayDataSourceHandle
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_SkinningTransformsCache::_Compute()
+{
+    TRACE_FUNCTION();
+
+    return _SkinningTransformsDataSource::New(
+        _resolvedSkeleton->_skelDataCache.Get(),
+        _resolvedSkeleton->_restTransformsDataSource,
+        _resolvedSkeleton->GetAnimationSchema(),
+        _resolvedSkeleton->GetAnimationSource(),
+        _resolvedSkeleton->GetAnimationOffset());
+}
+
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapesCache::_BlendShapesCache(
+    const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+        resolvedSkeleton)
+ : _resolvedSkeleton(resolvedSkeleton)
+{
+}
+
+HdTokenArrayDataSourceHandle
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapesCache::_Compute()
+{
+    TRACE_FUNCTION();
+
+    // relationship doesn't take animation offset.
+    return _BlendShapesDataSource::New(
+        _resolvedSkeleton->GetAnimationSchema(),
+        _resolvedSkeleton->GetAnimationSource(),
+        _resolvedSkeleton->GetBlendShapeRanges());
+}
+
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapeWeightsCache::_BlendShapeWeightsCache(
+    const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+        resolvedSkeleton)
+ : _resolvedSkeleton(resolvedSkeleton)
+{
+}
+
+HdFloatArrayDataSourceHandle
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapeWeightsCache::_Compute()
+{
+    TRACE_FUNCTION();
+
+    return _BlendShapeWeightsDataSource::New(
+        _resolvedSkeleton->GetAnimationSchema(),
+        _resolvedSkeleton->GetAnimationSource(),
+        _resolvedSkeleton->GetBlendShapeRanges(),
+        _resolvedSkeleton->GetAnimationOffset());
+}
+
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapeRangesCache::_BlendShapeRangesCache(
+    const UsdSkelImagingDataSourceResolvedSkeletonPrim * const
+        resolvedSkeleton)
+ : _resolvedSkeleton(resolvedSkeleton)
+{
+}
+
+HdVec2iArrayDataSourceHandle
+UsdSkelImagingDataSourceResolvedSkeletonPrim::
+_BlendShapeRangesCache::_Compute()
+{
+    TRACE_FUNCTION();
+
+    return _BlendShapeRangesDataSource::New(
+        _resolvedSkeleton->GetAnimationSchema(),
+        _resolvedSkeleton->GetAnimationSource(),
+        _resolvedSkeleton->_blendShapeCountsCache.Get());
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

@@ -243,7 +243,8 @@ _GetInstancerPath(const HdInstancedBySchema &schema)
 //
 UsdSkelImagingDataSourceXformResolver::_InstancerData::_InstancerData(
     const HdSceneIndexBaseRefPtr &sceneIndex,
-    HdContainerDataSourceHandle primSource)
+    HdContainerDataSourceHandle primSource,
+    const bool computeAnimationSources)
 {
     TRACE_FUNCTION();
 
@@ -273,8 +274,9 @@ UsdSkelImagingDataSourceXformResolver::_InstancerData::_InstancerData(
 
         // For nested instances we traverse the chain up and find the first
         // skelAnimationSourcesSchema available. If we already found one we
-        // skip the block below.
-        if (foundAnimSourcesSchema) {
+        // skip the block below. We also skip it if the caller doesn't need
+        // the animation sources.
+        if (!computeAnimationSources || foundAnimSourcesSchema) {
             continue;
         }
 
@@ -365,9 +367,11 @@ UsdSkelImagingDataSourceXformResolver::GetInstanceAnimationSourceLocator()
 
 UsdSkelImagingDataSourceXformResolver::UsdSkelImagingDataSourceXformResolver(
     const HdSceneIndexBaseRefPtr &sceneIndex,
-    const HdContainerDataSourceHandle &primSource)
+    const HdContainerDataSourceHandle &primSource,
+    const bool computeAnimationSources)
  : UsdSkelImagingDataSourceXformResolver(
-    sceneIndex, primSource, _InstancerData(sceneIndex, primSource))
+    sceneIndex, primSource,
+    _InstancerData(sceneIndex, primSource, computeAnimationSources))
 {
 }
 
