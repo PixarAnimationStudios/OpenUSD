@@ -216,7 +216,7 @@ TestLargeAttribute(const char* outputPath)
 {
     // Each control byte is serialized as four bytes ("\\x01"), so a
     // smaller input can exercise a default value larger than INT_MAX.
-    const size_t maxFormattedSize = std::numeric_limits<int>::max();
+    constexpr size_t maxFormattedSize = std::numeric_limits<int>::max();
     const VtValue value(std::string(maxFormattedSize / 4 + 1, '\x01'));
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     const SdfPrimSpecHandle prim = SdfPrimSpec::New(layer, "P", SdfSpecifierDef);
