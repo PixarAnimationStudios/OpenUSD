@@ -239,6 +239,17 @@ ts_cpp_test(
 )
 
 ts_cpp_test(
+    testTsKnotMap
+    CPPFILES
+        testenv/testTsKnotMap.cpp
+    LIBRARIES
+        ts
+        vt
+        gf
+        tf
+)
+
+ts_cpp_test(
     testTsSplineBaking
     CPPFILES
         testenv/testTsSplineBaking.cpp
@@ -381,6 +392,13 @@ pxr_register_test(
 pxr_register_test(
     testTsSplineAPI
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTsSplineAPI"
+)
+
+pxr_register_test(
+    testTsKnotMap
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTsKnotMap output.txt"
+    DIFF_COMPARE output.txt
+    TESTENV testenv/testTsKnotMap.testenv
 )
 
 pxr_register_test(
