@@ -31,6 +31,39 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// The profile registry collects capability information from plugins and
 /// provides methods to query capabilities and their relationships.
 ///
+/// \section profile_versioning Capability Versioning
+///
+/// A capability can have several versions. Version 1 and later are
+/// registered with a \c _vN suffix, such as \c usd.physics_v2. The original
+/// capability, \c usd.physics, is registered without a suffix and is
+/// version 0. A capability can't be registered with a \c _v0 suffix; the
+/// registry reports that as an error when it loads the plugin.
+///
+/// When you ask the registry about a capability, it first works out which
+/// registered version you mean:
+///
+/// - \c usd.physics means the latest version. The registry uses the
+///   registered version with the highest number. If only \c usd.physics is
+///   registered, it uses \c usd.physics.
+/// - \c usd.physics_v0 means version 0, the original \c usd.physics. The
+///   registry uses \c usd.physics if it is registered, even when a later
+///   version such as \c usd.physics_v2 also exists.
+/// - \c usd.physics_v2 (or any \c _vN with N of 1 or more) means that
+///   version only. The registry uses \c usd.physics_v2 if it is registered,
+///   and never substitutes another version.
+///
+/// If no registered version matches, the registry treats the capability as
+/// unknown. For example, with \c usd.physics and \c usd.physics_v2
+/// registered:
+///
+/// \li asking about \c usd.physics    uses \c usd.physics_v2
+/// \li asking about \c usd.physics_v0 uses \c usd.physics
+/// \li asking about \c usd.physics_v2 uses \c usd.physics_v2
+/// \li asking about \c usd.physics_v1 matches nothing
+///
+/// Every query in this class follows these rules. To see which version the
+/// registry will use for a capability, call \c ResolveCapability.
+///
 /// \section profile_threadsafety UsdProfileRegistry Threadsafety
 ///
 /// UsdProfileRegistry serves performance-critical clients that operate under the
@@ -63,19 +96,25 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
         CycleFound,
     };
 
-    /// Test whether \p capability is known to the registry.
+    /// Return true if a version of \p capability is registered. For example,
+    /// \c usd.physics is known if any version of it is registered, while
+    /// \c usd.physics_v2 is known only if that version is registered.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static bool HasCapability(const TfToken& capability);
 
-    /// Return true if \p capability is tagged as a profile node
-    /// (i.e., declared with \c "isProfile": true in plugInfo.json).
+    /// Return true if \p capability is tagged as a profile node (i.e.,
+    /// declared with \c "isProfile": true in plugInfo.json). For example,
+    /// \c studio.vfx means its latest registered version.
     /// Returns false for unknown capabilities.
-    /// \sa HasCapability
+    /// \sa \ref profile_versioning
     USDPROFILES_API static bool IsProfile(const TfToken& capability);
 
-    /// Return metadata associated with \p capability as a \c VtDictionary with
-    /// keys \c name, \c docstring, \c style, and \c subgraph.
+    /// Return the metadata of \p capability as a \c VtDictionary with keys
+    /// \c name, \c docstring, \c style, \c subgraph, and \c isProfile.
+    /// For example, \c usd.physics returns the metadata of its latest
+    /// registered version.
     /// Returns an empty dictionary if the capability is unknown.
-    /// \sa HasCapability
+    /// \sa \ref profile_versioning
     USDPROFILES_API
     static VtDictionary GetCapabilityMetadata(const TfToken& capability);
 
@@ -91,61 +130,66 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     };
 
     /// Return all direct predecessors (incoming edges) of \p capability.
-    /// Each entry carries the predecessor token and \c ValidPath or
+    /// For example, \c usd.physics returns the predecessors of its latest
+    /// registered version; use \c usd.physics_v0 for the predecessors of the
+    /// original \c usd.physics.
+    /// Each entry carries the predecessor capability and \c ValidPath or
     /// \c Deprecated reflecting whether that edge is deprecated.
     /// Returns an empty set if \p capability is unknown or has no predecessors.
-    /// \sa HasCapability
+    /// \sa \ref profile_versioning
     USDPROFILES_API static
     std::set<CapabilityResult> GetPredecessors(const TfToken& capability);
 
     /// Return the full transitive closure of all ancestors of \p capability.
-    /// Each entry carries the ancestor token and the best \c QueryStatus of
-    /// any path from \p capability to that ancestor (\c ValidPath,
+    /// As with \c GetPredecessors, \c usd.physics means its latest registered
+    /// version.
+    /// Each entry carries the ancestor capability and the best \c QueryStatus
+    /// of any path from \p capability to that ancestor (\c ValidPath,
     /// \c Deprecated, or \c DeprecationConflict).
     /// Does not include \p capability itself.
     /// Returns an empty set if \p capability is unknown or has no predecessors.
-    /// \sa HasCapability
+    /// \sa \ref profile_versioning
     USDPROFILES_API static
     std::set<CapabilityResult> GetTransitivePredecessors(const TfToken& capability);
 
     /// Parse the \c _vN version suffix from a capability token.
-    /// Returns the base name and integer version, where an unversioned
-    /// capability (e.g. \c usd.physics) returns version 0.
+    /// Returns the base name and the version number. A name without a suffix
+    /// is version 0, so \c usd.physics and \c usd.physics_v0 both return 0.
+    /// This only parses the token; it doesn't check the registry.
     /// Examples:
     /// \li \c usd.physics      → {usd.physics, 0}
+    /// \li \c usd.physics_v0   → {usd.physics, 0}
     /// \li \c usd.physics_v2   → {usd.physics, 2}
     /// \li \c yoyo.foo_v10     → {yoyo.foo, 10}
     USDPROFILES_API static 
     std::pair<TfToken, int> ParseCapabilityVersion(const TfToken& capability);
 
-    /// Return the preferred registered capability for the given token,
-    /// applying the versioning precedence rules from §6 of the Profiles spec:
-    /// - A versioned form (\c _vN) is preferred over the unversioned base name.
-    /// - Among multiple versioned forms, the highest N wins.
+    /// Return the registered version of \p capability that the registry
+    /// uses, following the rules in \ref profile_versioning. Every other
+    /// query in this class uses the same version.
     ///
-    /// If \p capability is already the preferred form (or no versioned siblings
-    /// are registered), returns \p capability unchanged.
-    /// Returns an empty \c TfToken if neither \p capability nor any versioned
-    /// sibling is registered.
+    /// Returns an empty \c TfToken if no registered version matches.
     USDPROFILES_API static TfToken ResolveCapability(const TfToken& capability);
 
     /// Return whether \p capabilityA has \p capabilityB anywhere in its
     /// predecessor DAG (i.e., A transitively depends on B).
-    /// Both tokens are resolved via \c ResolveCapability before the DAG query.
-    /// Returns \c NoPath if either resolved capability is unknown or if A == B.
-    /// \sa HasCapability
+    /// Each capability's version is chosen as described in
+    /// \ref profile_versioning.
+    /// Returns \c NoPath if either capability is unknown or if A == B.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static QueryStatus HasPredecessor(const TfToken& capabilityA,
                                                       const TfToken& capabilityB);
 
     /// Return whether \p perspective transitively reaches every capability in
     /// \p required, and with what deprecation status.
     ///
-    /// \p perspective and each token in \p required are resolved via
-    /// \c ResolveCapability before the DAG query, so unversioned names
-    /// automatically match the highest registered versioned form.
+    /// The version of \p perspective and of each capability in \p required
+    /// and \p excepted is chosen as described in \ref profile_versioning.
+    /// For example, requiring \c usd.physics means requiring its latest
+    /// registered version.
     ///
     /// \p excepted is an optional caller-supplied set of capabilities to
-    /// exclude from coverage. A required capability whose resolved token
+    /// exclude from coverage. A required capability whose chosen version
     /// appears in \p excepted is reported with status \c Excepted rather than
     /// its DAG-derived status, and is treated as \c NoPath for the aggregate.
     /// This allows callers to express "profile X is satisfied under these
@@ -156,13 +200,14 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     /// \c CycleFound is treated as \c NoPath in the aggregate.
     ///
     /// If \p results is non-null it is populated with one entry per required
-    /// capability. Each entry's \c capability field holds the \e resolved token
-    /// (which may differ from the input if a higher versioned form was found),
+    /// capability. Each entry's \c capability field holds the registered
+    /// version that was used (which may differ from what was asked for, e.g.
+    /// \c usd.physics_v2 for \c usd.physics),
     /// and \c status holds that capability's individual \c QueryStatus.
     ///
     /// Returns \c NoPath (with an empty \p results) if \p perspective is
-    /// unknown after resolution, or if \p required is empty.
-    /// \sa HasCapability
+    /// unknown, or if \p required is empty.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static QueryStatus CoversCapabilities(
                                     const TfToken& perspective,
                                     const std::set<TfToken>& required,
@@ -221,16 +266,22 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     // visualization purposes. Styles can be used to give a capability a distinct
     // appearance, subgraph can be used to group capabilities into a box.
 
-    /// Get the style token for a given capability
+    /// Get the style token for a given capability.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static TfToken GetStyleForCapability(const TfToken& capability);
 
-    /// Get the subgraph name for a given capability
+    /// Get the subgraph name for a given capability.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static TfToken GetSubgraphForCapability(const TfToken& capability);
 
-    /// Get docstring for a given capability
+    /// Get docstring for a given capability.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static std::string GetDocString(const TfToken& capability);
 
-    /// Get display name for a given capability
+    /// Get display name for a given capability. For example,
+    /// \c usd.physics returns the display name of its latest registered
+    /// version.
+    /// \sa \ref profile_versioning
     USDPROFILES_API static std::string GetDisplayName(const TfToken& capability);
 
     /// Get all capability styles

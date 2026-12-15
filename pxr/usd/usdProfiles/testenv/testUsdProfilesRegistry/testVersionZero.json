@@ -1,0 +1,23 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "usd.foo_v0": {
+                            "predecessors": ["usd"],
+                            "docstring": "Illegal: v0 is implicit",
+                            "name": "USD Foo v0"
+                        }
+                    }
+                }
+            },
+            "Name": "TestVersionZero",
+            "Type": "resource"
+        }
+    ]
+}

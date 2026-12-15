@@ -140,6 +140,12 @@ class TestValidation(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("usd" in e for e in errors))
 
+    def test_VersionZeroRejected(self):
+        # Version 0 is implicit, so a registered _v0 name is a load error.
+        ok, errors = _load("testVersionZero.json")
+        self.assertFalse(ok)
+        self.assertTrue(any("_v0" in e for e in errors))
+
     def test_FileNotFound(self):
         ok, errors = PR._TestLoadFromFile("this_file_does_not_exist.json")
         self.assertFalse(ok)
@@ -295,6 +301,11 @@ class TestParseCapabilityVersion(unittest.TestCase):
         self.assertEqual(base, "usd.physics")
         self.assertEqual(ver, 0)
 
+    def test_VersionZero(self):
+        base, ver = PR.ParseCapabilityVersion("usd.physics_v0")
+        self.assertEqual(base, "usd.physics")
+        self.assertEqual(ver, 0)
+
     def test_StandardSuffix(self):
         base, ver = PR.ParseCapabilityVersion("usd.physics_v2")
         self.assertEqual(base, "usd.physics")
@@ -334,19 +345,45 @@ class TestResolveCapability(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_Resolve(self):
+        # Unversioned name means any version: resolves to the highest form.
         self.assertEqual(PR.ResolveCapability("usd.physics"),
                          "usd.physics_v2")
+        # _v0 names the unversioned node exactly.
+        self.assertEqual(PR.ResolveCapability("usd.physics_v0"),
+                         "usd.physics")
+        # Versioned names are exact.
         self.assertEqual(PR.ResolveCapability("usd.physics_v2"),
                          "usd.physics_v2")
-        self.assertEqual(PR.ResolveCapability("yoyo.tool_v2"),
+        self.assertEqual(PR.ResolveCapability("usd.physics_v1"), "")
+        self.assertEqual(PR.ResolveCapability("usd.physics_v9"), "")
+        self.assertEqual(PR.ResolveCapability("yoyo.tool"),
                          "yoyo.tool_v5")
+        self.assertEqual(PR.ResolveCapability("yoyo.tool_v2"),
+                         "yoyo.tool_v2")
         self.assertEqual(PR.ResolveCapability("yoyo.tool_v5"),
                          "yoyo.tool_v5")
+        # No unversioned node, so _v0 matches nothing.
+        self.assertEqual(PR.ResolveCapability("yoyo.tool_v0"), "")
         self.assertEqual(PR.ResolveCapability("usd.geom"),
                          "usd.geom")
+        self.assertEqual(PR.ResolveCapability("usd.geom_v0"),
+                         "usd.geom")
+        self.assertEqual(PR.ResolveCapability("usd.geom_v9"), "")
         self.assertEqual(PR.ResolveCapability("usd"), "usd")
+        self.assertEqual(PR.ResolveCapability("no.such_v9"), "")
         self.assertEqual(PR.ResolveCapability("no.such.cap"), "")
         self.assertEqual(PR.ResolveCapability(""), "")
+
+    def test_HasCapabilityVersioned(self):
+        self.assertTrue(PR.HasCapability("usd.physics"))
+        self.assertTrue(PR.HasCapability("usd.physics_v0"))
+        self.assertTrue(PR.HasCapability("usd.geom_v0"))
+        self.assertTrue(PR.HasCapability("yoyo.tool"))
+        self.assertTrue(PR.HasCapability("yoyo.tool_v2"))
+        self.assertFalse(PR.HasCapability("yoyo.tool_v0"))
+        self.assertFalse(PR.HasCapability("yoyo.tool_v3"))
+        self.assertFalse(PR.HasCapability("usd.geom_v1"))
+        self.assertFalse(PR.HasCapability("no.such"))
 
 
 class TestVersioningQueries(unittest.TestCase):
@@ -359,8 +396,12 @@ class TestVersioningQueries(unittest.TestCase):
     def test_HasPredecessorVersioned(self):
         self.assertEqual(PR.HasPredecessor("profile.sim", "usd.physics"), QS.ValidPath)
         self.assertEqual(PR.HasPredecessor("profile.sim", "yoyo.tool_v2"), QS.NoPath)
+        self.assertEqual(PR.HasPredecessor("yoyo.tool", "yoyo.tool_v2"), QS.Deprecated)
         self.assertEqual(PR.HasPredecessor("usd.physics", "usd.geom"), QS.DeprecationConflict)
         self.assertEqual(PR.HasPredecessor("usd.physics", "usd"), QS.DeprecationConflict)
+        # _v0 reaches the literal unversioned node, via the deprecated edge
+        # from usd.physics_v2.
+        self.assertEqual(PR.HasPredecessor("profile.sim", "usd.physics_v0"), QS.Deprecated)
 
     def test_CoversCapabilitiesVersioned(self):
         required = ["usd.geom", "usd.physics"]
@@ -371,6 +412,45 @@ class TestVersioningQueries(unittest.TestCase):
         self.assertEqual(results[0].status, QS.DeprecationConflict)
         self.assertEqual(results[1].capability, "usd.physics_v2")
         self.assertEqual(results[1].status, QS.ValidPath)
+
+    def test_LookupQueriesResolve(self):
+        # "usd.physics" finds usd.physics_v2.
+        preds = PR.GetPredecessors("usd.physics")
+        self.assertEqual({(r.capability, r.status) for r in preds},
+                         {("usd.geom", QS.ValidPath),
+                          ("usd.physics", QS.Deprecated)})
+        # "usd.physics_v0" finds the unversioned node.
+        preds = PR.GetPredecessors("usd.physics_v0")
+        self.assertEqual({(r.capability, r.status) for r in preds},
+                         {("usd.geom", QS.ValidPath)})
+        self.assertEqual(len(PR.GetPredecessors("usd.physics_v1")), 0)
+
+        self.assertEqual(len(PR.GetTransitivePredecessors("usd.physics")), 3)
+        self.assertEqual(len(PR.GetTransitivePredecessors("usd.physics_v0")), 2)
+        self.assertEqual(len(PR.GetTransitivePredecessors("usd.physics_v1")), 0)
+
+        self.assertEqual(PR.GetCapabilityMetadata("usd.physics")["name"],
+                         "USD Physics v2")
+        self.assertEqual(PR.GetCapabilityMetadata("usd.physics_v0")["name"],
+                         "USD Physics")
+        self.assertEqual(PR.GetCapabilityMetadata("usd.physics_v1"), {})
+
+        self.assertEqual(PR.GetDisplayName("usd.physics"), "USD Physics v2")
+        self.assertEqual(PR.GetDisplayName("usd.physics_v0"), "USD Physics")
+        self.assertEqual(PR.GetDocString("usd.physics_v1"), "")
+
+        self.assertTrue(PR.IsProfile("profile.sim"))
+        self.assertTrue(PR.IsProfile("profile.sim_v0"))
+        self.assertFalse(PR.IsProfile("profile.sim_v1"))
+
+    def test_DocGenerationUsesAuthoredNodes(self):
+        # The doc generator describes each registered node as authored, so
+        # usd.physics keeps its own name and edges.
+        dot = UsdProfiles.ProfilesDot()
+        self.assertIn('label="USD Physics\\nusd.physics"', dot)
+        self.assertIn("usd_physics -> usd_geom;", dot)
+        self.assertNotIn("usd_physics -> usd_physics", dot)
+        self.assertIn("usd_physics_v2 -> usd_physics [style=dashed];", dot)
 
     def test_UnversionedPerspective(self):
         status, _ = PR.CoversCapabilities("usd.physics", ["usd.geom"])

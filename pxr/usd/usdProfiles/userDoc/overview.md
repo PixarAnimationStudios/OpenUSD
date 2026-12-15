@@ -106,11 +106,45 @@ deprecated `studio.vfx.25.11`.
 
 ### Capability Versioning
 
-Capabilities can be versioned with a `_vN` suffix (e.g. `usd.physics_v2`).
-`ResolveCapability()` automatically selects the highest registered versioned
-form of an unversioned name, so callers can pass `"usd.physics"` and
-transparently receive results for `"usd.physics_v2"`. `CoversCapabilities()`
-and `HasPredecessor()` both resolve tokens before querying the graph.
+A capability can have several versions. Version 1 and later are registered
+with a `_vN` suffix, such as `usd.physics_v2`. The original capability,
+`usd.physics`, is registered without a suffix and is version 0. A capability
+can't be registered with a `_v0` suffix; the registry reports that as an error
+when it loads the plugin. Unversioned names are normal in graph documents;
+only the `_v0` spelling is disallowed.
+
+When you ask the registry about a capability, it first works out which
+registered version you mean:
+
+- **`usd.physics`** means the latest version. The registry uses the
+  registered version with the highest number. If only `usd.physics` is
+  registered, it uses `usd.physics`.
+- **`usd.physics_v0`** means version 0, the original `usd.physics`. The
+  registry uses `usd.physics` if it is registered, even when a later version
+  such as `usd.physics_v2` also exists.
+- **`usd.physics_v2`** (or any `_vN` with N of 1 or more) means that version
+  only. The registry uses `usd.physics_v2` if it is registered, and never
+  substitutes another version.
+
+If no registered version matches, the registry treats the capability as
+unknown. For example, with `usd.physics` and `usd.physics_v2` registered:
+
+| You ask about | The registry uses |
+|---|---|
+| `usd.physics` | `usd.physics_v2` |
+| `usd.physics_v0` | `usd.physics` |
+| `usd.physics_v2` | `usd.physics_v2` |
+| `usd.physics_v1` | nothing (unknown) |
+
+Every registry query follows these rules. So `GetPredecessors("usd.physics")`
+returns the predecessors of `usd.physics_v2`, and
+`GetPredecessors("usd.physics_v0")` returns the predecessors of the original
+`usd.physics`. To see which version the registry will use for a capability,
+call `ResolveCapability()`.
+
+Versions don't imply each other. Requiring `usd.physics_v1` is satisfied by a
+profile that provides `usd.physics_v2` only if the graph has an edge from
+`usd.physics_v2` to `usd.physics_v1`.
 
 (usdProfiles_schema_implied_capabilities)=
 ## Schema-Implied Capabilities

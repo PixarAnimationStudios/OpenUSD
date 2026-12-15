@@ -20,6 +20,7 @@
 #include "pxr/base/tf/iterator.h"
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/tf/token.h"
+#include "pxr/base/trace/trace.h"
 #include "pxr/base/vt/value.h"
 
 #include <cctype>
@@ -146,6 +147,8 @@ public:
         GetTransitivePredecessors(const TfToken& cap) const;
 
     bool ValidateRoot(std::vector<std::string>* errors = nullptr) const;
+    bool ValidateVersionSuffixes(
+                    std::vector<std::string>* errors = nullptr) const;
 
     // Single-pass DFS helper for GetTransitivePredecessors.
     void _DFSTransitive(
@@ -272,6 +275,28 @@ bool UsdProfileRegistry::_CapabilityGraph::ValidateEdges(
                 }
                 valid = false;
             }
+        }
+    }
+    return valid;
+}
+
+/// Validate that no capability is registered with the "_v0" suffix.
+/// Version 0 is implicit: the unversioned node is v0, so "usd.foo_v0" must
+/// be registered as "usd.foo".
+bool UsdProfileRegistry::_CapabilityGraph::ValidateVersionSuffixes(
+                    std::vector<std::string>* errors) const
+{
+    bool valid = true;
+    for (const auto& [id, edges] : incomingEdgeMap) {
+        auto [base, ver] = UsdProfileRegistry::ParseCapabilityVersion(id);
+        if (ver == 0 && base != id) {
+            if (errors) {
+                errors->push_back(TfStringPrintf(
+                    "Capability '%s' uses the implicit '_v0' suffix; "
+                    "register it as '%s'",
+                    id.GetText(), base.GetText()));
+            }
+            valid = false;
         }
     }
     return valid;
@@ -517,7 +542,7 @@ UsdProfileRegistry::GetInstance()
 bool
 UsdProfileRegistry::HasCapability(const TfToken& capability)
 {
-    return GetInstance()._capabilityGraph->HasCapability(capability);
+    return !ResolveCapability(capability).IsEmpty();
 }
 
 /* static */
@@ -563,7 +588,7 @@ UsdProfileRegistry::CoversCapabilities(
 
     for (const TfToken& cap : required) {
         // Resolve each required capability — unversioned names match the
-        // highest registered versioned form.
+        // highest registered versioned form; versioned names are exact.
         TfToken resolvedCap = ResolveCapability(cap);
         const TfToken& reportToken = resolvedCap.IsEmpty() ? cap : resolvedCap;
 
@@ -608,7 +633,8 @@ UsdProfileRegistry::CoversCapabilities(
 bool
 UsdProfileRegistry::IsProfile(const TfToken& capability)
 {
-    auto c = GetInstance()._capabilityGraph->GetMetadata(capability);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(capability));
     return c && c->IsProfile();
 }
 
@@ -617,7 +643,8 @@ VtDictionary
 UsdProfileRegistry::GetCapabilityMetadata(const TfToken& capability)
 {
     VtDictionary result;
-    auto c = GetInstance()._capabilityGraph->GetMetadata(capability);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(capability));
     if (c) {
         result["name"]      = VtValue(c->GetName().GetString());
         result["docstring"] = VtValue(c->GetDocString());
@@ -632,14 +659,16 @@ UsdProfileRegistry::GetCapabilityMetadata(const TfToken& capability)
 std::set<UsdProfileRegistry::CapabilityResult>
 UsdProfileRegistry::GetPredecessors(const TfToken& capability)
 {
-    return GetInstance()._capabilityGraph->GetPredecessors(capability);
+    return GetInstance()._capabilityGraph->GetPredecessors(
+        ResolveCapability(capability));
 }
 
 /* static */
 std::set<UsdProfileRegistry::CapabilityResult>
 UsdProfileRegistry::GetTransitivePredecessors(const TfToken& capability)
 {
-    return GetInstance()._capabilityGraph->GetTransitivePredecessors(capability);
+    return GetInstance()._capabilityGraph->GetTransitivePredecessors(
+        ResolveCapability(capability));
 }
 
 /* static */
@@ -676,6 +705,8 @@ UsdProfileRegistry::ParseCapabilityVersion(const TfToken& capability)
     }
 
     if (pos == std::string::npos) {
+        // No _vN suffix: the unversioned form is implicitly version 0, the
+        // same as _v0.
         return {capability, 0};
     }
 
@@ -688,13 +719,24 @@ UsdProfileRegistry::ParseCapabilityVersion(const TfToken& capability)
 TfToken
 UsdProfileRegistry::ResolveCapability(const TfToken& capability)
 {
+    TRACE_FUNCTION();
+
     UsdProfileRegistry& instance = UsdProfileRegistry::GetInstance();
 
-    // Parse the input to get its base name.
     auto [inputBase, inputVersion] = ParseCapabilityVersion(capability);
+    if (inputBase != capability) {
+        // An explicit _vN suffix names exactly that version and never a
+        // higher sibling. _v0 can't be registered; it names the unversioned
+        // node, which is implicitly version 0.
+        const TfToken& exact = inputVersion == 0 ? inputBase : capability;
+        return instance._capabilityGraph->HasCapability(exact)
+            ? exact : TfToken();
+    }
 
-    // Scan all registered capabilities for siblings sharing the same base name.
-    // Track the best: versioned beats unversioned; highest version wins.
+    // An unversioned input means any version. Scan all registered
+    // capabilities for forms sharing the base name; the highest N wins, and
+    // the unversioned node counts as 0. With no versioned form, the
+    // unversioned node itself wins.
     TfToken best;
     int bestVersion = -1;  // -1 = nothing found yet
 
@@ -702,22 +744,12 @@ UsdProfileRegistry::ResolveCapability(const TfToken& capability)
         auto [base, ver] = ParseCapabilityVersion(cap);
         if (base != inputBase) continue;
 
-        if (bestVersion < 0) {
-            // First candidate.
-            best = cap;
-            bestVersion = ver;
-        } else if (ver > bestVersion) {
-            // Higher version wins (versioned always > unversioned since ver=0
-            // for unversioned and we only get here when bestVersion >= 0).
+        if (ver > bestVersion) {
             best = cap;
             bestVersion = ver;
         }
     }
 
-    if (bestVersion < 0) {
-        // Nothing registered under this base name at all.
-        return TfToken();
-    }
     return best;
 }
 
@@ -805,7 +837,8 @@ UsdProfileRegistry::GetFileFormatImpliedCapabilities(const TfType& formatType)
 TfToken
 UsdProfileRegistry::GetStyleForCapability(const TfToken& cap)
 {
-    auto c = GetInstance()._capabilityGraph->GetMetadata(cap);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(cap));
     return c ? c->GetStyle() : TfToken{};
 }
 
@@ -813,7 +846,8 @@ UsdProfileRegistry::GetStyleForCapability(const TfToken& cap)
 TfToken
 UsdProfileRegistry::GetSubgraphForCapability(const TfToken& cap)
 {
-    auto c = GetInstance()._capabilityGraph->GetMetadata(cap);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(cap));
     return c ? c->GetSubgraph() : TfToken{};
 }
 
@@ -821,7 +855,8 @@ UsdProfileRegistry::GetSubgraphForCapability(const TfToken& cap)
 std::string
 UsdProfileRegistry::GetDocString(const TfToken& cap)
 {
-    auto c = GetInstance()._capabilityGraph->GetMetadata(cap);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(cap));
     return c ? c->GetDocString() : std::string{};
 }
 
@@ -829,7 +864,8 @@ UsdProfileRegistry::GetDocString(const TfToken& cap)
 std::string
 UsdProfileRegistry::GetDisplayName(const TfToken& cap)
 {
-    auto c = GetInstance()._capabilityGraph->GetMetadata(cap);
+    auto c = GetInstance()._capabilityGraph->GetMetadata(
+        ResolveCapability(cap));
     return c ? std::string{c->GetName()} : std::string{};
 }
 
@@ -1024,6 +1060,7 @@ UsdProfileRegistry::_RegisterFromPlugins()
     _capabilityGraph->ValidateEdges(&errors);
     _capabilityGraph->ValidateAcyclic(&errors);
     _capabilityGraph->ValidateRoot(&errors);
+    _capabilityGraph->ValidateVersionSuffixes(&errors);
 
     for (const std::string& err : errors) {
         TF_WARN("%s", err.c_str());
@@ -1125,6 +1162,10 @@ public:
         valid = false;
     }
     if (!instance._capabilityGraph->ValidateRoot(&validationErrors)) {
+        valid = false;
+    }
+    if (!instance._capabilityGraph->ValidateVersionSuffixes(
+            &validationErrors)) {
         valid = false;
     }
 
