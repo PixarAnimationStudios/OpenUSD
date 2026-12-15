@@ -207,6 +207,11 @@ pxr_build_test(testArchVsnprintf
 # executable, where it also looks for the pdb, doesn't work)
 
 if (PXR_BUILD_TESTS AND WIN32)
+    # Because this test relies on a PDB use /DEBUG:FULL when linking to ensure
+    # we create a .pdb file, even if using embedded debug info.
+    target_link_options(testArchStackTrace PRIVATE
+        "$<$<CONFIG:Debug,RelWithDebInfo>:/DEBUG:FULL>")
+
     # This effectively creates a test-env dir and adds a single file,
     # testArchStackTrace.pdb, to it.  The test-env dir ensures that the .pdb
     # is copied into the temporary test dir, which is the PWD when the tests
