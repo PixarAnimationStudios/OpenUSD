@@ -240,6 +240,8 @@ PXR_NAMESPACE_CLOSE_SCOPE
 #include "pxr/usd/usdShade/materialBindingAPI.h"
 #include "pxr/usd/usdShade/material.h"
 
+#include <optional>
+
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DEFINE_PRIVATE_TOKENS(
@@ -315,7 +317,7 @@ bool _GetCoM(const UsdPrim& usdPrim, GfVec3f* com, UsdGeomXformCache* xfCache)
         const UsdPhysicsMassAPI massAPI(usdPrim);
         const UsdAttribute comAttribute = massAPI.GetCenterOfMassAttr();
 
-        GfVec3f v;
+        GfVec3f v(0.0f);
 
         // -inf -inf -inf is the sentinel value, though any inf works
         if (comAttribute.Get(&v) && isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]))
@@ -366,11 +368,10 @@ _MassApiData _GetCollisionShapeMassAPIData(const UsdPhysicsCollisionAPI& collisi
 }
 
 
-// gather mass information for given collision shape, returns false if the
+// gather mass information for given collision shape, returns nothing if the
 // mass information callback rejected the prim
-bool _ParseCollisionShapeForMass(const UsdPrim& prim, 
-    const _MassApiData& inShapeMassInfo, float density,
-    UsdPhysicsMassProperties* massProps, GfMatrix4f* transform, 
+std::optional<UsdPhysicsMassProperties> _ParseCollisionShapeForMass(const UsdPrim& prim, 
+    const _MassApiData& inShapeMassInfo, float density, GfMatrix4f* transform, 
     UsdGeomXformCache* xformCache, const UsdPhysicsRigidBodyAPI::MassInformationFn& massInfoFn)
 {
     _MassApiData shapeMassInfo = inShapeMassInfo;        
@@ -383,7 +384,7 @@ bool _ParseCollisionShapeForMass(const UsdPrim& prim,
             "Provided mass information not valid for a prim %s.",
             prim.GetPrimPath().GetString().c_str());
 
-        return false;
+        return std::nullopt;
     }
 
     GfMatrix3f inertia = massInfo.inertia;
@@ -448,8 +449,7 @@ bool _ParseCollisionShapeForMass(const UsdPrim& prim,
     transform->SetRotateOnly(GfQuatd(massInfo.localRot));
 
     // return final collision mass properties
-    *massProps = UsdPhysicsMassProperties(shapeMassInfo.mass, inertia, massInfo.centerOfMass);
-    return true;
+    return UsdPhysicsMassProperties(shapeMassInfo.mass, inertia, massInfo.centerOfMass);
 }
 
 // gather the enabled colliders that belong to this rigid body
@@ -552,12 +552,11 @@ float UsdPhysicsRigidBodyAPI::ComputeMassProperties(GfVec3f* _diagonalInertia,
             _MassApiData _MassApiData = 
                 _GetCollisionShapeMassAPIData(collisionAPI, rigidBodyMassInfo.density, &shapeDensity, physicsMaterials[i]);
 
-            UsdPhysicsMassProperties shapeMassProps;
             GfMatrix4f matrix;
-            if (_ParseCollisionShapeForMass(collisionPrim, _MassApiData, shapeDensity,
-                &shapeMassProps, &matrix, &xfCache, massInfoFn))
+            if (std::optional<UsdPhysicsMassProperties> shapeMassProps = _ParseCollisionShapeForMass(
+                    collisionPrim, _MassApiData, shapeDensity, &matrix, &xfCache, massInfoFn))
             {
-                massProps.push_back(shapeMassProps);
+                massProps.push_back(*shapeMassProps);
                 massTransf.push_back(matrix);
             }
         }
