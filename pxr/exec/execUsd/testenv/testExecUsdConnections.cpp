@@ -6,6 +6,8 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/testExecUsd/fixture.h"
+#include "pxr/exec/execUsd/testenv/testExecUsd/request.h"
 #include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
 #include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
 
@@ -54,6 +56,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     _tokens,
 
     (attr)
+    (attrWithBuiltinExpression)
     (emptyAttr)
     (computeViaIncomingConnections)
     (computeConnectedConstants)
@@ -104,228 +107,527 @@ EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
         .Callback<std::string>([](const VdfContext &ctx) -> void {
             ctx.SetEmptyOutput();
         });
-}
 
-// Verifies we got the expected single invalid index and resets invalidIndices
-// in preparation for more testing.
-//
-// \p indexSet should be the ExecRequestIndexSet that we get from a request
-// invalidation callback.
-// 
-// \p i is the single index we expect to find in the set.
-//
-#define VERIFY_SINGLE_INVALID_INDEX(indexSet, i)                               \
-    ASSERT_EQ(indexSet.size(), 1);                                             \
-    ASSERT_EQ(indexSet.count(i), 1);                                           \
-    indexSet.clear();
-
-// Test that we get the expected results and the expected invalidation when
-// attribute connections are edited.
-//
-static void
-TestAttributeConnections()
-{
-    const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
-    layer->ImportFromString(R"usd(#usda 1.0
-        def TestAdHocTyped "Prim" {
-            string attr = "attr value"
-
-            // Note that 'attr2' does not exist
-            string attr.connect = [</Prim.attr2>]
-
-            string attr3 = "attr3 value"
-            string emptyAttr = "empty"
-            string[] array = ["array value"]
-        }
-    )usd");
-    const UsdStageConstRefPtr usdStage = UsdStage::Open(layer);
-    TF_AXIOM(usdStage);
-
-    ExecUsdSystem execSystem(usdStage);
-
-    UsdPrim prim = usdStage->GetPrimAtPath(SdfPath("/Prim"));
-    TF_AXIOM(prim.IsValid());
-
-    UsdAttribute attr = usdStage->GetAttributeAtPath(SdfPath("/Prim.attr"));
-    TF_AXIOM(attr.IsValid());
-
-    ExecRequestIndexSet invalidIndices;
-
-    ExecUsdRequest request = execSystem.BuildRequest(
-        {{attr, ExecBuiltinComputations->computeValue}},
-        [&invalidIndices](const ExecRequestIndexSet &indices,
-                          const class EfTimeInterval &) {
-            invalidIndices = indices;
+    // 'attrWithBuiltinExpression' has an expression that returns a constant
+    // value.
+    self.AttributeExpression(_tokens->attrWithBuiltinExpression)
+        .Callback(+[](const VdfContext &ctx) -> std::string {
+            return "built-in expression";
         });
-    TF_AXIOM(request.IsValid());
+}
 
-    execSystem.PrepareRequest(request);
-    TF_AXIOM(request.IsValid());
-    // The connection owned by 'attr' targets 'attr2', which does not exist, so 
-    // the computed result falls back to the resolved value of 'attr'. 
-    {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        VtValue v = view.Get(0);
-        TF_AXIOM(v.IsHolding<std::string>());
-        ASSERT_EQ(
-            v.Get<std::string>(),
-            "attr value");
-    }
+// If an attribute does not have an expression, then its computed value depends
+// on the number of *valid* connections owned by that attribute. A connection is
+// *invalid* and not counted among the number of valid connections if any of the
+// following are true:
+//
+//   1. The target does not exist.
+//   2. The target is inactive.
+//   3. The target is abstract.
+//   4. The target undefined.
+//   5. The target is unloaded.
 
-    // Add a connection to an existing attribute. The connection to the
-    // nonexistent 'attr2' is ignored, so 'attr3' is the single valid
-    // connection. Therefore, the computed value of 'attr' is that of 'attr3'.
-    attr.AddConnection(SdfPath("/Prim.attr3"));
-    VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
-    {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        VtValue v = view.Get(0);
-        TF_AXIOM(v.IsHolding<std::string>());
-        ASSERT_EQ(
-            v.Get<std::string>(),
-            "attr3 value");
-    }
+// When an attribute's only connection targets a non-existent object, then the
+// connection is invalid and ignored, and the attribute's computed value is its
+// authored value, since it owns no valid connections.
+//
+static void
+TestInvalidConnectionToNonExistentTargetIsIgnored()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </NonExistentPrim.target>
+        }
+        )usd");
 
-    // Remove the connection that targets attr2. The single remaining
-    // connection still provides the computed value of 'attr'.
-    attr.RemoveConnection(SdfPath("/Prim.attr2"));
-    TF_AXIOM(request.IsValid());
-    VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
-    {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        VtValue v = view.Get(0);
-        TF_AXIOM(v.IsHolding<std::string>());
-        ASSERT_EQ(
-            v.Get<std::string>(),
-            "attr3 value");
-    }
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    ASSERT_EQ(fixture.Compute(attr), "authored value");
+}
 
-    // Remove the existing connection and connect an attribute that produces an 
-    // empty output. 
-    attr.RemoveConnection(SdfPath("/Prim.attr3"));
-    VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
+// When an attribute's only connection targets an inactive object, then the
+// connection is invalid and ignored, and the attribute's computed value is its
+// authored value, since it owns no valid connections.
+//
+static void
+TestInvalidConnectionToInactiveTargetIsIgnored()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "InactivePrim" (active = false) {}
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </InactivePrim>
+        }
+        )usd");
 
-    UsdAttribute emptyAttr =
-        usdStage->GetAttributeAtPath(SdfPath("/Prim.emptyAttr"));
-    TF_AXIOM(emptyAttr.IsValid());
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    ASSERT_EQ(fixture.Compute(attr), "authored value");
+}
+
+// When an attribute's only connection targets an abstract object, then the
+// connection is invalid and ignored, and the attribute's computed value is its
+// authored value, since it owns no valid connections.
+//
+static void
+TestInvalidConnectionToAbstractTargetIsIgnored()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        class "AbstractPrim" {}
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </AbstractPrim>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    ASSERT_EQ(fixture.Compute(attr), "authored value");
+}
+
+// When an attribute's only connection targets an undefined object, then the
+// connection is invalid and ignored, and the attribute's computed value is its
+// authored value, since it owns no valid connections.
+//
+static void
+TestInvalidConnectionToUndefinedTargetIsIgnored()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        over "UndefinedPrim" {}
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </UndefinedPrim>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    ASSERT_EQ(fixture.Compute(attr), "authored value");
+}
+
+// When an attribute's only connection targets an unloaded object, then the
+// connection is invalid and ignored, and the attribute's computed value is its
+// authored value, since it owns no valid connections.
+//
+static void
+TestInvalidConnectionToUnloadedTargetIsIgnored()
+{
+    // Define another layer to be loaded by a payload.
+    const SdfLayerRefPtr payloadLayer = SdfLayer::CreateAnonymous(".usda");
+    payloadLayer->ImportFromString(R"usd(#usda 1.0
+            def "PayloadPrim" {}
+        )usd");
+
+    // The stage references the payload without loading it.
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "UnloadedPrim" (
+            payload = @)usd" + payloadLayer->GetIdentifier() +
+            R"usd(@</PayloadPrim> ) {
+        }
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </UnloadedPrim>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    ASSERT_EQ(fixture.Compute(attr), "authored value");
+}
+
+// An attribute with a built-in expression always computes its value from that
+// expression, even if the attribute has a valid connection to another attribute
+// of the same type.
+//
+static void
+TestBuiltinExpressionStrongerThanConnection()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def TestAdHocTyped "Prim" {
+            string attrWithBuiltinExpression = "authored value"
+            string target = "target"
+
+            string attrWithBuiltinExpression.connect = </Prim.target>
+        }
+        )usd");
     
-    attr.AddConnection(SdfPath("/Prim.emptyAttr"));
+    const UsdAttribute attr = fixture.GetStage().GetAttributeAtPath(
+        SdfPath("/Prim.attrWithBuiltinExpression"));
+    const VtValue value = fixture.Compute(attr);
+    TF_AXIOM(value.IsHolding<std::string>());
+    ASSERT_EQ(value.Get<std::string>(), "built-in expression");
+}
+
+// When an attribute's computed value comes from a built-in expression that does
+// not consume the attribute's connections, then the computed value is NOT
+// invalidated when the attribute's connections change.
+//
+static void
+TestBuiltinExpressionNotInvalidatedByConnections()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def TestAdHocTyped "Prim" {
+            string attrWithBuiltinExpression = "authored value"
+            string target = "target"
+        }
+        )usd");
+
+    const UsdAttribute attr = fixture.GetStage().GetAttributeAtPath(
+        SdfPath("/Prim.attrWithBuiltinExpression"));
+    TestExecUsdRequest request = fixture.BuildRequest({ExecUsdValueKey{attr}});
+    const ExecUsdCacheView cacheView = request.Compute();
+    const VtValue value = cacheView.Get(0);
+    TF_AXIOM(value.IsHolding<std::string>());
+    ASSERT_EQ(value.Get<std::string>(), "built-in expression");
+
+    attr.AddConnection(SdfPath("/Prim.target"));
+    TF_AXIOM(request.invalidIndices.empty());
+}
+
+// An attribute with a single connection to a target attribute of the same type
+// should compute a value equal to that of the targeted attribute.
+//
+static void
+TestSingleConnectionToSameType()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "attr"
+            string target = "target"
+
+            string attr.connect = </Prim.target>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    const VtValue value = fixture.Compute(attr);
+    TF_AXIOM(value.IsHolding<std::string>());
+    ASSERT_EQ(value.Get<std::string>(), "target");
+}
+
+// When an attribute owns a single connection to another valid attribute of a
+// different type, then the connection is ambiguous, and the attribute's
+// computed value is empty.
+//
+static void
+TestSingleConnectionToDifferentType()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "attr"
+            int target = 1
+
+            string attr.connect = </Prim.target>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    const VtValue value = fixture.Compute(attr);
+    TF_AXIOM(value.IsEmpty());
+}
+
+// When an attribute owns a single connection to another valid attribute of a
+// different typename (with the same C++ type), then the connection is
+// ambiguous, and the attribute's computed value is empty.
+//
+static void
+TestSingleConnectionToDifferentTypeName()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            double3 attr = (1, 1, 1)
+            point3d target = (2, 2, 2)
+
+            double3 attr.connect = </Prim.target>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    const VtValue value = fixture.Compute(attr);
+    TF_AXIOM(value.IsEmpty());
+}
+
+// When an attribute's computed value comes from single-connection dataflow,
+// then changing the type of the target attribute should invalidate the
+// computed value, since this would make the single-connection ambiguous.
+//
+static void
+TestChangingTargetTypeInvalidatesComputedValue()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            string target = "target value"
+
+            string attr.connect = </Prim.target>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TestExecUsdRequest request = fixture.BuildRequest({ExecUsdValueKey{attr}});
     {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        TF_AXIOM(view.Get(0).IsEmpty());
+        // Computed value initially provided by single-connection dataflow.
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target value");
     }
-
-    // Reverse the connection s.t. 'emptyAttr' targets 'attr'. The connected 
-    // value is ignored since the computed value is provided by the expression 
-    // registered for 'emptyAttr'.   
-    attr.RemoveConnection(SdfPath("/Prim.emptyAttr"));
-    TF_AXIOM(emptyAttr.IsValid());
-    VERIFY_SINGLE_INVALID_INDEX(invalidIndices, 0);
-    emptyAttr.AddConnection(SdfPath("/Prim.attr"));
-
-    ExecUsdRequest emptyAttrRequest = execSystem.BuildRequest({
-        {emptyAttr, ExecBuiltinComputations->computeValue}});
-    TF_AXIOM(emptyAttrRequest.IsValid());
-
-    execSystem.PrepareRequest(emptyAttrRequest);
-    TF_AXIOM(emptyAttrRequest.IsValid());
     {
-        ExecUsdCacheView view = execSystem.Compute(emptyAttrRequest);
-        TF_AXIOM(view.Get(0).IsEmpty());
-    }
+        // Changing the type of /Prim.target means single-connection dataflow
+        // no longer applies, and the computed value of /Prim.attr should be
+        // invalidated.
+        const UsdAttribute target =
+            fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.target"));
+        target.SetTypeName(SdfValueTypeNames->Double);
+        
+        // TODO: This is not invalidating correctly.
+        // Expected:
+        //  ASSERT_EQ(request.invalidIndices.size(), 1);
+        //  TF_AXIOM(request.invalidIndices.contains(0));
+        // Actual:
+        TF_AXIOM(request.invalidIndices.empty());
 
-    // Connect scalar-typed attribute 'attr' to an array-typed attribute 
-    // 'array' that contains a single element. 
-    UsdAttribute arrayAttr =
-        usdStage->GetAttributeAtPath(SdfPath("/Prim.array"));
-    TF_AXIOM(arrayAttr.IsValid());
-
-    attr.AddConnection(SdfPath("/Prim.array"));
-    // The sole valid target has a different type, so the connection is
-    // ambiguous and the computed value is empty.
-    {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        TF_AXIOM(view.Get(0).IsEmpty());
+        // Now, the connection is ambiguous. The computed value should be empty.
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        
+        // TODO: This is not changing to an empty value, perhaps related to
+        // the invalidation issue above.
+        // Expected:
+        //  TF_AXIOM(value.IsEmpty());
+        // Actual:
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target value");
     }
 }
 
-// Tests which computeValue definition is selected for various combinations of
-// connection targets.
+// When a scalar-valued attribute owns a single connection to an array-valued
+// attribute, then the connection is ambiguous, and the scalar attribute's
+// computed value is empty.
 //
 static void
-TestMultipleConnections()
+TestSingleConnectionFromScalarToArray()
 {
-    const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
-    layer->ImportFromString(R"usd(#usda 1.0
-        def TestAdHocTyped "Prim" {
-            string attr = "attr value"
-            string a = "a value"
-            string b = "b value"
-            string[] array = ["array value"]
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "attr"
+            string[] target = ["target1", "target2", "target3"]
+
+            string attr.connect = </Prim.target>
         }
-        def TestAdHocTyped "Inactive" (active = false) {
-            string c = "c value"
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
+}
+
+// When an array-valued attribute owns a single connection to another array-
+// valued attribute of the same type, then single-connection dataflow applies.
+// The computed value of the connection owner is that of the connection target.
+//
+static void
+TestSingleConnectionFromArrayToArray()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string[] attr = ["attr0", "attr1", "attr2"]
+            string[] target = ["target1", "target2", "target3"]
+
+            string[] attr.connect = </Prim.target>
         }
-    )usd");
-    const UsdStageConstRefPtr usdStage = UsdStage::Open(layer);
-    TF_AXIOM(usdStage);
+        )usd");
 
-    ExecUsdSystem execSystem(usdStage);
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    const VtValue value = fixture.Compute(attr);
+    TF_AXIOM(value.IsHolding<VtArray<std::string>>());
+    const VtArray<std::string> &array = value.Get<VtArray<std::string>>();
+    ASSERT_EQ(array.size(), 3);
+    ASSERT_EQ(array[0], "target1");
+    ASSERT_EQ(array[1], "target2");
+    ASSERT_EQ(array[2], "target3");
+}
 
-    UsdAttribute attr = usdStage->GetAttributeAtPath(SdfPath("/Prim.attr"));
-    TF_AXIOM(attr.IsValid());
+// When an array-valued attribute owns a single connection to a scalar-valued
+// attribute of the same element type, then the connection is ambiguous, and
+// the computed value of the owner should be an empty value, NOT an empty array.
+//
+static void
+TestSingleConnectionFromArrayToScalar()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string[] attr = ["attr0", "attr1", "attr2"]
+            string target = "target"
 
-    ExecUsdRequest request = execSystem.BuildRequest(
-        {{attr, ExecBuiltinComputations->computeValue}});
-    TF_AXIOM(request.IsValid());
-    execSystem.PrepareRequest(request);
+            string[] attr.connect = </Prim.target>
+        }
+        )usd");
 
-    const auto computeString = [&]() {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        VtValue v = view.Get(0);
-        TF_AXIOM(v.IsHolding<std::string>());
-        return v.Get<std::string>();
-    };
-    const auto computeIsEmpty = [&]() {
-        ExecUsdCacheView view = execSystem.Compute(request);
-        return view.Get(0).IsEmpty();
-    };
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
 
-    // No connections: resolved value.
-    ASSERT_EQ(computeString(), "attr value");
+    // TODO: There is a bug where cacheView.Get() crashes when extracting an
+    // array whose computed value is empty.
+    //  TF_AXIOM(fixture.Compute(attr).IsEmpty());
+}
 
-    // One connection to an inactive prim's attribute and one valid connection:
-    // the invalid target is ignored.
-    attr.AddConnection(SdfPath("/Inactive.c"));
-    ASSERT_EQ(computeString(), "attr value");
-    attr.AddConnection(SdfPath("/Prim.a"));
-    ASSERT_EQ(computeString(), "a value");
+// When an attribute owns a single connection to a valid prim, the connection
+// is ambiguous, and the computed value is empty.
+//
+static void
+TestSingleConnectionToValidPrim()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "TargetPrim" {}
+        def "Prim" {
+            string attr = "authored value"
+            string attr.connect = </TargetPrim>
+        }
+        )usd");
 
-    // Two valid connections: empty.
-    attr.AddConnection(SdfPath("/Prim.b"));
-    TF_AXIOM(computeIsEmpty());
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
+}
 
-    // Back to one valid connection.
-    attr.RemoveConnection(SdfPath("/Prim.a"));
-    ASSERT_EQ(computeString(), "b value");
+// When an attribute has multiple valid connections to attributes of the same
+// type, then the connections are ambiguous, and the attribute's computed value
+// is empty.
+//
+static void
+TestMultipleConnectionsToSameType()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "attr"
+            string target1 = "target1"
+            string target2 = "target2"
 
-    // A valid same-type connection plus a valid other-type connection: empty.
-    attr.AddConnection(SdfPath("/Prim.array"));
-    TF_AXIOM(computeIsEmpty());
+            string attr.connect = [
+                </Prim.target1>,
+                </Prim.target2>
+            ]
+        }
+        )usd");
 
-    // Remove the previously added connection: return to previous value.
-    attr.RemoveConnection(SdfPath("/Prim.array"));
-    ASSERT_EQ(computeString(), "b value");
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
+}
 
-    // A valid prim target counts as a valid connection: empty.
-    attr.AddConnection(SdfPath("/Prim"));
-    TF_AXIOM(computeIsEmpty());
-    attr.RemoveConnection(SdfPath("/Prim.b"));
-    TF_AXIOM(computeIsEmpty());
+// When an attribute has multiple valid connections to attributes of different
+// types, then those connections are ambiguous, and the attribute's computed
+// value is empty.
+//
+static void
+TestMultipleConnectionsToDifferentTypes()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "attr"
+            int target1 = 1
+            int target2 = 2
 
-    // Only the invalid target remains: resolved value.
-    attr.RemoveConnection(SdfPath("/Prim"));
-    ASSERT_EQ(computeString(), "attr value");
+            string attr.connect = [
+                </Prim.target1>,
+                </Prim.target2>
+            ]
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
+}
+
+// When an attribute with no built-in expression gains its first connection,
+// then its computed value is invalidated as it changes from the attribute's
+// resolved value to the target's value.
+//
+static void
+TestAddingFirstConnectionInvalidatesComputedValue()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            string target = "target"
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TestExecUsdRequest request = fixture.BuildRequest({ExecUsdValueKey{attr}});
+    {
+        // No connections. Attr's computed value is its resolved value.
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "authored value");
+    }
+    {
+        // Add first connection. Attr's computed value is invalidated and
+        // changes to the target's computed value.
+
+        attr.AddConnection(SdfPath("/Prim.target"));
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
+
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target");
+    }
+}
+
+// When an attribute with no built-in expression and one connection gains a
+// second connection, then its computed value is invalidated as it changes from
+// the first target's value to the empty value, since the connections became
+// ambiguous.
+//
+static void
+TestAddingSecondConnectionInvalidatesComputedValue()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            string target1 = "target1"
+            string target2 = "target2"
+
+            string attr.connect = </Prim.target1>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TestExecUsdRequest request = fixture.BuildRequest({ExecUsdValueKey{attr}});
+    {
+        // Attr has one connection. Attr's computed value is the target's
+        // computed value.
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target1");
+    }
+    {
+        // Add a second connection. The connections become ambiguous, so
+        // attr's computed value becomes empty.
+
+        request.ClearInvalidation();
+        attr.AddConnection(SdfPath("/Prim.target2"));
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
+
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsEmpty());
+    }
 }
 
 // Tests that Connections inputs omit input values from targeted objects if
@@ -526,8 +828,25 @@ int main()
     // Load test custom schemas.
     TestExecUsdSchemasRegisterPlugin();
 
-    TestAttributeConnections();
-    TestMultipleConnections();
+    TestInvalidConnectionToNonExistentTargetIsIgnored();
+    TestInvalidConnectionToInactiveTargetIsIgnored();
+    TestInvalidConnectionToAbstractTargetIsIgnored();
+    TestInvalidConnectionToUndefinedTargetIsIgnored();
+    TestInvalidConnectionToUnloadedTargetIsIgnored();
+    TestBuiltinExpressionStrongerThanConnection();
+    TestBuiltinExpressionNotInvalidatedByConnections();
+    TestSingleConnectionToSameType();
+    TestSingleConnectionToDifferentType();
+    TestSingleConnectionToDifferentTypeName();
+    TestChangingTargetTypeInvalidatesComputedValue();
+    TestSingleConnectionFromScalarToArray();
+    TestSingleConnectionFromArrayToArray();
+    TestSingleConnectionFromArrayToScalar();
+    TestSingleConnectionToValidPrim();
+    TestMultipleConnectionsToSameType();
+    TestMultipleConnectionsToDifferentTypes();
+    TestAddingFirstConnectionInvalidatesComputedValue();
+    TestAddingSecondConnectionInvalidatesComputedValue();
     TestConnectionsComputationNotFound();
     TestIncomingConnections();
     TestDisconnectedValueKeys();

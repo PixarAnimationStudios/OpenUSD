@@ -24,6 +24,10 @@ pxr_library(execUsd
     PRIVATE_HEADERS
         visitValueKey.h
 
+        # Test helpers
+        testenv/testExecUsd/fixture.h
+        testenv/testExecUsd/request.h
+
         # Test plugin headers
         testenv/TestExecUsdSchemas/adHocAPI.h
         testenv/TestExecUsdSchemas/adHocTyped.h
