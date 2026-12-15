@@ -681,6 +681,13 @@ _AddNodeGraphOutput(
         // Add output with the connected Ouptut type and set the output name 
         const mx::OutputPtr mxConnOutput = mxNextNodeDef->getOutput(
                 conn.upstreamOutputName.GetString());
+        if (!mxConnOutput) {
+            TF_WARN("Could not find output named '%s' for node '%s' of type"
+                " '%s'\n", conn.upstreamOutputName.GetText(), 
+                conn.upstreamNodeName.GetText(), hdNextType.GetText());
+            return mxOutput;
+        }
+
         mxOutput = mxNodeGraph->addOutput(outputName, mxConnOutput->getType());
         mxOutput->setOutputString(mxConnOutput->getName());
     }
@@ -798,6 +805,13 @@ _CreateNodeGraphFromTerminalNodeConnections(
             mx::OutputPtr mxOutput =
                 _AddNodeGraphOutput(netInterface, currConn, nodeGraphOutput,
                     mxDoc, mxNodeGraph, mxUpstreamNode);
+            if (!mxOutput) {
+                TF_WARN("Unable to connect output '%s' to input %s on terminal"
+                    "node '%s'\n",
+                    currConn.upstreamOutputName.GetText(), connName.GetText(), 
+                    terminalNodeName.GetText());
+                continue;
+            }
 
             mx::InputPtr mxInput =
                 _AddNodeInput(netInterface, currConn, connName, mxDoc, 
