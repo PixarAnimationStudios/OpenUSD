@@ -257,7 +257,8 @@ struct _MassApiData
     bool        hasInertia = false;
     GfVec3f     diagonalInertia = { 1.0f, 1.0f, 1.0f };
     bool        hasPa = false;
-    GfQuatf     principalAxes;
+    // Returned as is when no collider aggregate supplies the axes.
+    GfQuatf     principalAxes = GfQuatf(1.0f);
 };
 
 // gather all the mass information for the gien prim, based on UsdPhysicsMassAPI
@@ -274,27 +275,28 @@ _MassApiData _ParseMassApi(const UsdPrim& usdPrim)
         const UsdAttribute diagonalInertia = massAPI.GetDiagonalInertiaAttr();
         const UsdAttribute principalAxes = massAPI.GetPrincipalAxesAttr();
 
+        // A failed Get, e.g. of a blocked attribute, leaves its output
+        // unchanged and means the value is not specified.
         densityAttribute.Get(&result.density);
 
-        float m;
-        massAttribute.Get(&m);
-        if (m > 0.0f)
+        float m = 0.0f;
+        if (massAttribute.Get(&m) && m > 0.0f)
         {
             result.mass = m;
         }
 
-        GfVec3f dg;
-        diagonalInertia.Get(&dg);        
-        if (!GfIsClose(dg, GfVec3f(0.0f), COMPARE_TOLERANCE))
+        // Only the (0, 0, 0) fallback means no inertia; small moments are valid.
+        GfVec3f dg(0.0f);
+        if (diagonalInertia.Get(&dg) && dg != GfVec3f(0.0f))
         {
             result.hasInertia = true;
             result.diagonalInertia = dg;
         }
         
         // 0 0 0 0 is the sentinel value
-        GfQuatf pa;
-        principalAxes.Get(&pa);
-        if (!GfIsClose(pa.GetImaginary(), GfVec3f(0.0f), COMPARE_TOLERANCE) || fabsf(pa.GetReal()) > COMPARE_TOLERANCE)
+        GfQuatf pa(0.0f);
+        if (principalAxes.Get(&pa) &&
+            (!GfIsClose(pa.GetImaginary(), GfVec3f(0.0f), COMPARE_TOLERANCE) || fabsf(pa.GetReal()) > COMPARE_TOLERANCE))
         {
             result.hasPa = true;
             result.principalAxes = pa;            
@@ -314,10 +316,9 @@ bool _GetCoM(const UsdPrim& usdPrim, GfVec3f* com, UsdGeomXformCache* xfCache)
         const UsdAttribute comAttribute = massAPI.GetCenterOfMassAttr();
 
         GfVec3f v;
-        comAttribute.Get(&v);        
 
         // -inf -inf -inf is the sentinel value, though any inf works
-        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]))
+        if (comAttribute.Get(&v) && isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]))
         {
             // need to extract scale as physics in general does not support scale, 
             //we need to scale the com
@@ -365,9 +366,11 @@ _MassApiData _GetCollisionShapeMassAPIData(const UsdPhysicsCollisionAPI& collisi
 }
 
 
-// gather mass information for given collision shape
-UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim, 
-    const _MassApiData& inShapeMassInfo, float density, GfMatrix4f* transform, 
+// gather mass information for given collision shape, returns false if the
+// mass information callback rejected the prim
+bool _ParseCollisionShapeForMass(const UsdPrim& prim, 
+    const _MassApiData& inShapeMassInfo, float density,
+    UsdPhysicsMassProperties* massProps, GfMatrix4f* transform, 
     UsdGeomXformCache* xformCache, const UsdPhysicsRigidBodyAPI::MassInformationFn& massInfoFn)
 {
     _MassApiData shapeMassInfo = inShapeMassInfo;        
@@ -380,7 +383,7 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
             "Provided mass information not valid for a prim %s.",
             prim.GetPrimPath().GetString().c_str());
 
-        return UsdPhysicsMassProperties();
+        return false;
     }
 
     GfMatrix3f inertia = massInfo.inertia;
@@ -445,7 +448,8 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
     transform->SetRotateOnly(GfQuatd(massInfo.localRot));
 
     // return final collision mass properties
-    return UsdPhysicsMassProperties(shapeMassInfo.mass, inertia, massInfo.centerOfMass);
+    *massProps = UsdPhysicsMassProperties(shapeMassInfo.mass, inertia, massInfo.centerOfMass);
+    return true;
 }
 
 // gather the enabled colliders that belong to this rigid body
@@ -548,9 +552,14 @@ float UsdPhysicsRigidBodyAPI::ComputeMassProperties(GfVec3f* _diagonalInertia,
             _MassApiData _MassApiData = 
                 _GetCollisionShapeMassAPIData(collisionAPI, rigidBodyMassInfo.density, &shapeDensity, physicsMaterials[i]);
 
+            UsdPhysicsMassProperties shapeMassProps;
             GfMatrix4f matrix;
-            massProps.push_back(_ParseCollisionShapeForMass(collisionPrim, _MassApiData, shapeDensity, &matrix, &xfCache, massInfoFn));
-            massTransf.push_back(matrix);
+            if (_ParseCollisionShapeForMass(collisionPrim, _MassApiData, shapeDensity,
+                &shapeMassProps, &matrix, &xfCache, massInfoFn))
+            {
+                massProps.push_back(shapeMassProps);
+                massTransf.push_back(matrix);
+            }
         }
 
         if (!massProps.empty())
