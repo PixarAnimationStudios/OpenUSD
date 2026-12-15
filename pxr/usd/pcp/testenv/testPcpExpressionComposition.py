@@ -583,6 +583,145 @@ class TestPcpExpressionComposition(unittest.TestCase):
             baseRefLayerStack.layers, 
             [baseRefLayer])
 
+    def _AssertExpressionVarSourceFeature(
+            self, pcpCache, assetLayer, featureLayer, expected):
+        """Helper function for asserting layer state in the Expression
+        Variable source tests below"""
+
+        for i in range(3):
+            pi, err = pcpCache.ComputePrimIndex(f'/Asset{i}')
+            self.assertEqual(err, [])
+
+            childNames, _ = pi.ComputePrimChildNames()
+            self.assertEqual('Feature' in childNames, expected)
+
+            refNode = pi.rootNode.children[0]
+            self.assertEqual(
+                refNode.layerStack.identifier.rootLayer, assetLayer)
+            self.assertEqual(
+                featureLayer in refNode.layerStack.layers, expected)
+
+    def test_Sublayers_Source_Changed(self):
+        """Tests that sublayer expressions in a referenced layer stack are
+        reevaluated when the expression variable source for that layer stack
+        changes along with the variables used by those expressions."""
+
+        def _test(usd):
+            featureLayer = Sdf.Layer.CreateAnonymous('feature')
+            featureLayer.ImportFromString('''#usda 1.0
+
+            def Scope "Asset"
+            {
+                def Scope "Feature"
+                {
+                }
+            }
+            ''')
+
+            assetLayer = Sdf.Layer.CreateAnonymous('asset')
+            assetLayer.ImportFromString(f'''#usda 1.0
+            (
+                defaultPrim = "Asset"
+                expressionVariables = {{
+                    bool "ENABLE_FEATURE" = 1
+                }}
+                subLayers = [
+                    @`if(defined("ENABLE_FEATURE"), if(${{ENABLE_FEATURE}}, "{featureLayer.identifier}"))`@
+                ]
+            )
+
+            def Xform "Asset"
+            {{
+            }}
+            ''')
+
+            rootLayer = Sdf.Layer.CreateAnonymous('root')
+            for i in range(3):
+                primSpec = Sdf.CreatePrimInLayer(rootLayer, f'/Asset{i}')
+                primSpec.specifier = Sdf.SpecifierDef
+                primSpec.referenceList.Prepend(
+                    Sdf.Reference(assetLayer.identifier))
+
+            pcpCache = Pcp.Cache(
+                Pcp.LayerStackIdentifier(rootLayer), usd=usd)
+
+            self._AssertExpressionVarSourceFeature(
+                pcpCache, assetLayer, featureLayer, True)
+
+            # Authoring ENABLE_FEATURE in the root layer changes both the
+            # expression variable source and value
+            with Pcp._TestChangeProcessor(pcpCache):
+                rootLayer.expressionVariables = {'ENABLE_FEATURE': False}
+                self._AssertExpressionVarSourceFeature(
+                    pcpCache, assetLayer, featureLayer, False)
+
+            # Clearing the root layer's opinion changes the expression
+            # variable source and value back to the original state
+            with Pcp._TestChangeProcessor(pcpCache):
+                rootLayer.expressionVariables = {}
+                self._AssertExpressionVarSourceFeature(
+                    pcpCache, assetLayer, featureLayer, True)
+
+        for usd in (False, True):
+            with self.subTest(usd=usd):
+                _test(usd)
+
+    def test_Sublayers_Source_Changed_InReferencedLayer(self):
+        """Tests that sublayer expressions in a referenced layer stack are
+        reevaluated when expression variables authored in that layer stack
+        change its expression variable source."""
+
+        def _test(usd):
+            featureLayer = Sdf.Layer.CreateAnonymous('feature')
+            featureLayer.ImportFromString('''#usda 1.0
+
+            def Scope "Asset"
+            {
+                def Scope "Feature"
+                {
+                }
+            }
+            ''')
+
+            assetLayer = Sdf.Layer.CreateAnonymous('asset')
+            assetLayer.ImportFromString(f'''#usda 1.0
+            (
+                defaultPrim = "Asset"
+                subLayers = [
+                    @`if(defined("ENABLE_FEATURE"), if(${{ENABLE_FEATURE}}, "{featureLayer.identifier}"))`@
+                ]
+            )
+
+            def Xform "Asset"
+            {{
+            }}
+            ''')
+
+            rootLayer = Sdf.Layer.CreateAnonymous('root')
+            for i in range(3):
+                primSpec = Sdf.CreatePrimInLayer(rootLayer, f'/Asset{i}')
+                primSpec.specifier = Sdf.SpecifierDef
+                primSpec.referenceList.Prepend(
+                    Sdf.Reference(assetLayer.identifier))
+
+            pcpCache = Pcp.Cache(
+                Pcp.LayerStackIdentifier(rootLayer), usd=usd)
+
+            self._AssertExpressionVarSourceFeature(
+                pcpCache, assetLayer, featureLayer, False)
+
+            # Authoring ENABLE_FEATURE in asset.usda changes the expression
+            # variable source for its layer stack from the root layer stack
+            # to itself.
+            with Pcp._TestChangeProcessor(pcpCache):
+                assetLayer.expressionVariables = {'ENABLE_FEATURE': True}
+                self._AssertExpressionVarSourceFeature(
+                    pcpCache, assetLayer, featureLayer, True)
+
+        for usd in (False, True):
+            with self.subTest(usd=usd):
+                _test(usd)
+
     def test_BasicReferencesAndPayloads(self):
         pcpCache = LoadPcpCache('refs_and_payloads/root.usda')
         rootLayer = pcpCache.GetLayerStackIdentifier().rootLayer

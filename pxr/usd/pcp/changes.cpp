@@ -2971,7 +2971,6 @@ PcpChanges::_DidChangeLayerStackExpressionVariables(
                 "variable source has changed.\n");
 
             resyncAllPrimsUsingLayerStack(layerStack);
-            continue;
         }
 
         const auto expressionVarChanged = 
