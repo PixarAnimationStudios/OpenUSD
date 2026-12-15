@@ -56,7 +56,6 @@ class TestSdfParsing(unittest.TestCase):
         232_bad_layer_with_utf32_BOM.usda
         231_bad_layer_with_utf16_BOM.usda
         230_bad_layer_with_utf8_BOM.usda
-        229_bad_spline_extrap_loop_boundary.usda
         228_spline_extrap_loop_boundary.usda
         227_arrayEdits.usda
         226_version_1.1.usda
@@ -253,8 +252,16 @@ class TestSdfParsing(unittest.TestCase):
         # 18_bad_primaccess.usda
         # 17_bad_attributeaccess.usda
 
-        # Disabled tests - this has not failed properly ever, but a bug in this script masked the problem
+        # Disabled tests:
         # 34_bad_relationship_duplicate_target_attr.usda
+        #    this has not failed properly ever, but a bug in this script masked
+        #    the problem
+        #
+        # 229_bad_spline_extrap_loop_boundary.usda
+        #    Inner looping still parses but has been removed. This test verified
+        #    that inner looping was illegal with extrapolation loopBoundaryTime
+        #    but it now parses without error because it's not really inner
+        #    looping any more.
 
         # Create a temporary file for diffs and choose where to get test data.
         def CreateTempFile(name):

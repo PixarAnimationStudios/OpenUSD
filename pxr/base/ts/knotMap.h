@@ -257,6 +257,7 @@ public:
 
 private:
     friend class TsSpline;
+    friend struct Ts_BinaryDataAccess;
 
     // Constructor for copying knot data from SplineData into KnotMap.
     TS_API

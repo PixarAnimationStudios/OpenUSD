@@ -336,6 +336,7 @@ protected:
     friend class TsSpline;
     friend class TsKnotMap;
     friend class TsRegressionPreventer;
+    friend struct Ts_BinaryDataAccess;
 
     // Constructor for copying knot data from SplineData.  The data has been
     // copied for us, and we take ownership of it.

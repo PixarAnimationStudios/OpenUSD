@@ -466,7 +466,7 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
         static_cast<TsExtrapMode>(headerByte & 0x07);
     data->postExtrapolation.mode =
         static_cast<TsExtrapMode>((headerByte & 0x38) >> 3);
-    const bool hasLoops = headerByte & 0x40;
+    const bool hasLegacyLooping = headerByte & 0x40;
 
     // Header byte 3.
     // For each looping extrapolation with loopBoundaryTime, read
@@ -496,14 +496,23 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
     }
 
     // Read inner loop params, if present.
-    if (hasLoops)
+    TsTime repeatStart, repeatEnd;
+    unsigned int preCount, postCount;
+    double valueOffset;
+    if (hasLegacyLooping)
     {
-        Ts_LoopParams* const lp = &(data->loopParams);
-        READ(&(lp->protoStart));
-        READ(&(lp->protoEnd));
-        READ(&(lp->numPreLoops));
-        READ(&(lp->numPostLoops));
-        READ(&(lp->valueOffset));
+        double tmpPreCount, tmpPostCount;
+        READ(&repeatStart);
+        READ(&repeatEnd);
+        READ(&tmpPreCount);
+        READ(&tmpPostCount);
+        READ(&valueOffset);
+
+        // Clamp to 0 so negative values don't blow up the unsigned ints.
+        tmpPreCount = std::max(0.0, tmpPreCount);
+        tmpPostCount = std::max(0.0, tmpPostCount);
+        preCount = static_cast<unsigned int>(tmpPreCount);
+        postCount = static_cast<unsigned int>(tmpPostCount);
     }
 
     // Read knot data, if any.  This is value-type-specific.
@@ -515,6 +524,32 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
         if (!ok)
         {
             return {};
+        }
+    }
+
+    if (hasLegacyLooping) {
+        // There were loop parameters in the stored spline. Bake them into the
+        // knots if they are valid. Otherwise silently ignore them.  Check for
+        // validity before calling TsKnotMap::RepeatInterval to avoid error
+        // messages.
+        if (std::binary_search(data->times.begin(), data->times.end(),
+                               repeatStart) &&
+            repeatEnd > repeatStart &&
+            (preCount > 0 || postCount > 0))
+        {
+            // Grab the knots directly from data
+            TsKnotMap knots{data.get()};
+            if (knots.RepeatInterval(repeatStart, repeatEnd,
+                                     preCount, postCount,
+                                     valueOffset))
+            {
+                // See also TsSpline::SetKnots
+                data->ClearKnots();
+                data->ReserveForKnotCount(knots.size());
+                for (const TsKnot&  knot : knots) {
+                    data->PushKnot(knot._GetData(), knot.GetCustomData());
+                }
+            }
         }
     }
 
