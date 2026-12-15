@@ -161,5 +161,5 @@ setuptools.setup(
         "Environment :: Console",
         "Topic :: Multimedia :: Graphics",
     ],
-    python_requires='>=3.11, <3.15',
+    python_requires='>=3.11, <3.16',
 )
