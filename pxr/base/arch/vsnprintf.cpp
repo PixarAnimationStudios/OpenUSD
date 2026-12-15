@@ -45,7 +45,7 @@ ArchVStringPrintf(const char *fmt, va_list ap)
         return string(buf);
     }
 
-    std::unique_ptr<char[]> tmp(new char[needed]);
+    auto tmp = std::make_unique<char[]>(needed);
     if (ArchVsnprintf(tmp.get(), needed, fmt, ap) != count) {
         ARCH_WARNING("ArchVStringPrintf: vsnprintf failed on retry");
         return {};

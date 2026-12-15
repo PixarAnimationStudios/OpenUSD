@@ -254,6 +254,10 @@ main(int argc, char** argv)
     if (argc == 3 && std::string_view(argv[1]) == "--large-attribute") {
         return TestLargeAttribute(argv[2]) ? 0 : 1;
     }
+    if (argc != 1) {
+        std::cerr << "Usage: testSdfTextFile [--large-attribute <output.usda>]\n";
+        return 1;
+    }
 
     bool ok = true;
 
