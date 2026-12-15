@@ -5,7 +5,7 @@
 # Licensed under the terms set forth in the LICENSE.txt file available at
 # https://openusd.org/license.
 
-import os, platform, itertools, sys, unittest
+import os, pathlib, platform, itertools, sys, unittest
 
 # Initialize Ar to use Sdf_TestResolver unless a different implementation
 # is specified via the TEST_SDF_LAYER_RESOLVER to allow testing with other
@@ -643,13 +643,25 @@ def "Root"
             anonLayer.identifier)
 
         relLayerPath = 'subdir/RelativeLayer.usda'
-        absLayerPath = os.path.abspath(relLayerPath)
-        if os.path.isfile(absLayerPath):
-            os.remove(absLayerPath)
+        absLayerPath = pathlib.Path(os.path.abspath(relLayerPath))
+        if absLayerPath.is_file():
+            absLayerPath.unlink()
+
+        # Asset paths follow the POSIX convention and always separate path
+        # components with forward slashes, so that's what we expect the
+        # Compute...() function to return.
+        # Resolved paths on the other hand will follow the platform convention,
+        # so we preserve that separately for testing the result returned from
+        # the Resolve...() function (i.e. to account for backslashes on
+        # Windows).
+        absLayerPlatformPath = str(absLayerPath)
+        absLayerPath = absLayerPath.as_posix()
 
         layerArgs = ":SDF_FORMAT_ARGS:a=b&c=d"
         relLayerPathWithArgs = "{0}{1}".format(relLayerPath, layerArgs)
         absLayerPathWithArgs = "{0}{1}".format(absLayerPath, layerArgs)
+        absLayerPlatformPathWithArgs = "{0}{1}".format(
+            absLayerPlatformPath, layerArgs)
 
         # Before the layer exists, computing its asset path returns the same
         # relative path including any arguments, but resolving it fails and
@@ -714,21 +726,21 @@ def "Root"
 
         self.assertEqual(
             Sdf.ResolveAssetPathRelativeToLayer(anchorLayer, relLayerPath),
-            absLayerPath)
+            absLayerPlatformPath)
 
         self.assertEqual(
             Sdf.ResolveAssetPathRelativeToLayer(
                 anchorLayer, relLayerPathWithArgs),
-            absLayerPathWithArgs)
+            absLayerPlatformPathWithArgs)
 
         self.assertEqual(
             Sdf.ResolveAssetPathRelativeToLayer(anonLayer, relLayerPath),
-            absLayerPath)
+            absLayerPlatformPath)
 
         self.assertEqual(
             Sdf.ResolveAssetPathRelativeToLayer(
                 anonLayer, relLayerPathWithArgs),
-            absLayerPathWithArgs)
+            absLayerPlatformPathWithArgs)
 
     def test_FindOrOpenNoAssetAnonLayers(self):
         """
