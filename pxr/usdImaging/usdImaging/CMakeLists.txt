@@ -373,6 +373,17 @@ pxr_build_test(testUsdImagingSubdivisionTagsLegacyDelegate
     CPPFILES
         testenv/testUsdImagingSubdivisionTagsLegacyDelegate.cpp
 )
+pxr_build_test(testUsdImagingPointInstancerIndexing
+    LIBRARIES
+        usdImaging
+        usdGeom
+        usd
+        sdf
+        hd
+        tf
+    CPPFILES
+        testenv/testUsdImagingPointInstancerIndexing.cpp
+)
 pxr_build_test(testUsdImagingColorSpace
     LIBRARIES
         usdImaging
@@ -510,6 +521,10 @@ pxr_register_test(testUsdImagingStageSceneIndex
     TESTENV testenv/testUsdImagingStageSceneIndex
     EXPECTED_RETURN_CODE 0
 )
+pxr_register_test(testUsdImagingPointInstancerIndexing
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingPointInstancerIndexing"
+)
+
 pxr_register_test(testUsdImagingSubdivisionTags
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingSubdivisionTags"
 )
