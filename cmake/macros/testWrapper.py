@@ -144,6 +144,37 @@ def _stripPath(f, pathPattern):
         inputFile.write(data)
         inputFile.truncate()
 
+# These platform-specific patterns will always be scrubbed from the
+# --diff-compare output files before comparison with their baselines.
+_PLATFORM_OUTPUT_NOISE = {
+    'Darwin': [
+        # ApplePersistenceIgnoreState: enabling this default suppresses the
+        # dialogs asking the user to restore windows after a crash, but causes
+        # AppKit to log this message to stderr.
+        rb'^[^\r\n]*ApplePersistenceIgnoreState: [^\r\n]*(?:\r?\n|\Z)',
+    ],
+}
+
+def _removePlatformOutputNoise(fileName, verbose):
+    import re
+    noisePatterns = _PLATFORM_OUTPUT_NOISE.get(platform.system(), [])
+
+    for f in glob.glob(fileName):
+        with open(f, 'rb') as inputFile:
+            data = inputFile.read()
+        cleaned = data
+        for pattern in noisePatterns:
+            cleaned = re.sub(pattern, b'', cleaned, flags=re.MULTILINE)
+        if cleaned != data:
+            origFile = f + '.orig'
+            if verbose:
+                print(f"removed platform output noise from {f}, "
+                      f"original kept as {origFile}")
+            with open(origFile, 'wb') as origOutput:
+                origOutput.write(data)
+            with open(f, 'wb') as outputFile:
+                outputFile.write(cleaned)
+
 def _addFilenameSuffix(path, suffix):
     base, ext = os.path.splitext(path)
     return base + suffix + ext
@@ -298,10 +329,20 @@ def _copyFailedDiffFiles(failuresDir, baselineFile, resultFile):
     shutil.copy(baselineFile, baselineOutpath)
     shutil.copy(resultFile, resultOutpath)
 
+    # If platform noise was scrubbed from the result (see
+    # _removePlatformOutputNoise), also keep the unmodified output.
+    origLine = ""
+    origFile = resultFile + '.orig'
+    if os.path.exists(origFile):
+        origName = _addFilenameSuffix(os.path.basename(resultFile), ".orig")
+        shutil.copy(origFile, os.path.join(failuresDir, origName))
+        origLine = "    {0}\n".format(origName)
+
     print("Image diff failure:\n"
           "  Copied:\n"
           "    {baselineName}\n"
           "    {resultName}\n"
+          "{origLine}"
           "  Into:\n"
           "    {failuresDir}".format(**locals()))
 
@@ -413,6 +454,11 @@ if __name__ == '__main__':
     if args.post_command:
         _runCommand(args.post_command, args.post_command_stdout_redirect,
                     args.post_command_stderr_redirect, env, 0)
+
+    # Drop certain OS messages from output before comparing to baselines.
+    if platform.system() in _PLATFORM_OUTPUT_NOISE:
+        for diff in args.diff_compare:
+            _removePlatformOutputNoise(diff, args.verbose)
 
     if args.clean_output_paths:
         for path in args.clean_output_paths:
