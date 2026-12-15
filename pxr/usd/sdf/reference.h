@@ -49,6 +49,11 @@ typedef std::vector<SdfReference> SdfReferenceVector;
 /// be considered a reference to the default prim specified in the root layer
 /// of the referenced layer stack -- see SdfLayer::GetDefaultPrim.
 ///
+/// These combine: a reference with both an empty asset path and an empty
+/// prim path is an internal reference to the default prim of the root layer
+/// of the layer stack containing the layer where the reference is authored.
+/// In the usda text format this is written as <tt>\<\></tt>.
+///
 /// The meta data for a reference is its layer offset and custom data.  The
 /// layer offset is an affine transformation applied to all anim splines in
 /// the referenced prim's namespace hierarchy, see SdfLayerOffset for details.

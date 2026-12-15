@@ -2639,6 +2639,17 @@ originating Stage would, with all of the composition arcs "baked out".
       prims, see the :usdcpp:`UsdReferences class documentation
       <UsdReferences>`.
 
+       ..
+
+    * A reference may omit its asset path, its prim path, or both. Omitting
+      the asset path makes it an *internal reference* to the root layer of the
+      LayerStack in which the reference is authored. Omitting the prim path
+      targets the :usda:`defaultPrim` of the referenced layer, as with
+      :usda:`@Marble.usd@` above. Omitting both, written :usda:`<>`, targets
+      the :usda:`defaultPrim` of the root layer of the LayerStack in which the
+      reference is authored. The same rules apply to `Payloads
+      <#usdglossary-payload>`_.
+
 See `List Editing <#usdglossary-listediting>`_ for the rules by which
 references can be combined within a `LayerStack <#usdglossary-layerstack>`_
 

@@ -6,8 +6,9 @@
 # https://openusd.org/license.
 
 # This tests a set of sample usda files that are either expected to load
-# successfully, or to emit warnings.  Files with _bad_ in the name are
-# expected to emit warnings, but in no case should they cause a crash.
+# successfully without diagnostics, or to emit warnings.  Files with _bad_ in
+# the name are expected to emit warnings, but in no case should they cause a
+# crash.
 #
 # For files that we expect to read successfully, we take the further step
 # of writing them out, reading in what we wrote, and writing it out again,
@@ -343,7 +344,13 @@ class TestSdfParsing(unittest.TestCase):
             print('\nTest %s' % layerFile)
 
             print('\tReading...')
-            layer = Sdf.Layer.FindOrOpen(layerFile)
+            # Valid files should read without any diagnostics.
+            with Tf.DiagnosticTrap() as trap:
+                layer = Sdf.Layer.FindOrOpen(layerFile)
+                self.assertTrue(
+                    trap.IsClean(),
+                    "unexpected diagnostics reading @%s@: %s" % (
+                        layerFile, [str(d) for d in trap]))
             self.assertTrue(layer is not None,
                             "failed to open @%s@" % layerFile)
 

@@ -602,14 +602,17 @@ class TestPcpChanges(unittest.TestCase):
                 targLyr.ClearDefaultPrim()
 
             (pi, err) = pcp.ComputePrimIndex('/source')
+            self.assertEqual(len(err), 1)
             self.assertTrue(isinstance(err[0], Pcp.ErrorUnresolvedPrimPath))
-            # If the reference to the defaultPrim is an external reference, 
+            # If the reference to the defaultPrim is an external reference,
             # the one child node should be the pseudoroot dependency placeholder.
             # If the reference is an internal reference, that dependency
             # placeholder is unneeded.
             if referencingLayer != targLyr:
                 self.assertEqual(len(pi.rootNode.children), 1)
                 self.assertEqual(pi.rootNode.children[0].path, '/')
+            else:
+                self.assertEqual(len(pi.rootNode.children), 0)
 
             # Change defaultPrim to other target.  This should pick
             # up the reference again, but to the new prim target2.

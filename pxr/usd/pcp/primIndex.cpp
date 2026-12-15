@@ -2586,7 +2586,16 @@ _EvalRefOrPayloadArcs(PcpNodeRef node,
                 err->arcType = ARC_TYPE;
                 indexer->RecordError(err);
 
-                // Set the prim path to the pseudo-root path.  We'll still add 
+                // An internal arc needs no placeholder: the target layer is
+                // the root layer of this node's layer stack, which this prim
+                // index already depends on, and authoring defaultPrim there
+                // resyncs the layer's pseudo-root.  A placeholder arc to the
+                // pseudo-root here would also be reported as a cycle.
+                if (isInternal) {
+                    continue;
+                }
+
+                // Set the prim path to the pseudo-root path.  We'll still add
                 // an arc to it as a special dependency placeholder, so we
                 // correctly invalidate if/when the default target metadata gets
                 // authored in the target layer.

@@ -30,9 +30,11 @@ typedef std::vector<SdfPayload> SdfPayloadVector;
 ///
 /// Represents a payload and all its meta data.
 ///
-/// A payload represents a prim reference to an external layer.  A payload
-/// is similar to a prim reference (see SdfReference) with the major
-/// difference that payloads are explicitly loaded by the user.
+/// A payload is similar to a prim reference (see SdfReference) with the major
+/// difference that payloads are explicitly loaded by the user.  Its asset
+/// path, prim path, and layer offset have the same meaning as a reference's,
+/// including internal payloads (empty asset path) and payloads to the
+/// default prim (empty prim path).
 ///
 /// Unloaded payloads represent a boundary that lazy composition and
 /// system behaviors will not traverse across, providing a user-visible

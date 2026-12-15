@@ -1246,7 +1246,9 @@ struct TextParserAction<PathRef>
                 in.string().length(),
                 1);
 
-            SdfPath path = SdfPath(pathStr);
+            // Check for an empty path, <>, rather than constructing
+            // SdfPath(""), which warns.
+            SdfPath path = pathStr.empty() ? SdfPath() : SdfPath(pathStr);
             if (!context.seenFirstRelocatesPath)
             {
                 // this is the first relocates path 
@@ -1321,13 +1323,15 @@ struct TextParserAction<PathRef>
                 in.string().length(),
                 1);
 
-            SdfPath path = SdfPath(pathStr);
-            if (path.IsEmpty())
+            // An empty path, <>, targets the defaultPrim.  Check the string
+            // rather than constructing SdfPath(""), which warns.
+            if (pathStr.empty())
             {
                 context.savedPath = SdfPath::EmptyPath();
             }
             else
             {
+                SdfPath path = SdfPath(pathStr);
                 if (!path.IsPrimPath())
                 {
                     std::string errorMessage = "'" +
@@ -1370,7 +1374,8 @@ struct TextParserAction<AssetRef>
                 std::string errorMessage =
                     "Reference / payload asset path must not be empty. If this "
                     "is intended to be an internal reference / payload, "
-                    "remove the '@' delimiters.";
+                    "remove the '@' delimiters.  To target the defaultPrim "
+                    "of the root layer, use <>.";
                 Sdf_TextFileFormatParser_Err(
                     context,
                     in.input(),
