@@ -408,11 +408,22 @@ HgiMetalGraphicsCmds::SetViewport(GfVec4i const& vp)
     double w = vp[2];
     double h = vp[3];
 
+    // In Metal the depth range is part of the viewport, while Hgi specifies
+    // it in the rasterization state of the graphics pipeline. Use the depth
+    // range of the bound pipeline, if any. BindPipeline updates the viewport
+    // when a pipeline with a different depth range is bound later.
+    GfVec2f depthRange(0.0f, 1.0f);
+    if (_CachedEncState.graphicsPipeline) {
+        depthRange = _CachedEncState.graphicsPipeline->GetDescriptor().
+            rasterizationState.depthRange;
+    }
+
     // Viewport is inverted in the y. Along with the front face winding order
     // being inverted.
     // This combination allows us to emulate the OpenGL coordinate space on
     // Metal
-    _CachedEncState.viewport = (MTLViewport){x, y+h, w, -h, 0.0, 1.0};
+    _CachedEncState.viewport = (MTLViewport){
+        x, y+h, w, -h, depthRange[0], depthRange[1]};
     
     for (auto& encoder : _encoders) {
         [encoder setViewport:_CachedEncState.viewport];
@@ -454,6 +465,21 @@ HgiMetalGraphicsCmds::BindPipeline(HgiGraphicsPipelineHandle pipeline)
         static_cast<HgiMetalGraphicsPipeline*>(pipeline.Get());
     
     if (_CachedEncState.graphicsPipeline) {
+        // The depth range of the pipeline is applied through the viewport,
+        // see SetViewport. Update it if a viewport was set before this
+        // pipeline was bound.
+        GfVec2f const& depthRange = _CachedEncState.graphicsPipeline->
+            GetDescriptor().rasterizationState.depthRange;
+        if (_viewportSet &&
+            (_CachedEncState.viewport.znear != depthRange[0] ||
+             _CachedEncState.viewport.zfar != depthRange[1])) {
+            _CachedEncState.viewport.znear = depthRange[0];
+            _CachedEncState.viewport.zfar = depthRange[1];
+            for (auto& encoder : _encoders) {
+                [encoder setViewport:_CachedEncState.viewport];
+            }
+        }
+
         for (auto& encoder : _encoders) {
             _CachedEncState.graphicsPipeline->BindPipeline(encoder);
         }

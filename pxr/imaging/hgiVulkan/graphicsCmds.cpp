@@ -51,6 +51,8 @@ HgiVulkanGraphicsCmds::HgiVulkanGraphicsCmds(
     , _renderPassStarted(false)
     , _viewportSet(false)
     , _scissorSet(false)
+    , _viewport(0)
+    , _depthRange(0.0f, 1.0f)
 {
     // We do not acquire the command buffer here, because the Cmds object may
     // have been created on the main thread, but used on a secondary thread.
@@ -112,10 +114,17 @@ void
 HgiVulkanGraphicsCmds::SetViewport(GfVec4i const& vp)
 {
     _viewportSet = true;
+    _viewport = vp;
+
+    // In Vulkan the depth range is part of the viewport, while Hgi specifies
+    // it in the rasterization state of the graphics pipeline. Use the depth
+    // range of the bound pipeline. BindPipeline sets the viewport again when
+    // a pipeline with a different depth range is bound later.
+    const GfVec2f depthRange = _depthRange;
 
     // Delay until the pipeline is set and the render pass has begun.
     _pendingUpdates.push_back(
-        [this, vp] {
+        [this, vp, depthRange] {
             const float offsetX = (float) vp[0];
             const float offsetY = (float) vp[1];
             const float width = (float) vp[2];
@@ -151,8 +160,8 @@ HgiVulkanGraphicsCmds::SetViewport(GfVec4i const& vp)
             viewport.y = offsetY;
             viewport.width = width;
             viewport.height = height;
-            viewport.minDepth = 0.0f;
-            viewport.maxDepth = 1.0f;
+            viewport.minDepth = depthRange[0];
+            viewport.maxDepth = depthRange[1];
 
             vkCmdSetViewport(
                 _commandBuffer->GetVulkanCommandBuffer(),
@@ -196,6 +205,17 @@ HgiVulkanGraphicsCmds::BindPipeline(HgiGraphicsPipelineHandle pipeline)
 
     if (TF_VERIFY(pso)) {
         pso->BindPipeline(_commandBuffer->GetVulkanCommandBuffer());
+
+        // The depth range of the pipeline is applied through the viewport,
+        // see SetViewport.
+        GfVec2f const& depthRange =
+            pso->GetDescriptor().rasterizationState.depthRange;
+        if (depthRange != _depthRange) {
+            _depthRange = depthRange;
+            if (_viewportSet) {
+                SetViewport(_viewport);
+            }
+        }
     }
 }
 
