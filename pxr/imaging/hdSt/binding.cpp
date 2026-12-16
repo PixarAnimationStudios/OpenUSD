@@ -20,7 +20,9 @@ HdStBindingRequest::operator==(HdStBindingRequest const &other) const
         _isInterleaved == other._isInterleaved &&
         _isWritable == other._isWritable &&
         _arraySize == other._arraySize &&
-        _concatenateNames == other._concatenateNames;
+        _concatenateNames == other._concatenateNames &&
+        _stageVisibility == other._stageVisibility &&
+        _isRangeRelative == other._isRangeRelative;
 }
 
 bool

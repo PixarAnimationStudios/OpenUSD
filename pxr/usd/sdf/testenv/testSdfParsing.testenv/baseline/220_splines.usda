@@ -31,10 +31,14 @@ def Xform "Prim2"
         bezier,
         pre: linear,
         post: sloped(0.57),
-        loop: (15, 25, 0, 2, 11.7),
         7: 5.5 & 7.21; pre (0, 0); post held,
         15: 8.18; post curve (2.49, 1.17); { string comment = "climb!" },
         20: 14.72; pre (3.77, -1.4); post curve (1.1, -1.4),
+        25: 19.88; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
+        30: 26.42; pre (3.77, -1.4); post curve (1.1, -1.4),
+        35: 31.58; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
+        40: 38.12; pre (3.77, -1.4); post curve (1.1, -1.4),
+        45: 43.279999999999994; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
     }
 }
 
@@ -81,7 +85,6 @@ def Xform "Prim5"
 def Xform "BadLoopParams"
 {
     double kwerb.spline = {
-        loop: (5, 5, 1, 1, 0),
         1: 14; pre (0, 0); post held,
         2: 22; post held,
     }

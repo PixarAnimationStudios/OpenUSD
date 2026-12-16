@@ -474,6 +474,43 @@ HdxPickTask::_UpdateUseOverlayPass()
     }
 }
 
+void
+HdxPickTask::_UpdateAovClearValues()
+{
+    // Are we using stencil conditioning?
+    const bool needStencilConditioning =
+        (_contextParams.depthMaskCallback != nullptr);
+
+    if (_UseOcclusionPass()) {
+        // Prevent the depth from being cleared so that occluders are retained.
+        _pickableAovBindings[_pickableDepthIndex].clearValue = VtValue();
+    }
+    else if (needStencilConditioning) {
+        // Prevent depthStencil from being cleared so that stencil is retained.
+        _pickableAovBindings[_pickableDepthIndex].clearValue = VtValue();
+    }
+    else {
+        // If there was no occlusion pass and we didn't condition the
+        // depthStencil buffer then clear the depth.
+        _pickableAovBindings[_pickableDepthIndex].clearValue =
+            VtValue(GfVec4f(1.0f));
+    }
+
+    // Push the changes to the clearValue into the renderPassState.
+    _pickableRenderPassState->SetAovBindings(_pickableAovBindings);
+
+    if (_UseOverlayPass()) {
+        if (needStencilConditioning) {
+            // Prevent overlay depthStencil from being cleared so that the
+            // stencil is retained.
+            _overlayAovBindings.back().clearValue = VtValue();
+        } else {
+            _overlayAovBindings.back().clearValue = VtValue(GfVec4f(1.0f));
+        }
+        _overlayRenderPassState->SetAovBindings(_overlayAovBindings);
+    }
+}
+
 
 template<typename T>
 HdStTextureUtils::AlignedBuffer<T>
@@ -715,6 +752,10 @@ HdxPickTask::Prepare(HdTaskContext* ctx,
     // called during Prepare or Execute.
     _UpdateUseOverlayPass();
 
+    // Finalize the depth clear values here rather than in Execute, since
+    // they affect the graphics pipeline state used by the render passes.
+    _UpdateAovClearValues();
+
     if (_UseOcclusionPass()) {
         _occluderRenderPassState->Prepare(renderIndex->GetResourceRegistry());
     }
@@ -821,9 +862,6 @@ HdxPickTask::Execute(HdTaskContext* ctx)
     // called during Prepare or Execute.
     _UpdateUseOverlayPass();
 
-    // This is important for Hgi garbage collection to run.
-    _hgi->StartFrame();
-
     GfVec2i dimensions = _contextParams.resolution;
     GfVec4i viewport(0, 0, dimensions[0], dimensions[1]);
 
@@ -841,34 +879,12 @@ HdxPickTask::Execute(HdTaskContext* ctx)
     if (_UseOcclusionPass()) {
         _occluderRenderPass->Execute(_occluderRenderPassState,
                                      GetRenderTags());
-        // Prevent the depth from being cleared so that occluders are retained.
-        _pickableAovBindings[_pickableDepthIndex].clearValue = VtValue();
-    }
-    else if (needStencilConditioning) {
-        // Prevent depthStencil from being cleared so that stencil is retained.
-        _pickableAovBindings[_pickableDepthIndex].clearValue = VtValue();
-    }
-    else {
-        // If there was no occlusion pass and we didn't condition the
-        // depthStencil buffer then clear the depth.
-        _pickableAovBindings[_pickableDepthIndex].clearValue =
-            VtValue(GfVec4f(1.0f));
     }
 
-    // Push the changes to the clearValue into the renderPassState.
-    _pickableRenderPassState->SetAovBindings(_pickableAovBindings);
     _pickableRenderPass->Execute(_pickableRenderPassState,
                                  GetRenderTags());
 
     if (_UseOverlayPass()) {
-        if (needStencilConditioning) {
-            // Prevent overlay depthStencil from being cleared so that the
-            // stencil is retained.
-            _overlayAovBindings.back().clearValue = VtValue();
-        } else {
-            _overlayAovBindings.back().clearValue = VtValue(GfVec4f(1.0f));
-        }
-        _overlayRenderPassState->SetAovBindings(_overlayAovBindings);
         _overlayRenderPass->Execute(_overlayRenderPassState,
                                     GetRenderTags());
     }
@@ -876,7 +892,6 @@ HdxPickTask::Execute(HdTaskContext* ctx)
     // For 'resolveDeep' mode, read hits from the pick buffer.
     if (_contextParams.resolveMode == HdxPickTokens->resolveDeep) {
         _ResolveDeep();
-        _hgi->EndFrame();
         return;
     }
 
@@ -987,9 +1002,6 @@ HdxPickTask::Execute(HdTaskContext* ctx)
         TF_CODING_ERROR("Unrecognized interesection mode '%s'",
             _contextParams.resolveMode.GetText());
     }
-
-    // This is important for Hgi garbage collection to run.
-    _hgi->EndFrame();
 }
 
 void HdxPickTask::_ResolveDeep()

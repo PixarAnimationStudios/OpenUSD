@@ -4,11 +4,12 @@
 // Licensed under the terms set forth in the LICENSE.txt file available at
 // https://openusd.org/license.
 //
-#include "dispatcher.h"
+#include "workTaskflowExample/dispatcher.h"
 
 WorkImpl_Dispatcher::WorkImpl_Dispatcher()
+    : _pendingCount(0)
+    , _isCancelled(false)
 {
-    _jobCount.store(0);
 }
 
 WorkImpl_Dispatcher::~WorkImpl_Dispatcher() noexcept
@@ -19,57 +20,86 @@ WorkImpl_Dispatcher::~WorkImpl_Dispatcher() noexcept
 void
 WorkImpl_Dispatcher::Wait()
 {
-    if ( WorkImpl_GetConcurrencyLimit() == 1){
-        _GetGlobalSerialExecutor().run(_serialTasks).wait();
-    } else {
-        tf::Executor *e;
-        WorkTaskflow_Executor * s = WorkTaskflow_LocalStack::Get().head;
-        if (s == nullptr ||  s->executor == nullptr) {
-            e = &_GetGlobalExecutor();
-        } else {
-            e = s->executor;
+    while (true) {
+        // Invoke serial tasks, including any that they run, most recent first.
+        while (true) {
+            std::function<void()> task;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                if (_serialTasks.empty()) {
+                    break;
+                }
+                task = std::move(_serialTasks.back());
+                _serialTasks.pop_back();
+            }
+            _Invoke(task);
         }
 
-        // Each dispatcher needs to have its own task grouping, but each 
-        // executor can have multiple tasks from each dispatcher. We cannot call
-        // tf:::Executor::wait_for_all() since that wouid wait on all the tasks 
-        // assigned to that executor. Instead we manually keep track of jobs and
-        // spin until they are complete. 
-        tf::Taskflow taskflow;
-        taskflow.emplace([&](){      
-                while(_jobCount.load() != 0){
-                    std::this_thread::yield();
-                }
-        });
-        
-        e->run(taskflow).wait();
+        tf::Executor &executor = WorkTaskflow_GetCurrentExecutor();
+        if (executor.this_worker_id() >= 0) {
+            // Blocking a worker would leave it idle, and deadlocks if all the
+            // executor's workers are waiting.  Run other tasks while waiting.
+            executor.corun_until([this]() { return _pendingCount == 0; });
+        }
+
+        // Wait for the tasks on executors.  Even if corun_until() has already
+        // seen the count reach zero, acquire _mutex.  The last task holds it
+        // until it no longer uses the dispatcher.  See _FinishTask().
+        std::unique_lock<std::mutex> lock(_mutex);
+        _finished.wait(lock, [this]() { return _pendingCount == 0; });
+
+        // Tasks on executors may have run more serial tasks if the concurrency
+        // limit changed.  If so, go again.
+        if (_serialTasks.empty()) {
+            if (_exception) {
+                const std::exception_ptr exception = _exception;
+                lock.unlock();
+                std::rethrow_exception(exception);
+            }
+            return;
+        }
     }
 }
 
 void
 WorkImpl_Dispatcher::Reset() 
 {
-    return;
+    std::lock_guard<std::mutex> lock(_mutex);
+    _exception = nullptr;
+    _isCancelled = false;
 }
 
 void
 WorkImpl_Dispatcher::Cancel()
 {
-    return;
+    _isCancelled = true;
 }
 
-tf::Executor &
-WorkImpl_Dispatcher::_GetGlobalExecutor()
+void
+WorkImpl_Dispatcher::_StoreException()
 {
-    // Creating Executors has a non-negible overhead. Limiting to 4 threads
-    // so we don't try to spawn 31 threads per executor.
-    static tf::Executor globalExecutor(4);
-    return globalExecutor;
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (!_exception) {
+        _exception = std::current_exception();
+    }
 }
 
-tf::Executor &
-WorkImpl_Dispatcher::_GetGlobalSerialExecutor()
+void
+WorkImpl_Dispatcher::_FinishTask()
 {
-    static tf::Executor globalSerialExecutor(1);
-    return globalSerialExecutor;
+    // Decrement the count without locking, unless this may be the last task.
+    size_t count = _pendingCount;
+    while (count > 1) {
+        if (_pendingCount.compare_exchange_weak(count, count - 1)) {
+            return;
+        }
+    }
+
+    // The last task decrements the count and signals while holding _mutex.
+    // Wait() acquires _mutex before returning, so it cannot return and let the
+    // dispatcher be destroyed until this task no longer uses it.
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (--_pendingCount == 0) {
+        _finished.notify_all();
+    }
 }

@@ -7,7 +7,6 @@
 
 # pylint: disable=unicode-builtin
 
-from __future__ import print_function
 import os, sys, time, json
 from glob import glob
 if os.name == "posix":
@@ -275,6 +274,7 @@ class Settings(StateSource):
                 with ExclusiveFile(self._stateFilePath, "w") as fp:
                     json.dump(self._versionsStateBuffer, fp,
                             indent=2, separators=(",", ": "))
+                print("Saved state to: %s" % self._stateFilePath)
             except IOError as e:
                 print("Could not save state file: " + str(e), file=sys.stderr)
 

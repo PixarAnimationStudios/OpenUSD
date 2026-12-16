@@ -9,6 +9,8 @@
 #include "pxr/base/tf/type.h"
 #include "pxr/base/tf/registryManager.h"
 
+#include <utility>
+
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_REGISTRY_FUNCTION(TfType)
@@ -16,6 +18,8 @@ TF_REGISTRY_FUNCTION(TfType)
     TfType::Define< UsdValidationNotice::DidRegisterValidator,
                     TfType::Bases<TfNotice> >();
     TfType::Define< UsdValidationNotice::DidRegisterValidatorSuite,
+                    TfType::Bases<TfNotice> >();
+    TfType::Define< UsdValidationNotice::DidRegisterPluginValidatorMetadata,
                     TfType::Bases<TfNotice> >();
 }
 
@@ -36,6 +40,17 @@ UsdValidationNotice::DidRegisterValidatorSuite::DidRegisterValidatorSuite(
 }
 
 UsdValidationNotice::DidRegisterValidatorSuite::~DidRegisterValidatorSuite()
+{
+}
+
+UsdValidationNotice::DidRegisterPluginValidatorMetadata::
+    DidRegisterPluginValidatorMetadata(TfTokenVector validatorNames)
+    : _validatorNames(std::move(validatorNames))
+{
+}
+
+UsdValidationNotice::DidRegisterPluginValidatorMetadata::
+    ~DidRegisterPluginValidatorMetadata()
 {
 }
 

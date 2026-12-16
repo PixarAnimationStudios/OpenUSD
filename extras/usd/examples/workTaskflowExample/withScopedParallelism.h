@@ -7,46 +7,26 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SCOPED_PARALLELISM_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SCOPED_PARALLELISM_H
 
-#include "workTaskflowExample/executorStack.h"
+#include "workTaskflowExample/executor.h"
+#include "workTaskflowExample/threadLimits.h"
 
-#include <taskflow/taskflow.hpp> 
-#include <type_traits>
+#include <utility>
 
 /// Implements WorkWithScopedParallelism
 template <class Fn>
 auto
 WorkImpl_WithScopedParallelism(Fn &&fn)
 {
-    tf::Taskflow taskflow;
-    tf::Executor executor(4);
-    // tf::Executor's cannot steal work from each other so in order to
-    // implement ScopedParallelism we create a new Executor and push it ontop
-    // of a thread_local executor stack. All dispatched tasks will be spawned
-    // from the top most executor, ensuring that nested scopings are respected. 
-    // Right before we leave the scope, the executor is popped from the stack
-    // and deleted.
-    WorkTaskflow_Executor *w = new WorkTaskflow_Executor(&executor);
-    if constexpr (!std::is_same<void,std::result_of_t<Fn(void)>>::value) {
-        std::result_of_t<Fn(void)>  result;
-        try{
-            result = fn();
-        }
-        catch( std::exception& e) {
-            std::cout << "Exception raised: " << e.what() << std::endl;
-        }            
-        executor.wait_for_all();
-        delete w;
-        return result;
-    } else {
-        try {
-            fn();
-        } catch( std::exception& e) {
-            std::cout << "Exception raised: " << e.what() << std::endl;
-        }
-        executor.wait_for_all();
-        delete w;
-        return;
+    // When executing serially, dispatchers run their tasks in Wait() on the
+    // calling thread, so there is no other work to isolate from.
+    if (WorkImpl_GetConcurrencyLimit() == 1) {
+        return std::forward<Fn>(fn)();
     }
+
+    // Work that fn starts runs on the scoped executor, isolated from other
+    // work.  Its destructor waits for that work, whether fn returns or throws.
+    WorkTaskflow_ScopedExecutor scopedExecutor;
+    return std::forward<Fn>(fn)();
 }
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SCOPED_PARALLELISM_H

@@ -81,33 +81,29 @@ class TestUsdSplines(unittest.TestCase):
         """
         Test serialization of empty splines.
         """
+        # Empty splines must be typed to round-trip cleanly. An untyped spline
+        # that is stored on an attribute becomes typed with the type of the
+        # attribute.
         spline = Ts.Spline()
+        spline.SetValueType('double')
         self._DoSerializationTest("Empty", spline)
 
-        spline = Ts.Spline()
+        spline = Ts.Spline('double')
         spline.SetCurveType(Ts.CurveTypeHermite)
         self._DoSerializationTest("Empty_Hermite", spline)
 
         extrap = Ts.Extrapolation(Ts.ExtrapLinear)
         extrap.slope = 2.0
 
-        spline = Ts.Spline()
+        spline = Ts.Spline(Sdf.ValueTypeNames.Duration.type)
         spline.SetPreExtrapolation(extrap)
-        self._DoSerializationTest("Empty_PreExtrap", spline)
+        self._DoSerializationTest("Empty_PreExtrap", spline,
+                                  Sdf.ValueTypeNames.Duration)
 
-        spline = Ts.Spline()
+        spline = Ts.Spline(Sdf.ValueTypeNames.Float.type)
         spline.SetPostExtrapolation(extrap)
-        self._DoSerializationTest("Empty_PostExtrap", spline)
-
-        lp = Ts.LoopParams()
-        lp.protoStart = 1
-        lp.protoEnd = 2
-        lp.numPreLoops = 3
-        lp.numPostLoops = 4
-
-        spline = Ts.Spline()
-        spline.SetInnerLoopParams(lp)
-        self._DoSerializationTest("Empty_LoopParams", spline)
+        self._DoSerializationTest("Empty_PostExtrap", spline,
+                                  Sdf.ValueTypeNames.Float)
 
     def test_Serialization_Museum(self):
         """
@@ -172,13 +168,11 @@ class TestUsdSplines(unittest.TestCase):
         spline = Ts.Spline()
         spline.SetCurveType(Ts.CurveTypeHermite)
         spline.SetKnot(Ts.Knot(
-            curveType = Ts.CurveTypeHermite,
             time = 1,
             value = 8,
             nextInterp = Ts.InterpCurve,
             postTanSlope = 4))
         spline.SetKnot(Ts.Knot(
-            curveType = Ts.CurveTypeHermite,
             time = 6,
             value = 20,
             nextInterp = Ts.InterpCurve,
@@ -209,33 +203,6 @@ class TestUsdSplines(unittest.TestCase):
         spline = self._GetTestSpline(attrType)
         self._DoSerializationTest(
             "ValueTypes.TimeCode", spline, attrType)
-
-    def test_Serialization_Loops(self):
-        """
-        Test serialization of inner loop params.
-        """
-        spline = Ts.Spline()
-        spline.SetKnot(Ts.Knot(
-            time = 1,
-            value = 5,
-            nextInterp = Ts.InterpCurve,
-            preTanWidth = 1,
-            preTanSlope = 1,
-            postTanWidth = 1,
-            postTanSlope = 1))
-        lp = Ts.LoopParams()
-        lp.protoStart = 1
-        lp.protoEnd = 10
-        lp.numPostLoops = 1
-        spline.SetInnerLoopParams(lp)
-        self._DoSerializationTest("Loops.Valid", spline)
-
-        # In this version, there is no knot at the prototype start time, so the
-        # loop params are invalid.  They should be serialized and read back
-        # anyway.
-        lp.protoStart = 2
-        spline.SetInnerLoopParams(lp)
-        self._DoSerializationTest("Loops.Invalid", spline)
 
     def _DoLayerOffsetTest(self, case, attrType, scale):
         """

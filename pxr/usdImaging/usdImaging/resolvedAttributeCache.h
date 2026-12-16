@@ -23,6 +23,7 @@
 
 #include <tbb/concurrent_unordered_map.h>
 #include <functional>
+#include <limits>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -905,12 +906,42 @@ struct UsdImaging_PointInstancerIndicesStrategy
             return v;
         }
 
+        // Validate the authored data the same way UsdGeomPointInstancer does;
+        // on invalid data return no instances rather than index out of bounds.
+        // Instance indices are stored as int.
+        if (protoIndices.size() > size_t(std::numeric_limits<int>::max())) {
+            TF_WARN("%s -- too many instances [%zu]; the hydra maximum is %d",
+                    prim.GetPath().GetText(), protoIndices.size(),
+                    std::numeric_limits<int>::max());
+            return v;
+        }
+
         std::vector<bool> mask = pi.ComputeMaskAtTime(time);
+        if (!mask.empty() && mask.size() != protoIndices.size()) {
+            TF_WARN("%s -- mask.size() [%zu] != protoIndices.size() [%zu]",
+                    prim.GetPath().GetText(), mask.size(),
+                    protoIndices.size());
+            return v;
+        }
 
+        SdfPathVector protoPaths;
+        pi.GetPrototypesRel().GetTargets(&protoPaths);
+        const size_t numProtos = protoPaths.size();
+
+        // The bounds check is fused into the loop to avoid an extra pass over
+        // the (potentially very large) array.
         for (size_t instanceId = 0; instanceId < protoIndices.size(); ++instanceId) {
-            size_t protoIndex = protoIndices.AsConst()[instanceId];
+            const int protoIndex = protoIndices.AsConst()[instanceId];
 
-            if (protoIndex >= v.size()) {
+            // The cast catches both negative values and values >= numProtos.
+            if (size_t(protoIndex) >= numProtos) {
+                TF_WARN("%s -- invalid prototype index: %d. "
+                        "Should be in [0, %zu)",
+                        prim.GetPath().GetText(), protoIndex, numProtos);
+                return value_type();
+            }
+
+            if (size_t(protoIndex) >= v.size()) {
                 v.resize(protoIndex + 1);
             }
 
@@ -1007,15 +1038,11 @@ struct UsdImaging_CoordSysBindingStrategy
             }
         };
 
-        // XXX: Make sure to update the following code when
-        // UsdShadeCoordSysAPI's old non-applied mode is completely removed.
-        UsdShadeCoordSysAPI coordSysAPI = UsdShadeCoordSysAPI(prim, 
-                TfToken("noop"));
-        bool hasLocalBindings = coordSysAPI.HasLocalBindings();
-        UsdBindingVec localBindings = coordSysAPI.GetLocalBindings();
+        const UsdBindingVec localBindings =
+            UsdShadeCoordSysAPI::GetLocalBindingsForPrim(prim);
 
-        //Merge any local bindings.
-        if (hasLocalBindings && !localBindings.empty()) {
+        // Merge any local bindings.
+        if (!localBindings.empty()) {
             SdfPathVector hdIds;
             UsdBindingVec usdBindings;
             if (v.idVecPtr) {

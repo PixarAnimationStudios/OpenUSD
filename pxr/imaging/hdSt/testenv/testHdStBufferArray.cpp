@@ -8,7 +8,11 @@
 #include "pxr/imaging/hdSt/unitTestHelper.h"
 
 #include "pxr/imaging/hd/drawingCoord.h"
+#include "pxr/imaging/hdSt/bufferArrayRange.h"
+#include "pxr/imaging/hdSt/bufferResource.h"
 #include "pxr/imaging/hdSt/resourceRegistry.h"
+#include "pxr/imaging/hgi/capabilities.h"
+#include "pxr/imaging/hgi/hgi.h"
 #include "pxr/imaging/hd/renderIndex.h"
 #include "pxr/imaging/hd/perfLog.h"
 #include "pxr/imaging/hd/tokens.h"
@@ -20,6 +24,7 @@
 #include "pxr/base/tf/iterator.h"
 #include "pxr/base/gf/vec3f.h"
 
+#include <algorithm>
 #include <iostream>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -328,6 +333,86 @@ BarShareTest(HdSt_TestDriver & driver)
     TF_VERIFY(perfLog.GetCounter(HdPerfTokens->bufferArrayRangeContainerResized) == 3);
 }
 
+// Ranges allocated with the align ranges usage must start at an offset that is
+// a multiple of the device's offset alignment, for both interleaved and
+// non-interleaved (striped) buffer arrays, even when they are aggregated.
+static void
+RangeAlignmentTest(HdSt_TestDriver & driver)
+{
+    HdUnitTestDelegate &delegate = driver.GetDelegate();
+    HdStResourceRegistrySharedPtr const& registry =
+        std::static_pointer_cast<HdStResourceRegistry>(
+        delegate.GetRenderIndex().GetResourceRegistry());
+
+    const size_t alignment = registry->GetHgi()->GetCapabilities()->
+        GetShaderStorageBufferOffsetAlignment();
+
+    const HdBufferArrayUsageHint usage =
+        HdBufferArrayUsageHintBitsStorage |
+        HdBufferArrayUsageHintBitsAlignRanges;
+
+    // Ranges of different sizes (sizes that don't line up with the alignment
+    // of the element size).
+    const int sizes[] = { 3, 5, 1, 7, 4 };
+    std::vector<HdBufferArrayRangeSharedPtr> interleaved, striped;
+    std::vector<VtVec3fArray> expectedPoints;
+    for (int size : sizes) {
+        VtVec3fArray points(size);
+        VtFloatArray weights(size);
+        for (int i = 0; i < size; ++i) {
+            points[i] = GfVec3f(size, i, size * 10 + i);
+            weights[i] = float(size) + 0.25f * i;
+        }
+        expectedPoints.push_back(points);
+
+        for (bool isInterleaved : { true, false }) {
+            HdBufferSourceSharedPtrVector sources = {
+                std::make_shared<HdVtBufferSource>(
+                    HdTokens->points, VtValue(points)),
+                std::make_shared<HdVtBufferSource>(
+                    TfToken("weights"), VtValue(weights)) };
+            HdBufferSpecVector specs;
+            HdBufferSpec::GetBufferSpecs(sources, &specs);
+            HdBufferArrayRangeSharedPtr range = isInterleaved
+                ? registry->AllocateShaderStorageBufferArrayRange(
+                      HdTokens->primvar, specs, usage)
+                : registry->AllocateNonUniformBufferArrayRange(
+                      HdTokens->primvar, specs, usage);
+            registry->AddSources(range, std::move(sources));
+            (isInterleaved ? interleaved : striped).push_back(range);
+        }
+    }
+    registry->Commit();
+
+    // The ranges must have been aggregated, or the test doesn't test much.
+    auto firstBuffer = [](HdBufferArrayRangeSharedPtr const &r) {
+        return std::static_pointer_cast<HdStBufferArrayRange>(r)->
+            GetResources().front().second->GetHandle();
+    };
+    TF_VERIFY(firstBuffer(interleaved.front()) ==
+              firstBuffer(interleaved.back()));
+    TF_VERIFY(firstBuffer(striped.front()) == firstBuffer(striped.back()));
+
+    for (size_t i = 0; i < interleaved.size(); ++i) {
+        for (HdBufferArrayRangeSharedPtr const & range :
+                 { interleaved[i], striped[i] }) {
+            // Data is intact (the alignment padding doesn't shift data).
+            TF_VERIFY(expectedPoints[i] == range->ReadData(HdTokens->points));
+
+            // Every buffer of the range starts at an aligned offset.
+            HdStBufferArrayRangeSharedPtr stRange =
+                std::static_pointer_cast<HdStBufferArrayRange>(range);
+            for (auto const & res : stRange->GetResources()) {
+                const size_t rangeStart = stRange->GetByteOffset(res.first);
+                TF_VERIFY(alignment == 0 || rangeStart % alignment == 0,
+                          "range %zu of '%s' starts at byte %zu, which isn't "
+                          "a multiple of %zu", i, res.first.GetText(),
+                          rangeStart, alignment);
+            }
+        }
+    }
+}
+
 int main()
 {
     GarchGLDebugWindow window("Hd Test", 512, 512);
@@ -345,6 +430,8 @@ int main()
     MergeTest(driver);
 
     BarShareTest(driver);
+
+    RangeAlignmentTest(driver);
 
     if (mark.IsClean()) {
         std::cout << "OK" << std::endl;

@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// have interpolation metadata.  It's common for authored widths and normals
 /// to have constant or varying interpolation.
 ///
-class UsdGeomPoints : public UsdGeomPointBased
+class USDGEOM_API_TYPE UsdGeomPoints
+    : public UsdGeomPointBased
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

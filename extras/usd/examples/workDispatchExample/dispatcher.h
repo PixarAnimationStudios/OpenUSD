@@ -7,17 +7,24 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DISPATCHER_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DISPATCHER_H
 
-#include <dispatch/dispatch.h>
 #include "workDispatchExample/api.h"
 
-#include <functional>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
+/// Implements WorkDispatcher
+///
+/// The dispatcher keeps its own list of tasks that have not started.  For each
+/// task, Run() posts a job to libdispatch's global queue that runs one task
+/// from the list, if any remain.  Wait() runs tasks from the list on the
+/// calling thread, and blocks only for tasks that are already running
+/// elsewhere.  So Wait() never depends on libdispatch providing another thread,
+/// which it may not do promptly when its threads are blocked, and never runs
+/// another dispatcher's tasks.
 class WorkImpl_Dispatcher
 {
 public:
-
     /// Construct a new dispatcher.
     WORK_DISPATCH_EXAMPLE_API
     WorkImpl_Dispatcher();
@@ -31,56 +38,50 @@ public:
 
     template <class Callable>
     inline void Run(Callable &&c) {
-        __block _InvokerTaskWrapper<
-                    typename std::remove_reference<Callable>::type> task = 
-        _InvokerTaskWrapper<typename std::remove_reference<Callable>::type>
-                    (std::forward<Callable>(c));
-        
-        dispatch_group_async(_group, _queue, ^{
-            task();});
+        using Fn = std::decay_t<Callable>;
+        _Run({ &_InvokeAndDestroy<Fn>, new Fn(std::forward<Callable>(c)) });
     }
 
+    // Clear any exception thrown by a task and the cancellation state.
     WORK_DISPATCH_EXAMPLE_API
     void Reset();
 
-    /// Block until the work started by Run() completes.
+    // Block until the work started by Run() completes.  If a task threw,
+    // rethrow its exception.
     WORK_DISPATCH_EXAMPLE_API
     void Wait();
 
-    /// Cancel remaining work and return immediately.
-    ///
-    /// Calling this function affects task that are being run directly
-    /// by this dispatcher. If any of these tasks are using their own
-    /// dispatchers to run tasks, these dispatchers will not be affected
-    /// and these tasks will run to completion, unless they are also
-    /// explicitly cancelled.
-    ///
-    /// This call does not block.  Call Wait() after Cancel() to wait for
-    /// pending tasks to complete.
+    // Implements WorkDispatcher::Cancel()
     WORK_DISPATCH_EXAMPLE_API
     void Cancel();
 
-    template <class Fn>
-    struct _InvokerTaskWrapper {
-        explicit _InvokerTaskWrapper(Fn &&fn) 
-            : _fn(std::make_shared<Fn>(std::move(fn))) {};
-        explicit _InvokerTaskWrapper(Fn const &fn) 
-            : _fn(std::make_shared<Fn>(fn)) {};
-
-        _InvokerTaskWrapper(_InvokerTaskWrapper &&other) = default;
-        _InvokerTaskWrapper(const _InvokerTaskWrapper &other) = default;
-
-        void operator()() const {
-            (*_fn)(); 
-        }
-    private:
-        std::shared_ptr<Fn> _fn;
+private:
+    // A type-erased task: invoke(fn, run) invokes the callable fn if run is
+    // true, then destroys it.
+    struct _Task {
+        void (*invoke)(void *fn, bool run);
+        void *fn;
     };
-    dispatch_group_t _group;
-    dispatch_queue_t _queue;
-    
-};
 
-///////////////////////////////////////////////////////////////////////////////
+    // State shared with the jobs that Run() posts, which may outlive the
+    // dispatcher.
+    struct _Core;
+
+    template <class Fn>
+    static void _InvokeAndDestroy(void *fn, bool run) {
+        const std::unique_ptr<Fn> f(static_cast<Fn *>(fn));
+        if (run) {
+            (*f)();
+        }
+    }
+
+    WORK_DISPATCH_EXAMPLE_API
+    void _Run(_Task task);
+
+    // Drop a reference to core, and destroy it if that was the last one.
+    static void _Release(_Core *core);
+
+    _Core *_core;
+};
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_DISPATCHER_H

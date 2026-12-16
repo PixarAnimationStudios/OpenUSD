@@ -18,11 +18,47 @@
 #include "pxr/base/tf/diagnosticTransport.h"
 #include "pxr/base/tf/mallocTag.h"
 
+#include <tbb/concurrent_vector.h>
+
 #include <functional>
 #include <type_traits>
 #include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
+
+using Work_DiagnosticTransports = tbb::concurrent_vector<TfDiagnosticTransport>;
+
+// Move the diagnostics in \p trap to a new entry in \p diagnostics.  This is
+// out of line to keep Work_InvokeAndTransportDiagnostics() small enough to
+// inline into the task.
+WORK_API void
+Work_TransportDiagnostics(
+    TfDiagnosticTrap *trap, Work_DiagnosticTransports *diagnostics);
+
+// Invoke \p fn with \p args while a TfDiagnosticTrap is active, then move any
+// diagnostics it issued to a new entry in \p diagnostics.  This happens whether
+// \p fn returns or throws, so that diagnostics from a throwing task are
+// delivered to the waiting thread along with the others.
+template <class Fn, class ... Args>
+inline void
+Work_InvokeAndTransportDiagnostics(
+    Work_DiagnosticTransports *diagnostics, Fn &fn, Args&&... args)
+{
+    TfDiagnosticTrap trap;
+    const auto transport = [&trap, diagnostics]() {
+        if (!trap.IsClean()) {
+            Work_TransportDiagnostics(&trap, diagnostics);
+        }
+    };
+    try {
+        fn(std::forward<Args>(args)...);
+    }
+    catch (...) {
+        transport();
+        throw;
+    }
+    transport();
+}
 
 // The Work_Dispatcher interface, specialized with a dispatcher impl template
 // argument.
@@ -37,6 +73,10 @@ protected:
 
 public:
     /// Wait() for any pending tasks to complete, then destroy the dispatcher.
+    ///
+    /// The destructor cannot propagate exceptions.  If a task threw and no call
+    /// to Wait() has rethrown the exception, std::terminate() is called.  Call
+    /// Wait() before destruction to observe exceptions.
     WORK_API ~Work_Dispatcher() noexcept;
 
     Work_Dispatcher(Work_Dispatcher const &) = delete;
@@ -84,6 +124,10 @@ public:
 #endif // doxygen
 
     /// Block until the work started by Run() completes.
+    ///
+    /// If any task threw an exception, rethrow one of them after the work
+    /// completes; other tasks may have been skipped.  The dispatcher remains
+    /// usable afterward.  See \ref work_Exceptions.
     WORK_API void Wait();
 
     /// Cancel remaining work and return immediately.
@@ -103,7 +147,7 @@ public:
     WORK_API bool IsCancelled() const;
 
 private:
-    typedef tbb::concurrent_vector<TfDiagnosticTransport> _DiagnosticTransports;
+    using _DiagnosticTransports = Work_DiagnosticTransports;
 
     // Function invoker helper that wraps the invocation with a DiagnosticTrap
     // so we can transmit diagnostics that occur back to the thread that calls
@@ -124,11 +168,7 @@ private:
         _InvokerTask &operator=(const _InvokerTask &other) = delete;
 
         void operator()() const {
-            TfDiagnosticTrap trap;
-            _fn();
-            if (!trap.IsClean()) {
-                Work_Dispatcher::_TransportDiagnostics(&trap, _diagnostics);
-            }
+            Work_InvokeAndTransportDiagnostics(_diagnostics, _fn);
         }
     private:
         Fn _fn;
@@ -161,24 +201,14 @@ private:
         operator=(const _MallocTagsInvokerTask &other) = delete;
 
         void operator()() const {
-            TfDiagnosticTrap trap;
             TfMallocTag::StackOverride ovr(_mallocTagStack);
-            _fn();
-            if (!trap.IsClean()) {
-                Work_Dispatcher::_TransportDiagnostics(&trap, _diagnostics);
-            }
+            Work_InvokeAndTransportDiagnostics(_diagnostics, _fn);
         }
     private:
         Fn _fn;
         _DiagnosticTransports *_diagnostics;
         TfMallocTag::StackState _mallocTagStack;
     };
-
-    // Helper function that removes diagnostics from \p trap and stores them in
-    // a new entry in \p diagnostics.
-    WORK_API static void
-    _TransportDiagnostics(TfDiagnosticTrap *trap,
-                          _DiagnosticTransports *diagnostics);
 
     // WorkDispatcher implementation
     Impl _dispatcher;
@@ -222,6 +252,8 @@ private:
 ///
 /// Additionally, Wait() must never be called by a task added by Run(), since
 /// that task could never complete.
+///
+/// If a task throws, Wait() rethrows the exception.  See \ref work_Exceptions.
 ///
 class WorkDispatcher 
     : public Work_Dispatcher<PXR_WORK_IMPL_NS::WorkImpl_Dispatcher>

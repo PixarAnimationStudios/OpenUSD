@@ -7,6 +7,8 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SORT_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SORT_H
 
+#include "workTaskflowExample/executor.h"
+
 #include <taskflow/taskflow.hpp> 
 #include <taskflow/algorithm/sort.hpp>
 
@@ -16,9 +18,8 @@ void
 WorkImpl_ParallelSort(C* container)
 {
     tf::Taskflow taskflow;
-    tf::Executor executor;
-    tf::Task sort = taskflow.sort(container->begin(), container->end());
-    executor.run(taskflow).wait();
+    taskflow.sort(container->begin(), container->end());
+    WorkTaskflow_RunAndWait(taskflow);
 }
 
 /// Implements WorkParallelSort with a custom comparison functor.
@@ -27,9 +28,8 @@ void
 WorkImpl_ParallelSort(C* container, const Compare& comp)
 {
     tf::Taskflow taskflow;
-    tf::Executor executor;
-    tf::Task sort = taskflow.sort(container->begin(), container->end(), comp);
-    executor.run(taskflow).wait();
+    taskflow.sort(container->begin(), container->end(), comp);
+    WorkTaskflow_RunAndWait(taskflow);
 }
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_SORT_H

@@ -6,15 +6,15 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
-#include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/staticTokens.h"
 #include "pxr/exec/exec/builtinComputations.h"
 #include "pxr/exec/exec/computationBuilders.h"
@@ -56,23 +56,13 @@ TF_DEFINE_PRIVATE_TOKENS(
     (customRel2)
 );
 
-static void
-ConfigureTestPlugin()
-{
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-
-    TF_AXIOM(testPlugins.size() == 1);
-    TF_AXIOM(testPlugins[0]->GetName() == "testExecUsdRecompilation");
-}
-
 static int
 CommonComputationCallback(const VdfContext &ctx)
 {
     return 42;
 }
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdRecompilationCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // A computation that depends on customAttr only.
     self.PrimComputation(_tokens->computeUsingCustomAttr)
@@ -181,7 +171,7 @@ static void
 TestRecompileDisconnectedAttributeInput(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
 
@@ -219,7 +209,7 @@ TestRecompileDisconnectedAttributeInput(Fixture &fixture)
     const SdfLayerHandle layer = fixture.GetStage()->GetRootLayer();
     TF_AXIOM(layer);
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
     system.PrepareRequest(request);
@@ -239,7 +229,7 @@ static void
 TestRecompileChangedRelationshipTargets(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             add rel customRel = [</Prim.forwardingRel>, </C.customAttr>]
             add rel forwardingRel
         }
@@ -325,7 +315,7 @@ static void
 TestRecompileAfterChangingOldRelationshipTarget(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             add rel customRel = [</X.attr>, </Y.attr>, </Z.attr>]
         }
         def Scope "X" {
@@ -393,10 +383,10 @@ static void
 TestRecompileMultipleRequests(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim1" {
+        def TestAdHocTyped "Prim1" {
             int customAttr = 10
         }
-        def CustomSchema "Prim2" {
+        def TestAdHocTyped "Prim2" {
             int customAttr = 20
         }
     )usd");
@@ -441,11 +431,11 @@ static void
 TestRecompileDeletedPrim(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim1" {
-            def CustomSchema "Prim2" {
+        def TestAdHocTyped "Prim1" {
+            def TestAdHocTyped "Prim2" {
             }
         }
-        def CustomSchema "Prim3" {
+        def TestAdHocTyped "Prim3" {
         }
     )usd");
 
@@ -469,9 +459,9 @@ TestRecompileDeletedPrim(Fixture &fixture)
     const SdfLayerHandle layer = fixture.GetStage()->GetRootLayer();
     TF_AXIOM(layer);
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim1" {
+        def TestAdHocTyped "Prim1" {
         }
-        def CustomSchema "Prim3" {
+        def TestAdHocTyped "Prim3" {
         }
     )usd");
 
@@ -490,7 +480,7 @@ static void
 TestRecompileResyncedPrim(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             int customAttr = 1
         }
     )usd");
@@ -514,7 +504,7 @@ TestRecompileResyncedPrim(Fixture &fixture)
 
     // Apply a schema to the prim. This produduces a resync event for the prim,
     // but the prim still exists.
-    prim.AddAppliedSchema(TfToken("CustomAppliedSchema"));
+    prim.AddAppliedSchema(TfToken("TestAdHocAPI"));
     fixture.GraphNetwork("TestRecompileResyncedPrim-2.dot");
     
     // Compile a new request for the same value key. This should recompile the
@@ -533,7 +523,7 @@ static void
 TestRecompileDuplicateInputNames(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             add rel customRel = [</Targets.a>]
             add rel customRel2 = [</Targets.x>]
         }
@@ -591,7 +581,7 @@ TestRecompileDuplicateInputNames(Fixture &fixture)
 
 int main()
 {
-    ConfigureTestPlugin();
+    TestExecUsdSchemasRegisterPlugin();
 
     std::vector tests {
         TestRecompileDisconnectedAttributeInput,

@@ -11,6 +11,7 @@
 #include "pxr/imaging/hgiVulkan/commandQueue.h"
 #include "pxr/imaging/hgiVulkan/computeCmds.h"
 #include "pxr/imaging/hgiVulkan/computePipeline.h"
+#include "pxr/imaging/hgiVulkan/debugTool.h"
 #include "pxr/imaging/hgiVulkan/device.h"
 #include "pxr/imaging/hgiVulkan/diagnostic.h"
 #include "pxr/imaging/hgiVulkan/garbageCollector.h"
@@ -47,6 +48,11 @@ HgiVulkan::HgiVulkan()
     , _threadId(std::this_thread::get_id())
     , _frameDepth(0)
 {
+    if (HgiVulkanIsDebugEnabled()) {
+        _debugTool = HgiVulkanDebugTool::Create(this);
+    } else {
+        _debugTool = nullptr;
+    }
 }
 
 HgiVulkan::~HgiVulkan()
@@ -60,6 +66,10 @@ HgiVulkan::~HgiVulkan()
         // Wait for all devices and perform final garbage collection.
         _device->WaitForIdle();
         _garbageCollector->PerformGarbageCollection(_device);
+    }
+
+    if (_debugTool) {
+        delete _debugTool;
     }
 
     delete _garbageCollector;
@@ -244,6 +254,7 @@ HgiVulkan::DestroyResourceBindings(HgiResourceBindingsHandle* resHandle)
     TrashObject(resHandle, GetGarbageCollector()->GetResourceBindingsList());
 }
 
+/* Multi threaded */
 HgiGraphicsPipelineHandle
 HgiVulkan::CreateGraphicsPipeline(HgiGraphicsPipelineDesc const& desc)
 {
@@ -258,6 +269,7 @@ HgiVulkan::DestroyGraphicsPipeline(HgiGraphicsPipelineHandle* pipeHandle)
     TrashObject(pipeHandle, GetGarbageCollector()->GetGraphicsPipelineList());
 }
 
+/* Multi threaded */
 HgiComputePipelineHandle
 HgiVulkan::CreateComputePipeline(HgiComputePipelineDesc const& desc)
 {
@@ -276,6 +288,12 @@ HgiVulkan::DestroyComputePipeline(HgiComputePipelineHandle* pipeHandle)
 TfToken const&
 HgiVulkan::GetAPIName() const {
     return HgiTokens->Vulkan;
+}
+
+/* Multi threaded */
+std::string
+HgiVulkan::GetDebugToolName() const {
+    return _debugTool ? _debugTool->GetName() : "";
 }
 
 /* Multi threaded */
@@ -300,6 +318,12 @@ HgiVulkan::StartFrame()
 
     if (_frameDepth++ == 0) {
         HgiVulkanBeginQueueLabel(GetPrimaryDevice(), "Full Hydra Frame");
+        if (_debugTool) {
+            _debugTool->BeginFrame();
+            if (TfDebug::IsEnabled(HGI_DEBUG_CAPTURE)) {
+                _debugTool->BeginCapture();
+            }
+        }
     }
 }
 
@@ -312,6 +336,14 @@ HgiVulkan::EndFrame()
     if (--_frameDepth == 0) {
         _EndFrameSync();
         HgiVulkanEndQueueLabel(GetPrimaryDevice());
+        if (_debugTool) {
+            _device->GetCommandQueue()->Flush(HgiSubmitWaitTypeNoWait);
+            _debugTool->EndFrame();
+            if (TfDebug::IsEnabled(HGI_DEBUG_CAPTURE)) {
+                _debugTool->EndCapture();
+                TfDebug::Disable(HGI_DEBUG_CAPTURE);
+            }
+        }
     }
 }
 

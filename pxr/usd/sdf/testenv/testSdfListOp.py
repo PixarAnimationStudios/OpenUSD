@@ -204,6 +204,21 @@ class TestSdfListOp(unittest.TestCase):
             _ExplicitItems([1,2,3]).ApplyOperations(_AddedItems([1])),
             _ExplicitItems([1,2,3]))
 
+        # An item both prepended and appended by the outer op ends up
+        # only in the composed op's appended items.
+        self.assertEqual(
+            Sdf.IntListOp.Create(prependedItems=[0], appendedItems=[0])
+                .ApplyOperations(Sdf.IntListOp()),
+            _AppendedItems([0]))
+        self.assertEqual(
+            Sdf.IntListOp.Create(prependedItems=[0,1], appendedItems=[1])
+                .ApplyOperations(_PrependedItems([2])),
+            Sdf.IntListOp.Create(prependedItems=[0,2], appendedItems=[1]))
+        # An inner prepend moved by an outer append.
+        self.assertEqual(
+            _AppendedItems([0]).ApplyOperations(_PrependedItems([0,1])),
+            Sdf.IntListOp.Create(prependedItems=[1], appendedItems=[0]))
+
         #
         # Exhaustive check of A(B(x)) == C(x), where C = A(B).
         #

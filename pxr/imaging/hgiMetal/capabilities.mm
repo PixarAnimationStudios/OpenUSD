@@ -116,6 +116,10 @@ HgiMetalCapabilities::HgiMetalCapabilities(id<MTLDevice> device)
     _maxUniformBlockSize          = 64 * 1024;
     _maxShaderStorageBlockSize    = 1 * 1024 * 1024 * 1024;
     _uniformBufferOffsetAlignment = 16;
+    // Metal buffer binding offsets must be a multiple of 4 bytes (and 256 for
+    // constant address space buffers on some devices); structs bound as
+    // storage are 16 byte aligned in the shader language, so use that.
+    _shaderStorageBufferOffsetAlignment = 16;
     _maxClipDistances             = 8;
     _pageSizeAlignment            = 4096;
     _maxSamplersPerShaderStage    = [device maxArgumentBufferSamplerCount];

@@ -11,16 +11,19 @@
 
 #if defined(PXR_STATIC)
 #   define USDSHADE_API
+#   define USDSHADE_API_TYPE
 #   define USDSHADE_API_TEMPLATE_CLASS(...)
 #   define USDSHADE_API_TEMPLATE_STRUCT(...)
 #   define USDSHADE_LOCAL
 #else
 #   if defined(USDSHADE_EXPORTS)
 #       define USDSHADE_API ARCH_EXPORT
+#       define USDSHADE_API_TYPE ARCH_EXPORT_TYPE
 #       define USDSHADE_API_TEMPLATE_CLASS(...) ARCH_EXPORT_TEMPLATE(class, __VA_ARGS__)
 #       define USDSHADE_API_TEMPLATE_STRUCT(...) ARCH_EXPORT_TEMPLATE(struct, __VA_ARGS__)
 #   else
 #       define USDSHADE_API ARCH_IMPORT
+#       define USDSHADE_API_TYPE
 #       define USDSHADE_API_TEMPLATE_CLASS(...) ARCH_IMPORT_TEMPLATE(class, __VA_ARGS__)
 #       define USDSHADE_API_TEMPLATE_STRUCT(...) ARCH_IMPORT_TEMPLATE(struct, __VA_ARGS__)
 #   endif

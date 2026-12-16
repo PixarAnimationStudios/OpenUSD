@@ -11,7 +11,8 @@
 
 #include "pxr/imaging/hd/filteringSceneIndex.h"
 
-#include <unordered_set>
+#include <optional>
+#include <unordered_map>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -25,8 +26,9 @@ TF_DECLARE_REF_PTRS(UsdImaging_PiPrototypeSceneIndex);
 /// prototype propagating scene index.
 ///
 /// It forces an empty type on prims that are under an instancer within
-/// the prototype (and this scene index could also do this for prim's
-/// under a USD "over" within the prototype in the future).
+/// the prototype. It also forces an empty type on undefined prims (that
+/// is, USD "over" or "class" prims) within the prototype and on all
+/// their descendants.
 ///
 /// It also adds an instanced by data source to all prims within the
 /// prototype whose type has not been forced to empty. It also adds
@@ -106,11 +108,12 @@ TF_DECLARE_REF_PTRS(UsdImaging_PiPrototypeSceneIndex);
 ///                  # inserting another copy.
 ///     dataSource: unchanged
 /// /MyPrototypes/MyOver
-///     primType: "" # Over prims are not drawn.
+///     primType: "" # Over and class prims are not drawn.
 ///     dataSource: unchanged
 /// /MyPrototypes/MyOver/MyOtherPrototype
-///     primType: "" # Descendants of over prims are not drawn unless
-///                  # targeted by a point instancer's prototype relationship.
+///     primType: "" # Descendants of over and class prims are not drawn
+///                  # unless targeted by a point instancer's prototype
+///                  # relationship.
 ///                  # In that case, a copy of MyOtherPrototype would be
 ///                  # inserted by the propagating scene index.
 ///     dataSource: unchanged.
@@ -148,14 +151,30 @@ protected:
 
     void _Populate();
 
-    SdfPath _instancer;
-    SdfPath _prototypeRoot;
+    // Whether the prim at the given path is an undefined prim or a
+    // descendant of an instancer or undefined prim within the prototype.
+    bool _IsUnrenderable(const SdfPath &path) const;
 
-    // Instancers and overs within the prototype.
-    // Note that this does not include instancers or overs nested
-    // under an instancer or over.
-    using _PathSet = std::unordered_set<SdfPath, SdfPath::Hash>;
-    _PathSet _instancersAndOvers;
+    const SdfPath _instancer;
+    const SdfPath _prototypeRoot;
+
+    enum class _PrimTag {
+        // Instancers make their strict descendants unrenderable.
+        Instancer,
+        // Undefined prims (whose specifier is not def) make themselves
+        // and their descendants unrenderable.
+        Undefined 
+    };
+
+    // Instancers and undefined prims within the prototype.
+    // Note that this does not include instancers or undefined prims nested
+    // under another instancer or undefined prim.
+    using _PathToPrimTag =
+        std::unordered_map<SdfPath, _PrimTag, SdfPath::Hash>;
+    _PathToPrimTag _pathToPrimTagMap;
+
+    static std::optional<_PrimTag> _ComputePrimTag(
+        const HdSceneIndexPrim &prim);
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

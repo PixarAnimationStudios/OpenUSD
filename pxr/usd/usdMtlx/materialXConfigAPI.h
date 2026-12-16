@@ -44,7 +44,8 @@ class SdfAssetPath;
 /// from prior MaterialX versions.
 /// 
 ///
-class UsdMtlxMaterialXConfigAPI : public UsdAPISchemaBase
+class USDMTLX_API_TYPE UsdMtlxMaterialXConfigAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

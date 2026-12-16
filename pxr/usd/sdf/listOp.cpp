@@ -464,88 +464,6 @@ SdfListOp<T>::ApplyOperations(ItemVector* vec, const ApplyCallback& cb) const
     vec->insert(vec->end(), result.begin(), result.end());
 }
 
-template <typename T>
-std::optional<SdfListOp<T>>
-SdfListOp<T>::ApplyOperations(const SdfListOp<T> &inner) const
-{
-    if (IsExplicit()) {
-        // Explicit list-op replaces the result entirely.
-        return *this;
-    }
-    if (GetAddedItems().empty() && GetOrderedItems().empty()) {
-        if (inner.IsExplicit()) {
-            ItemVector items = inner.GetExplicitItems();
-            ApplyOperations(&items);
-            SdfListOp<T> r;
-            r.SetExplicitItems(items);
-            return r;
-        }
-        if (inner.GetAddedItems().empty() &&
-            inner.GetOrderedItems().empty()) {
-
-             ItemVector del = inner.GetDeletedItems();
-             ItemVector pre = inner.GetPrependedItems();
-             ItemVector app = inner.GetAppendedItems();
-
-             // Apply deletes
-             for (const auto &x: GetDeletedItems()) {
-                pre.erase(std::remove(pre.begin(), pre.end(), x), pre.end());
-                app.erase(std::remove(app.begin(), app.end(), x), app.end());
-                if (std::find(del.begin(), del.end(), x) == del.end()) {
-                    del.push_back(x);
-                }
-             }
-             // Apply prepends
-             for (const auto &x: GetPrependedItems()) {
-                del.erase(std::remove(del.begin(), del.end(), x), del.end());
-                pre.erase(std::remove(pre.begin(), pre.end(), x), pre.end());
-                app.erase(std::remove(app.begin(), app.end(), x), app.end());
-             }
-             pre.insert(pre.begin(),
-                        GetPrependedItems().begin(),
-                        GetPrependedItems().end());
-             // Apply appends
-             for (const auto &x: GetAppendedItems()) {
-                del.erase(std::remove(del.begin(), del.end(), x), del.end());
-                pre.erase(std::remove(pre.begin(), pre.end(), x), pre.end());
-                app.erase(std::remove(app.begin(), app.end(), x), app.end());
-             }
-             app.insert(app.end(),
-                        GetAppendedItems().begin(),
-                        GetAppendedItems().end());
-
-            SdfListOp<T> r;
-            r.SetDeletedItems(del);
-            r.SetPrependedItems(pre);
-            r.SetAppendedItems(app);
-            return r;
-        }
-    }
-
-    // The result is not well-defined, in general.  There is no way
-    // to express the combined result as a single SdfListOp.
-    //
-    // Example for ordered items:
-    // - let A have ordered items [2,0]
-    // - let B have ordered items [0,1,2]
-    // then
-    // - A over B over [2,1  ] -> [1,2  ]
-    // - A over B over [2,1,0] -> [2,0,1]
-    // and there is no way to express the relative order dependency
-    // between 1 and 2.
-    //
-    // Example for added items:
-    // - let A have added items [0]
-    // - let B have appended items [1] 
-    // then
-    // - A over B over [   ] -> [1,0]
-    // - A over B over [0,1] -> [0,1]
-    // and there is no way to express the relative order dependency
-    // between 0 and 1.
-    //
-    return std::optional<SdfListOp<T>>();
-}
-
 template <class ItemType, class ListType, class MapType>
 static inline
 void _InsertIfUnique(const ItemType& item, ListType* result, MapType* search)
@@ -577,6 +495,114 @@ void _RemoveIfPresent(const ItemType& item, ListType* result, MapType* search)
         result->erase(j->second);
         search->erase(j);
     }
+}
+
+template <typename T>
+std::optional<SdfListOp<T>>
+SdfListOp<T>::ApplyOperations(const SdfListOp<T> &inner) const
+{
+    TRACE_FUNCTION();
+    if (IsExplicit()) {
+        // Explicit list-op replaces the result entirely.
+        return *this;
+    }
+    if (GetAddedItems().empty() && GetOrderedItems().empty()) {
+        if (inner.IsExplicit()) {
+            ItemVector items = inner.GetExplicitItems();
+            ApplyOperations(&items);
+            SdfListOp<T> r;
+            r.SetExplicitItems(items);
+            return r;
+        }
+        if (inner.GetAddedItems().empty() &&
+            inner.GetOrderedItems().empty()) {
+
+            auto buildList = [](const ItemVector &items,
+                                _ApplyList *list, _ApplyMap *search) {
+                list->insert(list->end(), items.begin(), items.end());
+                for (typename _ApplyList::iterator i = list->begin();
+                     i != list->end(); ++i) {
+                    (*search)[*i] = i;
+                }
+            };
+
+            // Make a map of keys to list iterators for each of the item 
+            // vectors. This avoids O(n) searches within O(n) loops below.
+            _ApplyList finalDel, finalPre, finalApp;
+            _ApplyMap searchDel, searchPre, searchApp;
+            buildList(inner.GetDeletedItems(), &finalDel, &searchDel);
+            buildList(inner.GetPrependedItems(), &finalPre, &searchPre);
+            buildList(inner.GetAppendedItems(), &finalApp, &searchApp);
+
+            // Apply deletes
+            for (const auto &x: GetDeletedItems()) {
+                _RemoveIfPresent(x, &finalPre, &searchPre);
+                _RemoveIfPresent(x, &finalApp, &searchApp);
+                _InsertIfUnique(x, &finalDel, &searchDel);
+            }
+
+            // Apply prepends
+            for (const auto &x: GetPrependedItems()) {
+                _RemoveIfPresent(x, &finalDel, &searchDel);
+                _RemoveIfPresent(x, &finalPre, &searchPre);
+                _RemoveIfPresent(x, &finalApp, &searchApp);
+            }
+            // Update the prepended items, making sure to update the map as well
+            // as it may be used below.
+            const auto pos = finalPre.begin();
+            for (const auto &x : GetPrependedItems()) {
+                searchPre[x] = finalPre.insert(pos, x);
+            }
+
+            // Apply appends
+            for (const auto &x: GetAppendedItems()) {
+                _RemoveIfPresent(x, &finalDel, &searchDel);
+                _RemoveIfPresent(x, &finalPre, &searchPre);
+                _RemoveIfPresent(x, &finalApp, &searchApp);
+            }
+            // Here we only update the appended items list, not the map, since 
+            // nothing afterwards uses it.
+            finalApp.insert(finalApp.end(),
+                    GetAppendedItems().begin(),
+                    GetAppendedItems().end());
+
+            // Set and return the result
+            SdfListOp<T> r;
+            r.SetDeletedItems(std::vector(
+                std::make_move_iterator(finalDel.begin()),
+                std::make_move_iterator(finalDel.end())));
+            r.SetPrependedItems(std::vector(
+                std::make_move_iterator(finalPre.begin()),
+                std::make_move_iterator(finalPre.end())));
+            r.SetAppendedItems(std::vector(
+                std::make_move_iterator(finalApp.begin()),
+                std::make_move_iterator(finalApp.end())));
+            return r;
+        }
+    }
+
+    // The result is not well-defined, in general.  There is no way
+    // to express the combined result as a single SdfListOp.
+    //
+    // Example for ordered items:
+    // - let A have ordered items [2,0]
+    // - let B have ordered items [0,1,2]
+    // then
+    // - A over B over [2,1  ] -> [1,2  ]
+    // - A over B over [2,1,0] -> [2,0,1]
+    // and there is no way to express the relative order dependency
+    // between 1 and 2.
+    //
+    // Example for added items:
+    // - let A have added items [0]
+    // - let B have appended items [1] 
+    // then
+    // - A over B over [   ] -> [1,0]
+    // - A over B over [0,1] -> [0,1]
+    // and there is no way to express the relative order dependency
+    // between 0 and 1.
+    //
+    return std::optional<SdfListOp<T>>();
 }
 
 template <class T>

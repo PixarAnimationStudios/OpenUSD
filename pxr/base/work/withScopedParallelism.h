@@ -16,6 +16,7 @@
 #include "pxr/base/tf/pyLock.h"
 
 
+#include <type_traits>
 #include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -95,6 +96,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// ensures the GIL is released before invoking \p fn.  If this function
 /// released the GIL, it reacquires it before returning.
 ///
+/// If \p fn throws, the exception propagates to the caller.
+///
 template <class Fn>
 auto
 WorkWithScopedParallelism(Fn &&fn, bool dropPythonGIL=true)
@@ -114,14 +117,49 @@ WorkWithScopedParallelism(Fn &&fn, bool dropPythonGIL=true)
 /// before the scoped parallelism ends, call WorkDispatcher::Wait() on the
 /// dispatcher instance.  The \p dropPythonGIL argument has the same meaning as
 /// it does for WorkWithScopedParallelism().
+///
+/// If \p fn throws, wait for the dispatcher's tasks, then propagate \p fn 's
+/// exception, discarding any thrown by the tasks.  Otherwise, if a task throws,
+/// propagate its exception.  See \ref work_Exceptions.
 template <class Fn>
 auto
 WorkWithScopedDispatcher(Fn &&fn, bool dropPythonGIL=true)
 {
     return WorkWithScopedParallelism([&fn]() {
         WorkDispatcher dispatcher;
-        return std::forward<Fn>(fn)(dispatcher);
-        // dispatcher's destructor invokes Wait() here.
+        // Wait() explicitly rather than in the dispatcher's destructor, so that
+        // an exception thrown by a task propagates to the caller.  If \p fn
+        // itself throws, wait for the tasks and propagate \p fn's exception,
+        // discarding any that the tasks threw.
+        const auto waitAfterThrow = [&dispatcher]() {
+            try {
+                dispatcher.Wait();
+            }
+            catch (...) {
+            }
+        };
+        using Result = std::invoke_result_t<Fn, WorkDispatcher &>;
+        if constexpr (std::is_void_v<Result>) {
+            try {
+                std::forward<Fn>(fn)(dispatcher);
+            }
+            catch (...) {
+                waitAfterThrow();
+                throw;
+            }
+            dispatcher.Wait();
+        }
+        else {
+            try {
+                Result result = std::forward<Fn>(fn)(dispatcher);
+                dispatcher.Wait();
+                return result;
+            }
+            catch (...) {
+                waitAfterThrow();
+                throw;
+            }
+        }
     }, dropPythonGIL);
 }
 

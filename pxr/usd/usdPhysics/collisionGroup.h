@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// defines the members of this Collisiongroup.
 /// 
 ///
-class UsdPhysicsCollisionGroup : public UsdTyped
+class USDPHYSICS_API_TYPE UsdPhysicsCollisionGroup
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

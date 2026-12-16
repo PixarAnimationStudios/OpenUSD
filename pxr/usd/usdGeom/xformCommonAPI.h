@@ -69,7 +69,8 @@ class SdfAssetPath;
 /// SetRotate(), SetScale() and SetPivot() methods are provided by this API 
 /// to allow such sparse authoring.
 ///
-class UsdGeomXformCommonAPI : public UsdAPISchemaBase
+class USDGEOM_API_TYPE UsdGeomXformCommonAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

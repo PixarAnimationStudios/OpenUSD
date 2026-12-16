@@ -43,6 +43,12 @@ def Xform "Cameras" (
             }
         }
     }
+
+    def Camera "CameraWithPayload" (
+        prepend payload = @./Camera_payload.usda@
+    )
+    {
+    }
 }
 
 def Xform "OtherScope"

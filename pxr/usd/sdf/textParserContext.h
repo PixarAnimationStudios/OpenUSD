@@ -223,9 +223,9 @@ public:
     Sdf_ParserHelpers::Value splineTangentWidthValue;
     TsTangentAlgorithm splineTangentAlgorithm;
     std::string splineTangentIdentifier;
-    bool splineTanIsPre;
+    bool splineTanIsPre, splineLegacyLoopingValid;
     TsInterpMode splineInterp;
-    std::array<double, 5> splineLoopItem;
+    std::array<double, 5> splineLegacyLoopItem;
 
     // Working state for array edits.
     std::unique_ptr<Sdf_ParserHelpers::ArrayEditFactoryBase> arrayEditFactory;

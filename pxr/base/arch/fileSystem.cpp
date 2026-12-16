@@ -12,6 +12,7 @@
 #include "pxr/base/arch/error.h"
 #include "pxr/base/arch/export.h"
 #include "pxr/base/arch/hints.h"
+#include "pxr/base/arch/systemInfo.h"
 #include "pxr/base/arch/vsnprintf.h"
 
 #include <algorithm>
@@ -878,16 +879,39 @@ ArchGetTmpDir()
     return _TmpDir;
 }
 
+// Return the alignment required for file mapping offsets.
+static int64_t
+Arch_GetMappingGranularity()
+{
+#if defined(ARCH_OS_WINDOWS)
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return info.dwAllocationGranularity;
+#else
+    return ArchGetPageSize();
+#endif
+}
+
 void
 Arch_Unmapper::operator()(char const *mapStart) const
 {
-    void *ptr = static_cast<void *>(const_cast<char *>(mapStart));
-    if (!ptr)
+    if (!mapStart) {
         return;
+    }
+
+    // Compute the delta between the supplied map start and the previous
+    // alignment boundary. This value is used to calculate the actual mapped
+    // pointer value and length.
+    const size_t delta =
+        static_cast<size_t>(reinterpret_cast<uintptr_t>(mapStart)
+        % Arch_GetMappingGranularity());
+
+    void *ptr = static_cast<void *>(
+        const_cast<char *>(mapStart) - delta);
 #if defined(ARCH_OS_WINDOWS)
     UnmapViewOfFile(ptr);
 #else // assume POSIX
-    munmap(ptr, _length);
+    munmap(ptr, _length + delta);
 #endif
 }
 
@@ -899,37 +923,47 @@ Arch_Unmapper::operator()(char *mapStart) const
 
 template <class Mapping>
 static inline Mapping
-Arch_MapFileImpl(FILE *file, std::string *errMsg)
+Arch_MapFileRegionImpl(FILE *file,
+                       int64_t offset,
+                       size_t length,
+                       std::string *errMsg)
 {
     using PtrType = typename Mapping::pointer;
     constexpr bool isConst =
         std::is_const<typename Mapping::element_type>::value;
 
-    auto length = ArchGetFileLength(file);
-    if (length < 0)
-        return Mapping();
+    // The offset passed to the OS must be aligned, so round it down and grow
+    // the mapping to cover the difference.
+    const size_t delta =
+        static_cast<size_t>(offset % Arch_GetMappingGranularity());
+    const int64_t alignedOffset = offset - static_cast<int64_t>(delta);
+    const size_t mapLength = length + delta;
 
 #if defined(ARCH_OS_WINDOWS)
-    uint64_t unsignedLength = length;
-    DWORD maxSizeHigh = static_cast<DWORD>(unsignedLength >> 32);
-    DWORD maxSizeLow = static_cast<DWORD>(unsignedLength);
+    // The file mapping object must cover through the end of the view.
+    uint64_t maxSize = static_cast<uint64_t>(offset) + length;
+    DWORD maxSizeHigh = static_cast<DWORD>(maxSize >> 32);
+    DWORD maxSizeLow = static_cast<DWORD>(maxSize);
     HANDLE hFileMap = CreateFileMapping(
         _FileToWinHANDLE(file), NULL,
         PAGE_READONLY /* allow read-only or copy-on-write */,
         maxSizeHigh, maxSizeLow, NULL);
     if (hFileMap == NULL)
         return Mapping();
+    ULARGE_INTEGER viewOffset;
+    viewOffset.QuadPart = static_cast<uint64_t>(alignedOffset);
     auto ptr = static_cast<PtrType>(
         MapViewOfFile(hFileMap, isConst ? FILE_MAP_READ : FILE_MAP_COPY,
-                      /*offsetHigh=*/ 0, /*offsetLow=*/0, unsignedLength));
+                      viewOffset.HighPart, viewOffset.LowPart,
+                      mapLength));
     // Close the mapping handle, and return the view pointer.
     CloseHandle(hFileMap);
-    return Mapping(ptr, Arch_Unmapper(length));
+    return Mapping(ptr ? ptr + delta : nullptr, Arch_Unmapper(length));
 #else // Assume POSIX
-    auto m = mmap(nullptr, length,
+    auto m = mmap(nullptr, mapLength,
                   isConst ? PROT_READ : PROT_READ | PROT_WRITE,
-                  MAP_PRIVATE, fileno(file), 0);
-    Mapping ret(m == MAP_FAILED ? nullptr : static_cast<PtrType>(m),
+                  MAP_PRIVATE, fileno(file), alignedOffset);
+    Mapping ret(m == MAP_FAILED ? nullptr : static_cast<PtrType>(m) + delta,
                 Arch_Unmapper(length));
     if (!ret && errMsg) {
         int err = errno;
@@ -946,6 +980,25 @@ Arch_MapFileImpl(FILE *file, std::string *errMsg)
 #endif
 }
 
+template <class Mapping>
+static inline Mapping
+Arch_MapFileImpl(FILE *file,
+                 std::string *errMsg)
+{
+    using PtrType = typename Mapping::pointer;
+
+    const int64_t fileLength = ArchGetFileLength(file);
+    if (fileLength < 0) {
+        if (errMsg) {
+            *errMsg = "unable to determine file length";
+        }
+
+        return Mapping();
+    }
+
+    return Arch_MapFileRegionImpl<Mapping>(file, 0, fileLength, errMsg);
+}
+
 ArchConstFileMapping
 ArchMapFileReadOnly(FILE *file, std::string *errMsg)
 {
@@ -956,6 +1009,53 @@ ArchMutableFileMapping
 ArchMapFileReadWrite(FILE *file, std::string *errMsg)
 {
     return Arch_MapFileImpl<ArchMutableFileMapping>(file, errMsg);
+}
+
+ArchConstFileMapping
+ArchMapFileReadOnlyRegion(FILE *file,
+                          int64_t offset,
+                          size_t length,
+                          std::string *errMsg)
+{
+    if (offset < 0) {
+        if (errMsg) {
+            *errMsg = "negative offset";
+        }
+        return ArchConstFileMapping();
+    }
+
+    if (length == 0) {
+        if (errMsg) {
+            *errMsg = "length should not be zero";
+        }
+        return ArchConstFileMapping();
+    }
+
+    const int64_t fileLength = ArchGetFileLength(file);
+    if (fileLength < 0) {
+        if (errMsg) {
+            *errMsg = "unable to determine file length";
+        }
+        return ArchConstFileMapping();
+    }
+
+    if (offset > fileLength) {
+        if (errMsg) {
+            *errMsg = "requested region exceeds file length";
+        }
+        return ArchConstFileMapping();
+    }
+    const uint64_t remaining = static_cast<uint64_t>(fileLength - offset);
+
+    if (length > remaining) {
+        if (errMsg) {
+            *errMsg = "requested region exceeds file length";
+        }
+        return ArchConstFileMapping();
+    }
+
+    return Arch_MapFileRegionImpl<ArchConstFileMapping>(
+        file, offset, length, errMsg);
 }
 
 namespace
@@ -993,6 +1093,24 @@ ArchConstFileMapping
 ArchMapFileReadOnly(std::string const& path, std::string *errMsg)
 {
     return Arch_MapFileImpl<ArchConstFileMapping>(path, errMsg);
+}
+
+ArchConstFileMapping
+ArchMapFileReadOnlyRegion(std::string const& path,
+                          int64_t offset,
+                          size_t length,
+                          std::string *errMsg)
+{
+    _UniqueFILE f(ArchOpenFile(path.c_str(), "rb"));
+    if (!f) {
+        if (errMsg) {
+            *errMsg = ArchStrerror();
+        }
+        return ArchConstFileMapping();
+    }
+
+    return ArchMapFileReadOnlyRegion(
+        f.get(), offset, length, errMsg);
 }
 
 ArchMutableFileMapping

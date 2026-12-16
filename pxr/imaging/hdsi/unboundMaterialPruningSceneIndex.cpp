@@ -18,6 +18,7 @@
 #include "tbb/concurrent_vector.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -188,11 +189,13 @@ HdsiUnboundMaterialPruningSceneIndex::_PrimsAdded(
         return;
     }
 
-    // Track bound materials that were previously added, but never bound ...
-    SdfPathVector newlyBoundMaterials;
+    // Track bound materials that were previously added, but never bound.
+    // Use a set to deduplicate: N meshes binding /mat/foo produce N entries
+    // in boundMaterialPaths, but we only need to re-add the material once.
+    std::unordered_set<SdfPath, SdfPath::Hash> newlyBoundMaterials;
     for (const SdfPath &boundMatPath : boundMaterialPaths) {
         if (_WasAdded(boundMatPath) && !_IsBoundMaterial(boundMatPath)) {
-            newlyBoundMaterials.push_back(boundMatPath);
+            newlyBoundMaterials.insert(boundMatPath);
         }
     }
 

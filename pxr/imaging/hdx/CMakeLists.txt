@@ -89,8 +89,6 @@ pxr_library(hdx
         shaders/outline.glslfx
         shaders/renderPass.glslfx
         shaders/renderPassColorShader.glslfx
-        shaders/renderPassColorAndSelectionShader.glslfx
-        shaders/renderPassColorWithOccludedSelectionShader.glslfx
         shaders/renderPassPickingShader.glslfx
         shaders/renderPassOitShader.glslfx
         shaders/renderPassOitOpaqueShader.glslfx
@@ -106,7 +104,7 @@ pxr_library(hdx
         overview.dox
 )
 
-if (X11_FOUND OR APPLE)
+if (X11_FOUND OR APPLE OR WIN32)
 pxr_build_test(testHdxRenderTask
     LIBRARIES
         hdx
@@ -258,11 +256,6 @@ if (${PXR_HEADLESS_TEST_MODE})
     return()
 endif()
 
-if (WIN32)
-    message(STATUS "Skipping ${PXR_PACKAGE} tests because they are currently unsupported on Windows")
-    return()
-endif()
-
 #
 # Register tests
 #
@@ -296,7 +289,6 @@ pxr_register_test(testHdxLightAndShadow
         color4.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -324,7 +316,6 @@ pxr_register_test(testHdxPickTarget
         color10_tet1_pick_prims.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG="HDX_SELECTION_SETUP HD_SELECTION_UPDATE"
 )
@@ -341,7 +332,6 @@ pxr_register_test(testHdxPickingWithReprAndRefineChanges
         color6_unselected.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 pxr_register_test(testHdxRenderTask
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdxRenderTask"
@@ -353,7 +343,6 @@ pxr_register_test(testHdxRenderTask
         color3.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -373,7 +362,6 @@ pxr_register_test(testHdxUnpickablesAsOccluders
         color3_cube0_unpickable.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
 )
 pxr_register_test(testHdxNoResourceBindings
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdxNoResourceBindings"
@@ -407,7 +395,6 @@ pxr_register_test(testHdxDrawTarget
         color1.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
     ENV
         TF_DEBUG=HD_SAFE_MODE
 )
@@ -445,7 +432,30 @@ pxr_register_test(testHdxPickAndHighlight
         color8_translucent_locate.png
     FAIL 1
     FAIL_PERCENT 1
-    PERCEPTUAL
+)
+
+# testHdxPickTransparentOccluder needs SdrGlslfxParserPlugin
+pxr_build_test(testHdxPickTransparentOccluder
+    LIBRARIES
+        hdx
+        hd
+        hdSt
+        hio
+        sdr
+        sdf
+        glf
+        garch
+        arch
+        tf
+    CPPFILES
+        unitTestUtils.cpp
+        testenv/testHdxPickTransparentOccluder.cpp
+)
+pxr_register_test(testHdxPickTransparentOccluder
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdxPickTransparentOccluder --offscreen"
+    EXPECTED_RETURN_CODE 0
+    ENV
+        TF_DEBUG="HDX_SELECTION_SETUP HD_SELECTION_UPDATE"
 )
 
 endif() # TARGET shared_libs

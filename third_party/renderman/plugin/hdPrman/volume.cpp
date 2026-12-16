@@ -98,7 +98,7 @@ _PopulateNodesFromMaterialResource(HdSceneDelegate *sceneDelegate,
 // XXX -- This is similar to _PopulateLightFilterNodes() in hdPrman/light.cpp.
 static void
 _PopulateVolumeFilterNodes(
-    const SdfPathVector &volumeFilterPaths,
+    const VtArray<SdfPath> &volumeFilterPaths,
     HdSceneDelegate *sceneDelegate,
     HdRenderParam *renderParam,
     riley::Riley *riley,
@@ -226,10 +226,10 @@ HdPrman_Volume::Sync(HdSceneDelegate *sceneDelegate,
     const SdfPath& id = GetId();
 
     bool dirtyFilters = false;
-    SdfPathVector volumeFilterPaths;
+    VtArray<SdfPath> volumeFilterPaths;
     VtValue val = sceneDelegate->GetVolumeParamValue(id, HdTokens->filters);
-    if (val.IsHolding<SdfPathVector>()) {
-        volumeFilterPaths = val.UncheckedGet<SdfPathVector>();
+    if (val.IsHolding<VtArray<SdfPath>>()) {
+        volumeFilterPaths = val.UncheckedGet<VtArray<SdfPath>>();
         // XXX -- How do we know if the actual filters changed?
         //        We will just assume they did for now.
         dirtyFilters = true;
@@ -243,7 +243,7 @@ HdPrman_Volume::Sync(HdSceneDelegate *sceneDelegate,
         riley::Riley* riley = param->AcquireRiley();
         HdRenderIndex& renderIndex = sceneDelegate->GetRenderIndex();
         HdChangeTracker& changeTracker = renderIndex.GetChangeTracker();
-    
+
         // Clear and recreate dependencies.
         if (volumeFilterPaths != _volumeFilterPaths) {
             for (const SdfPath& filterPath : _volumeFilterPaths) {
@@ -512,7 +512,9 @@ _EmitOpenVDBVolumeField(HdSceneDelegate *sceneDelegate,
                             TfToken::HashFunctor
                         >& fieldIndices,
                         TfToken& densityField,
-                        TfToken& velocityField)
+                        TfToken& velocityField,
+                        const std::unordered_map<std::string, std::string>&
+                            rawPtrNames)
 {
     HdPrman_Volume::FieldType fieldType = _DetermineOpenVDBFieldType(
         sceneDelegate, field
@@ -526,18 +528,24 @@ _EmitOpenVDBVolumeField(HdSceneDelegate *sceneDelegate,
     // Set gridGroups to be the USD fieldID
     fieldIndices[fieldName].push_back(fieldIndex);
 
+    // For "<rawptr>" sources, the volume plugin finds this field's grid by its
+    // "<name>@<ptr>" name.
+    const auto rawPtrName = rawPtrNames.find(fieldName.GetString());
+    const std::string pluginFieldName = rawPtrName != rawPtrNames.end()
+        ? rawPtrName->second : fieldName.GetString();
+
     if (fieldName == densityField) {
-        densityField = TfToken(densityField.GetString() + ":fogvolume");
+        densityField = TfToken(pluginFieldName + ":fogvolume");
     }
 
     if (fieldName == velocityField) {
         // Force type to be vector
         fieldType = HdPrman_Volume::VectorType;
-        velocityField = TfToken(velocityField.GetString() + ":fogvolume");
+        velocityField = TfToken(pluginFieldName + ":fogvolume");
     }
 
     HdPrman_Volume::DeclareFieldPrimvar(
-        primvars, RtUString(fieldName.GetText()), fieldType
+        primvars, RtUString(pluginFieldName.c_str()), fieldType
     );
 }
 
@@ -568,6 +576,9 @@ _EmitOpenVDBVolume(HdSceneDelegate *sceneDelegate,
     // This will be the first of the string args supplied to the blobbydso.
     std::string vdbSource;
 
+    // Maps each grid name to its "<name>@<ptr>" name, for "<rawptr>" sources.
+    std::unordered_map<std::string, std::string> rawPtrNames;
+
 #ifndef PXR_OPENVDB_SUPPORT_ENABLED
     vdbSource = volumeAssetPath;
 #else // PXR_OPENVDB_SUPPORT_ENABLED
@@ -586,49 +597,80 @@ _EmitOpenVDBVolume(HdSceneDelegate *sceneDelegate,
             return;
         }
 
-        // Allocate a new vector of vdb grid pointers on the heap. The contents
-        // are copied from gridVecPtr. (This copy should be fairly cheap since
-        // the elements are just shared pointers).
-        openvdb::GridPtrVec* grids = new openvdb::GridPtrVec(*gridVecPtr);
+#if _PRMANAPI_VERSION_MAJOR_ >= 28
+        // XPU doesn't support RixStorage "key:" sources, so instead pass the
+        // grids to its volume plugin by address. All grids sharing a name go in
+        // one vector, named "<name>@<ptr>", and are told apart by their "index"
+        // metadata via grid groups. The "<ownedptrvec>" source hands ownership
+        // of each vector to the volume plugin, which deletes it once read. Each
+        // grid is a shallow copy (shared tree, own metadata), since the volume
+        // plugin may rename the grids it is given.
+        const auto* renderParam = static_cast<HdPrman_RenderParam*>(
+            sceneDelegate->GetRenderIndex().GetRenderDelegate()
+                ->GetRenderParam());
+        if (renderParam && renderParam->IsXpu()) {
+            std::unordered_map<std::string, openvdb::GridPtrVec*> gridsByName;
+            for (const openvdb::GridBase::Ptr& grid : *gridVecPtr) {
+                auto& gridVec = gridsByName[grid->getName()];
+                if (!gridVec) {
+                    gridVec = new openvdb::GridPtrVec;
 
-        // Ownership of this new vector is given to RixStorage, which
-        // will take care of clean-up when rendering is complete.
-        RixContext* context = RixGetContext();
+                    std::stringstream rawPtrName;
+                    rawPtrName << grid->getName() << "@"
+                               << static_cast<void*>(gridVec);
+                    rawPtrNames.emplace(grid->getName(), rawPtrName.str());
+                }
+                gridVec->push_back(grid->copyGrid());
+            }
+
+            vdbSource = "<ownedptrvec>";
+        } else
+#endif // _PRMANAPI_VERSION_MAJOR_ >= 28
+        {
+            // Allocate a new vector of vdb grid pointers on the heap. The
+            // contents are copied from gridVecPtr. (This copy should be fairly
+            // cheap since the elements are just shared pointers).
+            openvdb::GridPtrVec* grids = new openvdb::GridPtrVec(*gridVecPtr);
+
+            // Ownership of this new vector is given to RixStorage, which
+            // will take care of clean-up when rendering is complete.
+            RixContext* context = RixGetContext();
 #if PXR_VERSION >= 2602
-        // XXX:
-        // Disable deprecation warnings for RixStorage to enable
-        // strict builds on Windows.
+            // XXX:
+            // Disable deprecation warnings for RixStorage to enable
+            // strict builds on Windows.
 ARCH_PRAGMA_PUSH
 ARCH_PRAGMA_DEPRECATED
 #endif // PXR_VERSION >= 2602
-        RixStorage* storage =
-            static_cast<RixStorage*>(context->GetRixInterface(k_RixGlobalData));
-        if (!storage) {
-            TF_WARN("Failed to access RixStorage interface.");
-            return;
+            RixStorage* storage = static_cast<RixStorage*>(
+                context->GetRixInterface(k_RixGlobalData));
+            if (!storage) {
+                TF_WARN("Failed to access RixStorage interface.");
+                return;
+            }
+
+            // Create a unique RixStorage key by combining the id
+            // and the raw pointer address of the grids vector.
+            std::stringstream stream;
+            stream << id << "@" << static_cast<void*>(grids);
+            const std::string key(stream.str());
+
+            // Store the grids vector in RixStorage.
+            // This will allow the impl_openvdb blobbydso to retrieve it.
+            storage->Lock();
+            storage->Set(RtUString(key.c_str()), grids,
+                [](RixContext* context, void* data) // clean-up function
+                {
+                    if (auto grids = static_cast<openvdb::GridPtrVec*>(data)) {
+                        grids->clear();
+                        delete grids;
+                    }
+                });
+            storage->Unlock();
+
+            // Copy key into the vdbSource string, prepended with a "key:" tag.
+            vdbSource = "key:" + key;
         }
-
-        // Create a unique RixStorage key by combining the id
-        // and the raw pointer address of the grids vector.
-        std::stringstream stream;
-        stream << id << "@" << static_cast<void*>(grids);
-        const std::string key(stream.str());
-
-        // Store the grids vector in RixStorage.
-        // This will allow the impl_openvdb blobbydso to retrieve it.
-        storage->Lock();
-        storage->Set(RtUString(key.c_str()), grids,
-            [](RixContext* context, void* data) // clean-up function
-            {
-                if (auto grids = static_cast<openvdb::GridPtrVec*>(data)) {
-                    grids->clear();
-                    delete grids;
-                }
-            });
-        storage->Unlock();
-
-        // Copy key into the vdbSource string, prepended with a "key:" tag.
-        vdbSource = "key:" + key;
     }
 #if PXR_VERSION >= 2602
 ARCH_PRAGMA_POP
@@ -655,7 +697,8 @@ ARCH_PRAGMA_POP
     std::unordered_map<TfToken, std::vector<int>, TfToken::HashFunctor> fieldIndices;
     for (HdVolumeFieldDescriptor const& field : fields)
         _EmitOpenVDBVolumeField(
-            sceneDelegate, id, field, primvars, fieldIndices, densityField, velocityField
+            sceneDelegate, id, field, primvars, fieldIndices, densityField, velocityField,
+            rawPtrNames
         );
 
     // Set JSON Arguments

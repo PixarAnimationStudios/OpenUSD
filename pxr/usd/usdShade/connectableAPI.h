@@ -61,7 +61,8 @@ class SdfAssetPath;
 /// UsdShadeInput and UsdShadeOutput.
 /// 
 ///
-class UsdShadeConnectableAPI : public UsdAPISchemaBase
+class USDSHADE_API_TYPE UsdShadeConnectableAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

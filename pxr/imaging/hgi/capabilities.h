@@ -50,6 +50,13 @@ public:
         return _uniformBufferOffsetAlignment;
     }
 
+    /// Returns the required alignment (in bytes) of the offset at which a
+    /// range of a buffer is bound as a shader storage buffer.
+    HGI_API
+    size_t GetShaderStorageBufferOffsetAlignment() const {
+        return _shaderStorageBufferOffsetAlignment;
+    }
+
     HGI_API
     size_t GetMaxClipDistances() const {
         return _maxClipDistances;
@@ -70,6 +77,7 @@ protected:
         : _maxUniformBlockSize(0)
         , _maxShaderStorageBlockSize(0)
         , _uniformBufferOffsetAlignment(0)
+        , _shaderStorageBufferOffsetAlignment(0)
         , _maxClipDistances(0)
         , _pageSizeAlignment(1)
         , _maxSamplersPerShaderStage(0)
@@ -87,6 +95,7 @@ protected:
     size_t _maxUniformBlockSize;
     size_t _maxShaderStorageBlockSize;
     size_t _uniformBufferOffsetAlignment;
+    size_t _shaderStorageBufferOffsetAlignment;
     size_t _maxClipDistances;
     size_t _pageSizeAlignment;
     size_t _maxSamplersPerShaderStage;

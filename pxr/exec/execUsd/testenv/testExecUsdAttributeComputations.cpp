@@ -6,6 +6,9 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
@@ -56,8 +59,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (rel)
 );
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdAttributeComputationsCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // An attribute computation that returns a constant string.
     self.AttributeComputation(
@@ -167,7 +169,7 @@ TestAttributeComputations()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             string attr = "my attribute value"
             string otherAttr = "sibling attribute value"
             rel rel = [</Prim.attr>, </Prim.otherAttr>, </Prim>]
@@ -304,6 +306,8 @@ TestDispatchedAttributeComputations()
 int main()
 {
     // Load test custom schemas.
+    TestExecUsdSchemasRegisterPlugin();
+
     const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
         .RegisterPlugins(TfAbsPath("resources"));
     ASSERT_EQ(testPlugins.size(), 1);

@@ -58,11 +58,19 @@ public:
     // that is valid, i.e. it is active, loaded, defined, and non-abstract (see 
     // EsfAttribute::IsValid()).
     //
-    // This computation does not currently support providers that own multiple 
-    // connections or a single connection that targets any object other than a 
-    // valid attribute. 
+    // By design, this computation should only be used to compute dataflow
+    // across a single valid connection. It should not be invoked on provider
+    // attributes with multiple valid connections.
     //
     const TfToken computeConnectedValue;
+
+    // Computes an empty value of the provider attribute's type.
+    // 
+    // This is the definition of computeValue for attributes whose connections
+    // are ambiguous: more than one connection targets a valid object, or the
+    // sole valid target is not an attribute of the same type.
+    //
+    const TfToken computeEmptyValue;
 
 private:
     Exec_PrivateBuiltinComputationTokens(

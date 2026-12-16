@@ -249,6 +249,8 @@ HgiVulkanResourceBindings::HgiVulkanResourceBindings(
         limit -= 1;
 
         TF_VERIFY(bufDesc.buffers.size() == bufDesc.offsets.size());
+        TF_VERIFY(bufDesc.sizes.empty() ||
+                  bufDesc.sizes.size() == bufDesc.buffers.size());
 
         // Each buffer can be an array of buffers (usually one)
         for (size_t i=0; i<bufDesc.buffers.size(); i++) {
@@ -259,7 +261,10 @@ HgiVulkanResourceBindings::HgiVulkanResourceBindings(
             VkDescriptorBufferInfo bufferInfo;
             bufferInfo.buffer = buf->GetVulkanBuffer();
             bufferInfo.offset = bufDesc.offsets[i];
-            bufferInfo.range = VK_WHOLE_SIZE;
+            // A size of zero (or no size) binds to the end of the buffer.
+            const uint32_t size =
+                i < bufDesc.sizes.size() ? bufDesc.sizes[i] : 0;
+            bufferInfo.range = size ? size : VK_WHOLE_SIZE;
             bufferInfos.push_back(std::move(bufferInfo));
         }
     }

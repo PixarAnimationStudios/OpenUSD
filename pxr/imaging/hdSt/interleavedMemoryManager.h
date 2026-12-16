@@ -280,6 +280,9 @@ protected:
         bool _needsCompaction;
         size_t _stride;
         int _bufferOffsetAlignment;  // ranged binding offset alignment
+        // Alignment (in elements) of the start of each range, for buffer
+        // arrays with ranges that are bound on their own (1 if not needed).
+        size_t _rangeElementAlignment;
         size_t _maxSize;             // maximum size of single buffer
 
         // _elementStride is similar to _stride but does account for any buffer

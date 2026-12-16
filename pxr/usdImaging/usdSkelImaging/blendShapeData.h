@@ -102,6 +102,42 @@ UsdSkelImagingComputeBlendShapeWeights(
     // from skel animation
     const TfSpan<const float> &blendShapeWeights);
 
+/// For each blend shape name from the skel animation, the entry of
+/// UsdSkelImagingBlendShapeData::blendShapeNameToWeightsAndSubShapeIndices,
+/// or null if the prim has no such blend shape.
+///
+/// The pointers are into the UsdSkelImagingBlendShapeData and are valid as
+/// long as it is.
+using UsdSkelImagingBlendShapeNameMapping =
+    std::vector<const UsdSkelImagingWeightsAndSubShapeIndices *>;
+
+/// Looks up the given blend shape names.
+///
+/// The mapping only depends on the names, so it can be computed once and
+/// used with UsdSkelImagingComputeBlendShapeWeightsWithMapping for many
+/// instances whose skel animations have the same blend shape names.
+///
+USDSKELIMAGING_API
+UsdSkelImagingBlendShapeNameMapping
+UsdSkelImagingComputeBlendShapeNameMapping(
+    const UsdSkelImagingBlendShapeData &data,
+    // from skel animation
+    const TfSpan<const TfToken> &blendShapeNames);
+
+/// Same as UsdSkelImagingComputeBlendShapeWeights but using a mapping
+/// computed by UsdSkelImagingComputeBlendShapeNameMapping.
+///
+/// Writes data.numSubShapes weights to out.
+///
+USDSKELIMAGING_API
+void
+UsdSkelImagingComputeBlendShapeWeightsWithMapping(
+    const UsdSkelImagingBlendShapeData &data,
+    const UsdSkelImagingBlendShapeNameMapping &mapping,
+    // from skel animation
+    const TfSpan<const float> &blendShapeWeights,
+    float *out);
+
 PXR_NAMESPACE_CLOSE_SCOPE
 
 #endif

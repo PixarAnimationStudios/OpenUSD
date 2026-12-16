@@ -1,0 +1,4 @@
+Plugin loaded
+Closing plugin
+Returning from main
+Exit handler running

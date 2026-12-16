@@ -173,6 +173,60 @@ class TestUsdReferences(unittest.TestCase):
             self.assertTrue(prim)
             self.assertEqual(prim.GetAttribute('attr').Get(), 1.234)
 
+    def test_InternalDefaultPrimReferences(self):
+        # A reference or payload with neither an asset path nor a prim path
+        # targets the defaultPrim of the layer stack's root layer.  In usda
+        # it is written as <>.
+        layerText = '''#usda 1.0
+(
+    %s
+)
+def "target"
+{
+    double attr = 1.234
+}
+def "source" (
+    %s = <>
+)
+{
+}
+'''
+        for field, listField, emptyItem in [
+                ('references', 'referenceList', Sdf.Reference()),
+                ('payload', 'payloadList', Sdf.Payload())]:
+            usdaLyr = Sdf.Layer.CreateAnonymous('.usda')
+            self.assertTrue(usdaLyr.ImportFromString(
+                layerText % ('defaultPrim = "target"', field)))
+            self.assertIn('%s = <>' % field, usdaLyr.ExportToString())
+
+            for fmt in allFormats:
+                lyr = Sdf.Layer.CreateAnonymous('.' + fmt)
+                lyr.TransferContent(usdaLyr)
+                self.assertEqual(
+                    getattr(lyr.GetPrimAtPath('/source'), listField)
+                    .GetAddedOrExplicitItems(), (emptyItem,))
+
+                stage = Usd.Stage.Open(lyr)
+                prim = stage.GetPrimAtPath('/source')
+                self.assertEqual(prim.GetAttribute('attr').Get(), 1.234)
+                self.assertEqual(prim.GetPrimIndex().localErrors, [])
+
+            # Without a defaultPrim, expect exactly one unresolved prim path
+            # error and no cycle error, then recompose once defaultPrim is
+            # authored.
+            lyr = Sdf.Layer.CreateAnonymous('.usda')
+            self.assertTrue(lyr.ImportFromString(layerText % ('', field)))
+            stage = Usd.Stage.Open(lyr)
+            prim = stage.GetPrimAtPath('/source')
+            self.assertFalse(prim.GetAttribute('attr'))
+            errors = prim.GetPrimIndex().localErrors
+            self.assertEqual(len(errors), 1)
+            self.assertIsInstance(errors[0], Pcp.ErrorUnresolvedPrimPath)
+
+            lyr.defaultPrim = 'target'
+            prim = stage.GetPrimAtPath('/source')
+            self.assertEqual(prim.GetAttribute('attr').Get(), 1.234)
+
     def test_SubrootReferences(self):
         for fmt in allFormats:
             refLayer = Sdf.Layer.CreateAnonymous('SubrootReferences.'+fmt)

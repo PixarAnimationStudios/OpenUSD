@@ -39,7 +39,8 @@ class SdfAssetPath;
 /// References to this schema should be updated to refer to VolumeFieldBase.
 /// 
 ///
-class UsdVolFieldBase : public UsdVolVolumeFieldBase
+class USDVOL_API_TYPE UsdVolFieldBase
+    : public UsdVolVolumeFieldBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

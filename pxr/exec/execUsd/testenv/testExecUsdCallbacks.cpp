@@ -6,13 +6,14 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/staticTokens.h"
@@ -58,8 +59,7 @@ _CallbackFunctionVoidReturn(const VdfContext &ctx) {
     ctx.SetOutput<double>(4.0);
 }
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdCallbacksCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     //
     // Test different kinds of callback functions.
@@ -106,7 +106,7 @@ TestCallbackFunctions()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" (
+        def TestAdHocTyped "Prim" (
             doc = "prim documentation"
         ) {
             int attr (doc = "attribute documentation")
@@ -166,10 +166,7 @@ TestCallbackFunctions()
 int main()
 {
     // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdCallbacks");
+    TestExecUsdSchemasRegisterPlugin();
 
     TestCallbackFunctions();
 

@@ -53,6 +53,10 @@ struct UsdProfilesTokensType {
     /// 
     /// Degradation class: capability is load-bearing; absence produces incorrect results.
     const TfToken hard;
+    /// \brief "profiles"
+    /// 
+    ///  Dictionary that contains the profile and capability claims on this prim. See \ref UsdProfilesClaimsAPI::GetProfilesInfo. 
+    const TfToken profiles;
     /// \brief "soft"
     /// 
     /// Degradation class: capability degrades gracefully if absent.

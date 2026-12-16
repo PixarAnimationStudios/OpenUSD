@@ -511,19 +511,10 @@ HdStMaterialXShaderGen<Base>::_EmitMxInitFunction(
     Base::emitLineBreak(mxStage);
 
     // Initialize the Indirect Light Textures
-    // Note: only need to initialize textures when bindlessTextures are enabled,
-    // when bindlessTextures are not enabled, mappings are defined in 
-    // HdStMaterialXShaderGen*::_EmitMxFunctions
+    // Note: the dome light samplers are always mapped in
+    // HdStMaterialXShaderGen*::_EmitMxFunctions, as are the other textures
+    // when bindlessTextures are not enabled.
     Base::emitComment("Initialize Indirect Light Textures and values", mxStage);
-    if (_bindlessTexturesEnabled) {
-        emitLine("#ifdef HD_HAS_domeLightIrradiance", mxStage, false);
-        emitLine("u_envIrradiance = HdGetSampler_domeLightIrradiance()", mxStage);
-        emitLine("u_envRadiance = HdGetSampler_domeLightPrefilter()", mxStage);
-        emitLine("#else", mxStage, false);
-        emitLine("u_envIrradiance = HdGetSampler_domeLightFallback()", mxStage);
-        emitLine("u_envRadiance = HdGetSampler_domeLightFallback()", mxStage);
-        emitLine("#endif", mxStage, false);
-    }
     emitLine("u_envRadianceMips = textureQueryLevels(u_envRadiance)", mxStage);
     Base::emitLineBreak(mxStage);
 
@@ -719,8 +710,13 @@ HdStMaterialXShaderGen<Base>::emitVariableDeclarations(
 
         // If bindlessTextures are not enabled the Mx Smpler names are mapped 
         // to the Hydra equivalents in HdStMaterialXShaderGen*::_EmitMxFunctions
-        if (!_bindlessTexturesEnabled && 
-            HdStMaterialXHelpers::MxTypeDescIsFilename(varType)) {
+        // The dome light samplers are never declared as variables since the
+        // dome light textures are cubemaps while the fallback is a 2D texture;
+        // they are #defined to the appropriate HdGetSampler call instead.
+        if (HdStMaterialXHelpers::MxTypeDescIsFilename(varType) &&
+            (!_bindlessTexturesEnabled ||
+             variable->getName() == mx::HW::T_ENV_RADIANCE ||
+             variable->getName() == mx::HW::T_ENV_IRRADIANCE)) {
             continue;
         }
 
@@ -993,11 +989,10 @@ HdStMaterialXShaderGenBaseGlsl<Base>::_EmitMxFunctions(
     // cubemaps generated for the dome light.
     Base::emitString(MxHdLatLongLookupCubemapGlsl, mxStage);
 
-    // If bindlessTextures are not enabled, the above for loop skips
-    // initializing textures. Initialize them here by defining mappings
-    // to the appropriate HdGetSampler function.
-    if (!this->_bindlessTexturesEnabled) {
-        // Define mappings for the DomeLight Textures
+    // Define mappings for the DomeLight Textures. This is done whether or not
+    // bindless textures are enabled since the dome light textures are cubemaps
+    // and cannot be assigned to the (2D) MaterialX sampler variables.
+    {
         this->emitLine("#ifdef HD_HAS_domeLightIrradiance", mxStage, false);
         this->emitLine("#define u_envRadiance "
                  "HdGetSampler_domeLightPrefilter() ", mxStage, false);
@@ -1010,7 +1005,12 @@ HdStMaterialXShaderGenBaseGlsl<Base>::_EmitMxFunctions(
                 "HdGetSampler_domeLightFallback()", mxStage, false);
         this->emitLine("#endif", mxStage, false);
         this->emitLineBreak(mxStage);
+    }
 
+    // If bindlessTextures are not enabled, the above for loop skips
+    // initializing textures. Initialize them here by defining mappings
+    // to the appropriate HdGetSampler function.
+    if (!this->_bindlessTexturesEnabled) {
         // Define mappings for the MaterialX Textures
         if (!this->_mxHdTextureNames.empty()) {
             this->emitComment("Define MaterialX to Hydra Sampler mappings", mxStage);

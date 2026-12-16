@@ -496,6 +496,10 @@ void wrapLayer()
         ( arg("anchor"),
           arg("assetPath")));
 
+    def("ResolveAssetPathRelativeToLayer", &SdfResolveAssetPathRelativeToLayer,
+        ( arg("anchor"),
+          arg("assetPath")));
+
     def("_TestTakeOwnership", &_TestTakeOwnership);
 
     scope s = class_<This,

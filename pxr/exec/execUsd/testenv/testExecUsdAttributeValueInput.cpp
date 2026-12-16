@@ -6,13 +6,14 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/preprocessorUtilsLite.h"
@@ -63,8 +64,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (arrayAttr)
 );
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdAttributeValueInputCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     self.PrimComputation(_tokens->computeDoubleAttr)
         .Callback<double>(+[](const VdfContext &ctx) {
@@ -105,7 +105,7 @@ TestAttributeValueInput()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             double doubleAttr = 1.0
             string stringAttr = "a string"
             Vec3f[] arrayAttr = [(0, 0, 0), (0, 1, 0), (1, 1, 1)]
@@ -154,10 +154,7 @@ TestAttributeValueInput()
 int main()
 {
     // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdAttributeValueInput");
+    TestExecUsdSchemasRegisterPlugin();
 
     TestAttributeValueInput();
 

@@ -8,6 +8,7 @@
 #ifndef PXR_USD_IMAGING_USD_IMAGING_DATA_SOURCE_MAPPED_H
 #define PXR_USD_IMAGING_USD_IMAGING_DATA_SOURCE_MAPPED_H
 
+#include "pxr/usdImaging/usdImaging/api.h"
 #include "pxr/usdImaging/usdImaging/dataSourceAttribute.h"
 #include "pxr/usdImaging/usdImaging/dataSourceStageGlobals.h"
 
@@ -61,7 +62,7 @@ public:
         ///
         HdDataSourceLocator hdLocator;
     };
-    
+
     /// Signature of function to compute data source from attribute.
     ///
     /// This could be generalized to HdDataSourceBaseHandle but we use
@@ -126,7 +127,7 @@ public:
 
     using PropertyMapping =
         std::variant<AttributeMapping, RelationshipMapping>;
-    
+
     /// Specify how attributes on given Usd prim maps to data sources in
     /// this (nested) container data source.
     class PropertyMappings final
@@ -141,7 +142,7 @@ public:
 
         USDIMAGING_API
         ~PropertyMappings();
-        
+
     private:
         friend class UsdImagingDataSourceMapped;
 
@@ -169,7 +170,7 @@ public:
     USDIMAGING_API
     ~UsdImagingDataSourceMapped() override;
 
-private:
+protected:
     using _ContainerMappingsSharedPtr =
         UsdImagingDataSourceMapped_Impl::_ContainerMappingsSharedPtr;
 
@@ -180,6 +181,7 @@ private:
         const PropertyMappings &mappings,
         const UsdImagingDataSourceStageGlobals &stageGlobals);
 
+    USDIMAGING_API
     UsdImagingDataSourceMapped(
         UsdPrim const &usdPrim,
         const SdfPath &sceneIndexPath,

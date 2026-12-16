@@ -57,7 +57,8 @@ class SdfAssetPath;
 /// as the value.
 {% endif %}
 ///
-class {{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
+class {% if useExportAPI -%} {{ Upper(libraryName) }}_API_TYPE {% endif -%} {{ cls.cppClassName }}
+    : public {{ cls.parentCppClassName }}
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

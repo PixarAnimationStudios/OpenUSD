@@ -2,7 +2,7 @@
 # architecture the PyPI workflow builds for. Callers pass --build-arg ARCH=...;
 # the default keeps existing x86_64 invocations working unchanged.
 ARG ARCH=x86_64
-ARG MANYLINUX_TAG=2025.12.07-1
+ARG MANYLINUX_TAG=2026.10.09-1
 
 FROM quay.io/pypa/manylinux_2_28_${ARCH}:${MANYLINUX_TAG}
 

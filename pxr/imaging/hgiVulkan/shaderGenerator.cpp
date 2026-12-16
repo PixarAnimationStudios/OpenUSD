@@ -171,6 +171,7 @@ HgiVulkanShaderGenerator::HgiVulkanShaderGenerator(
     _WriteInOutBlocks(descriptor.stageInputBlocks, "in");
     _WriteInOuts(descriptor.stageOutputs, "out");
     _WriteInOutBlocks(descriptor.stageOutputBlocks, "out");
+    _WriteWorkGroupLocals(descriptor.stageWorkGroupLocalMembers);
 }
 
 void
@@ -203,6 +204,8 @@ HgiVulkanShaderGenerator::_WriteExtensions(std::ostream &ss)
                 "\t#define HGI_COMPILER_ATTR_FLATTEN\n"
                 "\t#define HGI_COMPILER_ATTR_DONT_FLATTEN\n"
             "#endif\n";
+
+    ss << _GetShaderCodeExtensions() << "\n";
 
     if (_GetShaderStage() & HgiShaderStageVertex) {
         if (glslVersion < 460 && shaderDrawParametersEnabled) {
@@ -378,6 +381,22 @@ HgiVulkanShaderGenerator::_WriteBuffers(
 }
 
 void
+HgiVulkanShaderGenerator::_WriteWorkGroupLocals(
+    const HgiShaderFunctionParamDescVector &parameters)
+{
+    if (parameters.size() < 1) {
+        return;
+    }
+
+    for(const HgiShaderFunctionParamDesc &param : parameters) {
+        CreateShaderSection<HgiVulkanWorkGroupLocalShaderSection>(
+            param.nameInShader,
+            param.type,
+            param.arraySize);
+    }
+}
+
+void
 HgiVulkanShaderGenerator::_WriteInOuts(
     const HgiShaderFunctionParamDescVector &parameters,
     const std::string &qualifier) 
@@ -416,6 +435,11 @@ HgiVulkanShaderGenerator::_WriteInOuts(
         { HgiShaderKeywordTokens->hdLayer, "gl_Layer"},
         { HgiShaderKeywordTokens->hdViewportIndex, "gl_ViewportIndex"},
         { HgiShaderKeywordTokens->hdGlobalInvocationID, "gl_GlobalInvocationID"},
+        { HgiShaderKeywordTokens->hdLocalInvocationID, "gl_LocalInvocationID"},
+        { HgiShaderKeywordTokens->hdWorkGroupID, "gl_WorkGroupID"},
+        { HgiShaderKeywordTokens->hdWorkGroupSize, "gl_WorkGroupSize"},
+        { HgiShaderKeywordTokens->hdNumWorkGroups, "gl_NumWorkGroups"},
+        { HgiShaderKeywordTokens->hdBaryCoord, "gl_BaryCoordEXT"},
         { HgiShaderKeywordTokens->hdBaryCoordNoPersp, "gl_BaryCoordNoPerspEXT"},
         { HgiShaderKeywordTokens->hdSampleMaskIn, "gl_SampleMaskIn[0]"}
     };
@@ -604,6 +628,12 @@ HgiVulkanShaderGenerator::_Execute(std::ostream &ss)
     for (const std::unique_ptr<HgiVulkanShaderSection>
             &shaderSection : *shaderSections) {
         shaderSection->VisitGlobalMemberDeclarations(ss);
+    }
+
+    ss << "\n// //////// WorkGroup Shared Declarations ////////\n";
+    for (const std::unique_ptr<HgiVulkanShaderSection>
+            &shaderSection : *shaderSections) {
+        shaderSection->VisitWorkGroupLocalDeclarations(ss);
     }
 
     ss << "\n// //////// Global Function Definitions ////////\n";

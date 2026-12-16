@@ -159,5 +159,12 @@ void wrapKnotMap()
         .def("GetTimeSpan", &This::GetTimeSpan)
         .def("HasCurveSegments", &This::HasCurveSegments)
 
+        .def("RepeatInterval", &This::RepeatInterval,
+             (arg("repeatStart"),
+              arg("repeatEnd"),
+              arg("preCount"),
+              arg("postCount"),
+              arg("valueOffset")))
+
         ;
 }

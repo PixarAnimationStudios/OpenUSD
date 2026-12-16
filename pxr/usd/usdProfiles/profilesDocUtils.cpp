@@ -68,6 +68,20 @@ _GetBool(const VtDictionary& d, const std::string& key)
     return it->second.UncheckedGet<bool>();
 }
 
+// Registry queries choose a version for each capability, so an unversioned
+// name like "usd.physics" would get the answers for its latest version, such
+// as "usd.physics_v2". The model describes each registered node as authored,
+// so ask about version 0 explicitly when the registered name has no suffix.
+static TfToken
+_ExactCapability(const TfToken& registered)
+{
+    if (UsdProfileRegistry::ParseCapabilityVersion(registered).first
+            == registered) {
+        return TfToken(registered.GetString() + "_v0");
+    }
+    return registered;
+}
+
 static _Model
 _BuildModel(const std::map<std::string, std::string>& styleOverrides)
 {
@@ -75,7 +89,8 @@ _BuildModel(const std::map<std::string, std::string>& styleOverrides)
 
     std::set<TfToken> caps = UsdProfileRegistry::GetAllCapabilities();
     for (const TfToken& tok : caps) {
-        VtDictionary md = UsdProfileRegistry::GetCapabilityMetadata(tok);
+        const TfToken exact = _ExactCapability(tok);
+        VtDictionary md = UsdProfileRegistry::GetCapabilityMetadata(exact);
         _CapInfo info;
         info.id = tok.GetString();
         info.displayName = _GetString(md, "name");
@@ -87,7 +102,7 @@ _BuildModel(const std::map<std::string, std::string>& styleOverrides)
         info.subgraph = _GetString(md, "subgraph");
         info.isProfile = _GetBool(md, "isProfile");
 
-        auto preds = UsdProfileRegistry::GetPredecessors(tok);
+        auto preds = UsdProfileRegistry::GetPredecessors(exact);
         for (const auto& p : preds) {
             _PredInfo pi;
             pi.id = p.capability.GetString();

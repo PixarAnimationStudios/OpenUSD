@@ -31,10 +31,6 @@ class TestUsdValidationPyPlugin(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # The plugin directory must be discoverable by PlugRegistry
-        # BEFORE the ValidationRegistry singleton is created, so that
-        # plugInfo.json metadata is parsed during registry initialization.
-        #
         # The test working directory is set to the TESTENV location by
         # pxr_register_test, so the plugin package is a subdirectory.
         pluginDir = os.path.join(os.getcwd(), cls.PLUGIN_NAME)

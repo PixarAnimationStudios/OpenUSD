@@ -14,6 +14,7 @@
 #include <atomic>
 #include <functional>
 #include <type_traits>
+#include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -71,6 +72,11 @@ public:
     /// Ensure that this task runs at least once after this call.  The task is
     /// not guaranteed to run as many times as Wake() is invoked, only that it
     /// run at least once after a call to Wake().
+    ///
+    /// The exceptions are when the task function throws, or the dispatcher is
+    /// cancelled, in which case pending wakes may be discarded.  An exception
+    /// propagates from the dispatcher's Wait(), as for any task.  After that
+    /// Wait() returns or throws, Wake() runs the task again as usual.
     inline void Wake() {
         if (++_count == 1)
             _waker(_count);
@@ -82,20 +88,56 @@ private:
         explicit _Waker(Dispatcher &d, Fn &&fn)
             : _dispatcher(d), _fn(std::move(fn)) {}
 
-        void operator()(std::atomic_size_t &count) const {
-            _dispatcher.Run(
-                [this, &count]() {
-                    // We read the current refCount into oldCount, then we
-                    // invoke the task function.  Finally we try to CAS the
-                    // refCount to zero.  If we fail, it means some other
-                    // clients have invoked Wake() in the meantime.  In that
-                    // case we go again to ensure the task can do whatever it
-                    // was awakened to do.  Once we successfully take the count
-                    // to zero, we stop.
+        // The task that _Waker runs in the dispatcher.  The dispatcher may
+        // destroy it without running it, for example if the dispatcher was
+        // cancelled.  In that case take the count to zero, so that a later
+        // Wake() runs the task again.
+        struct _Task {
+            _Task(_Waker const *waker, std::atomic_size_t *count)
+                : _waker(waker), _count(count) {}
+
+            _Task(_Task &&other)
+                : _waker(other._waker)
+                , _count(std::exchange(other._count, nullptr)) {}
+
+            ~_Task() {
+                if (_count) {
+                    *_count = 0;
+                }
+            }
+
+            void operator()() const {
+                // Once running, this invocation is responsible for the count.
+                std::atomic_size_t &count = *std::exchange(_count, nullptr);
+
+                // We read the current refCount into oldCount, then we invoke
+                // the task function.  Finally we try to CAS the refCount to
+                // zero.  If we fail, it means some other clients have invoked
+                // Wake() in the meantime.  In that case we go again to ensure
+                // the task can do whatever it was awakened to do.  Once we
+                // successfully take the count to zero, we stop.
+                //
+                // If _fn throws, discard any pending wakes by taking the count
+                // to zero, so that a later Wake() runs the task again, then let
+                // the dispatcher propagate the exception.
+                try {
                     std::size_t old = count;
-                    do { _fn(); } while (
+                    do { _waker->_fn(); } while (
                         !count.compare_exchange_strong(old, 0));
-                });
+                }
+                catch (...) {
+                    count = 0;
+                    throw;
+                }
+            }
+
+        private:
+            _Waker const *_waker;
+            mutable std::atomic_size_t *_count;
+        };
+
+        void operator()(std::atomic_size_t &count) const {
+            _dispatcher.Run(_Task(this, &count));
         }
         Dispatcher &_dispatcher;
         Fn _fn;

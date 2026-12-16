@@ -593,6 +593,17 @@ _PatternImplBase::_Match(
                           _SegmentMinMatchElts(segment));
                 return Result::MakeVarying(false);
             }
+            // A segment that starts with a bare predicate may begin one element
+            // before matchLoc.  If there are fewer prefixes than the segment's
+            // size, it would begin before the first prefix, and the bare
+            // predicate would have to match the absolute root or an element
+            // that does not immediately precede the '//'.  Neither can match.
+            if ((size_t)std::distance(prefixes.begin(), matchEnd) <
+                segment.GetSize()) {
+                DEBUG_MSG("insufficient path components for final segment "
+                          "-> varying false\n");
+                return Result::MakeVarying(false);
+            }
             matchLoc = matchEnd - segment.GetSize();
             const Result result = _CheckExactMatch(segment, runNthPredicate,
                                                    matchEnd, matchLoc);
@@ -793,6 +804,13 @@ Sdf_PathExpressionEvalBase
 
         if (prefixes.empty()) {
             DEBUG_MSG("no prefixes -> varying false\n");
+            return Result::MakeVarying(false);
+        }
+
+        // Likewise, a segment that starts with a bare predicate cannot begin
+        // before the first prefix; see _Match().
+        if (prefixes.size() < curSeg.GetSize()) {
+            DEBUG_MSG("insufficient prefixes for segment -> varying false\n");
             return Result::MakeVarying(false);
         }
 

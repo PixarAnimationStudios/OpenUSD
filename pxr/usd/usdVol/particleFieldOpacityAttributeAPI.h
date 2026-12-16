@@ -57,7 +57,8 @@ class SdfAssetPath;
 /// opaque (1.0) should be used.
 /// 
 ///
-class UsdVolParticleFieldOpacityAttributeAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldOpacityAttributeAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

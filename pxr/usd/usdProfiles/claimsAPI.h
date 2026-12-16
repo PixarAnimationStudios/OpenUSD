@@ -14,6 +14,7 @@
 #include "pxr/usd/usd/apiSchemaBase.h"
 #include "pxr/usd/usd/prim.h"
 #include "pxr/usd/usd/stage.h"
+#include "pxr/usd/usdProfiles/tokens.h"
 
 #include "pxr/usd/usdProfiles/profileRegistry.h"
 #include "pxr/base/tf/token.h"
@@ -44,7 +45,7 @@ class SdfAssetPath;
 /// and per-capability usage declarations.
 /// 
 /// It provides two tiers of data, stored as sub-dictionaries within the
-/// prim's \c profilesInfo metadata dictionary (analogous to \c assetInfo):
+/// prim's \c profiles metadata.
 /// 
 /// \section profiles_capability_usage Capability Usage (DCC-authored)
 /// 
@@ -94,26 +95,28 @@ class SdfAssetPath;
 /// 
 /// \section profiles_data_layout Data Layout
 /// 
-/// All data lives in the prim-level \c profilesInfo metadata dictionary:
+/// All data lives in the prim-level \c profiles metadata
+/// dictionary:
 /// 
 /// \code
-/// profilesInfo = {
+/// profiles = {
 /// dictionary capabilityUsages = {
-/// string "usd.geom.mesh"    = "hard"
-/// string "usd.geom.hairAndFur" = "soft"
-/// string "usd.shading.mtlx" = "hard"
+/// token "usd.geom.mesh"    = "hard"
+/// token "usd.geom.hairAndFur" = "soft"
+/// token "usd.shading.mtlx" = "hard"
 /// }
 /// dictionary profileCompatibility = {
 /// # profile token and list of present capabilities that 
 /// # don't pass audit. (may be empty)
-/// string[] "profile.studio.vfx.25.08" = []
-/// string[] "vnd.apple.visionos_v1"    = ["usd.geom.hairAndFur"]
+/// token[] "profile.studio.vfx.25.08" = []
+/// token[] "vnd.yoyodyne.overthruster_v1" = ["usd.geom.hairAndFur"]
 /// }
 /// }
 /// \endcode
 /// 
 ///
-class UsdProfilesClaimsAPI : public UsdAPISchemaBase
+class USDPROFILES_API_TYPE UsdProfilesClaimsAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -236,8 +239,8 @@ public:
     /// \anchor UsdProfilesClaimsAPI
     /// \name Claims API
     ///
-    /// All profile data is stored in the prim-level \c customData
-    /// dictionary under the key \c profilesInfo, using two sub-dictionaries:
+    /// All profile data is stored in the prim-level \c profiles
+    /// metadata, using two sub-dictionaries:
     ///
     /// - \c capabilityUsages — maps capability token → degradation class string
     ///   (\c "hard", \c "soft", or \c "enhancement"). Written by the DCC.
@@ -251,12 +254,12 @@ public:
     // Raw dictionary access
     // ---------------------------------------------------------------------- //
 
-    /// Returns the composed \c profilesInfo dictionary, or an empty
+    /// Returns the composed \c profiles dictionary, or an empty
     /// dictionary if none has been authored.
     USDPROFILES_API
     VtDictionary GetProfilesInfo() const;
 
-    /// Replaces the entire \c profilesInfo dictionary on the current edit
+    /// Replaces the entire \c profiles dictionary on the current edit
     /// target.
     USDPROFILES_API
     void SetProfilesInfo(const VtDictionary &info) const;
@@ -353,7 +356,7 @@ public:
     VtDictionary ComputeCapabilityUsages() const;
 
     /// Performs ComputeCapabilityUsages() and then writes the merged
-    /// dictionary to this prim's \c profilesInfo:capabilityUsages metadata.
+    /// dictionary to this prim's \c profiles:capabilityUsages metadata.
     ///
     /// Authored entries that name a capability still implied by the prim's
     /// applied schemas / used file formats survive the round-trip. Authored

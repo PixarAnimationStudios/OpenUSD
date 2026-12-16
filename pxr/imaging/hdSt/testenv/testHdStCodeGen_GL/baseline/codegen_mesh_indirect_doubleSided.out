@@ -12,6 +12,7 @@
   VERTEX SHADER                                        
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -145,6 +146,8 @@ uvec2 hd_half4_set(vec4 v) {
 uint hd_VertexID = gl_VertexID;
 uint hd_InstanceID = gl_InstanceID;
 uint hd_BaseInstance = 0;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -651,6 +654,21 @@ bool IsFlipped()
 
 const float EPS = 1e-5;
 
+// Index of this instance's slice of the concatenated per-instance
+// skinningXforms/blendShapeWeights primvars. instanceIndex[0] is the global
+// instance id, which also counts the instances of outer instancers (e.g. a
+// point instancer inside native instances). The nearest instancer varies
+// fastest, so taking it modulo the number of slices gives the slice.
+int GetInstanceSlice()
+{
+#if defined(HD_HAS_hydra_numInstanceSlices)
+    return GetDrawingCoord().instanceIndex[0] %
+        max(1, HdGet_hydra_numInstanceSlices());
+#else
+    return GetDrawingCoord().instanceIndex[0];
+#endif
+}
+
 vec3 ApplySkinningLBS(vec3 restP)
 {
 #if defined(HD_HAS_skel_geomBindTransform) && \
@@ -666,7 +684,7 @@ vec3 ApplySkinningLBS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -788,7 +806,7 @@ vec3 ApplySkinningDQS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -886,7 +904,7 @@ vec3 ApplyBlendShapes(vec3 restP)
 
     const int index = int(hd_VertexID) - GetBaseVertexOffset();
     const int instanceOffset =
-        GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numBlendShapeWeights();
+        GetInstanceSlice() * HdGet_hydra_numBlendShapeWeights();
 
     const int numBlendShapeOffsetRanges = HdGet_hydra_numBlendShapeOffsetRanges();
     if (index < numBlendShapeOffsetRanges) {
@@ -987,6 +1005,7 @@ void main(void)
   GEOMETRY SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -1124,6 +1143,8 @@ layout (triangle_strip, max_vertices = 3) out;
 // //////// Global Structs ////////
 
 // //////// Global Member Declarations ////////
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -1828,6 +1849,7 @@ void main(void)
   FRAGMENT SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -1877,7 +1899,9 @@ struct hgi_dmat3 { double m00, m01, m02,
 // //////// Global Structs ////////
 
 // //////// Global Member Declarations ////////
-vec3 hd_BaryCoordNoPersp = gl_BaryCoordNoPerspNV;
+vec3 hd_BaryCoord = gl_BaryCoordNV;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -2053,7 +2077,7 @@ float HdGetScalar_widths() { return HdGet_widths(0); }
 // //////// Codegen FS Source //////// 
 #define HD_SHADER_SUPPORTS_DOUBLE_PRECISION
 vec3 GetBarycentricCoord() {
-  return hd_BaryCoordNoPersp;
+  return hd_BaryCoord;
 }
 int GetPrimitiveID() {
   return gl_PrimitiveID;
@@ -2298,11 +2322,21 @@ vec4 ApplySelectionColor(vec4 color)
     return color;
 }
 
+// No-op stub for passes without selection highlighting (e.g. pick and
+// shadow passes). It satisfies the forward declaration called from
+// ApplyColorOverridesPostLighting. The real minimum selection opacity floor
+// is in hdx/shaders/selection.glslfx.
+vec4 ApplySelectionOpacity(vec4 color)
+{
+    return color;
+}
+
 
 
 // Forward declare selection functionality.
 // XXX: Currently, the non-empty implementation of this is in hdx.
 FORWARD_DECL(vec4 ApplySelectionColor(vec4 color));
+FORWARD_DECL(vec4 ApplySelectionOpacity(vec4 color));
 
 // XXX: Make sure to update hdx/shaders/renderPass.glslfx when editing these
 // color override methods, since they're currently duplicated. This is because
@@ -2335,7 +2369,7 @@ vec4 ApplyColorOverridesPostLighting(vec4 color)
         vec4 indicatorColor = GetIndicatorColor();
         color.rgb = ApplyMaskColor(color.rgb, indicatorWeight, indicatorColor);
     #endif
-    return color;
+    return ApplySelectionOpacity(color);
 }
 
 
@@ -2731,6 +2765,7 @@ FORWARD_DECL(ScalarOverride GetScalarOverride());
 FORWARD_DECL(
     vec4 surfaceShader(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord));
 FORWARD_DECL(vec4 postSurfaceShader(vec4 Peye, vec3 Neye, vec4 color));
+FORWARD_DECL(vec4 ApplySelectionOpacity(vec4 color));
 
 vec4 ShadingTerminal(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord)
 {
@@ -2747,7 +2782,9 @@ vec4 ShadingTerminal(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord)
         vec4 colorOverride = ApplyColorOverrides(result);
         result = reprStyle.applyColorOverride ? colorOverride : result;
 
-        return result;
+        // This path skips ApplyColorOverridesPostLighting, so apply the
+        // selection opacity floor here.
+        return ApplySelectionOpacity(result);
     }
 
     // Draw mode can override face color
@@ -3082,6 +3119,7 @@ void main(void)
   VERTEX SHADER                                        
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -3215,6 +3253,8 @@ uvec2 hd_half4_set(vec4 v) {
 uint hd_VertexID = gl_VertexID;
 uint hd_InstanceID = gl_InstanceID;
 uint hd_BaseInstance = 0;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -3721,6 +3761,21 @@ bool IsFlipped()
 
 const float EPS = 1e-5;
 
+// Index of this instance's slice of the concatenated per-instance
+// skinningXforms/blendShapeWeights primvars. instanceIndex[0] is the global
+// instance id, which also counts the instances of outer instancers (e.g. a
+// point instancer inside native instances). The nearest instancer varies
+// fastest, so taking it modulo the number of slices gives the slice.
+int GetInstanceSlice()
+{
+#if defined(HD_HAS_hydra_numInstanceSlices)
+    return GetDrawingCoord().instanceIndex[0] %
+        max(1, HdGet_hydra_numInstanceSlices());
+#else
+    return GetDrawingCoord().instanceIndex[0];
+#endif
+}
+
 vec3 ApplySkinningLBS(vec3 restP)
 {
 #if defined(HD_HAS_skel_geomBindTransform) && \
@@ -3736,7 +3791,7 @@ vec3 ApplySkinningLBS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -3858,7 +3913,7 @@ vec3 ApplySkinningDQS(vec3 restP)
     if (numInfluencesPerComponent > 0) {
         const int index = int(hd_VertexID) - GetBaseVertexOffset();
         const int instanceOffset =
-            GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numJoints();
+            GetInstanceSlice() * HdGet_hydra_numJoints();
 
         // model space -> bind space
         mat4 geomBindXform = HdGet_skel_geomBindTransform();
@@ -3956,7 +4011,7 @@ vec3 ApplyBlendShapes(vec3 restP)
 
     const int index = int(hd_VertexID) - GetBaseVertexOffset();
     const int instanceOffset =
-        GetDrawingCoord().instanceIndex[0] * HdGet_hydra_numBlendShapeWeights();
+        GetInstanceSlice() * HdGet_hydra_numBlendShapeWeights();
 
     const int numBlendShapeOffsetRanges = HdGet_hydra_numBlendShapeOffsetRanges();
     if (index < numBlendShapeOffsetRanges) {
@@ -4057,6 +4112,7 @@ void main(void)
   GEOMETRY SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -4194,6 +4250,8 @@ layout (triangle_strip, max_vertices = 6) out;
 // //////// Global Structs ////////
 
 // //////// Global Member Declarations ////////
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -4927,6 +4985,7 @@ void main(void)
   FRAGMENT SHADER                                      
 =======================================================
 #version 450
+
 #extension GL_NV_shader_buffer_load : require
 #extension GL_NV_gpu_shader5 : require
 #extension GL_ARB_bindless_texture : require
@@ -4976,7 +5035,9 @@ struct hgi_dmat3 { double m00, m01, m02,
 // //////// Global Structs ////////
 
 // //////// Global Member Declarations ////////
-vec3 hd_BaryCoordNoPersp = gl_BaryCoordNoPerspNV;
+vec3 hd_BaryCoord = gl_BaryCoordNV;
+
+// //////// WorkGroup Shared Declarations ////////
 
 // //////// Global Function Definitions ////////
 
@@ -5152,7 +5213,7 @@ float HdGetScalar_widths() { return HdGet_widths(0); }
 // //////// Codegen FS Source //////// 
 #define HD_SHADER_SUPPORTS_DOUBLE_PRECISION
 vec3 GetBarycentricCoord() {
-  return hd_BaryCoordNoPersp;
+  return hd_BaryCoord;
 }
 int GetPrimitiveID() {
   return gl_PrimitiveID;
@@ -5397,11 +5458,21 @@ vec4 ApplySelectionColor(vec4 color)
     return color;
 }
 
+// No-op stub for passes without selection highlighting (e.g. pick and
+// shadow passes). It satisfies the forward declaration called from
+// ApplyColorOverridesPostLighting. The real minimum selection opacity floor
+// is in hdx/shaders/selection.glslfx.
+vec4 ApplySelectionOpacity(vec4 color)
+{
+    return color;
+}
+
 
 
 // Forward declare selection functionality.
 // XXX: Currently, the non-empty implementation of this is in hdx.
 FORWARD_DECL(vec4 ApplySelectionColor(vec4 color));
+FORWARD_DECL(vec4 ApplySelectionOpacity(vec4 color));
 
 // XXX: Make sure to update hdx/shaders/renderPass.glslfx when editing these
 // color override methods, since they're currently duplicated. This is because
@@ -5434,7 +5505,7 @@ vec4 ApplyColorOverridesPostLighting(vec4 color)
         vec4 indicatorColor = GetIndicatorColor();
         color.rgb = ApplyMaskColor(color.rgb, indicatorWeight, indicatorColor);
     #endif
-    return color;
+    return ApplySelectionOpacity(color);
 }
 
 
@@ -5830,6 +5901,7 @@ FORWARD_DECL(ScalarOverride GetScalarOverride());
 FORWARD_DECL(
     vec4 surfaceShader(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord));
 FORWARD_DECL(vec4 postSurfaceShader(vec4 Peye, vec3 Neye, vec4 color));
+FORWARD_DECL(vec4 ApplySelectionOpacity(vec4 color));
 
 vec4 ShadingTerminal(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord)
 {
@@ -5846,7 +5918,9 @@ vec4 ShadingTerminal(vec4 Peye, vec3 Neye, vec4 color, vec4 patchCoord)
         vec4 colorOverride = ApplyColorOverrides(result);
         result = reprStyle.applyColorOverride ? colorOverride : result;
 
-        return result;
+        // This path skips ApplyColorOverridesPostLighting, so apply the
+        // selection opacity floor here.
+        return ApplySelectionOpacity(result);
     }
 
     // Draw mode can override face color

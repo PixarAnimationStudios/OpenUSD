@@ -6,13 +6,14 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
 #include "pxr/base/plug/notice.h"
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/declarePtrs.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/pathUtils.h"
@@ -48,7 +49,7 @@ _CommonComputationCallback(const VdfContext &ctx)
     return inputValue ? *inputValue : 0;
 }
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdUncompilationCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     self.PrimComputation(_tokens->constantComputation)
         .Callback<int>(+[](const VdfContext &){ return 42; });
@@ -111,10 +112,10 @@ static void
 TestUncompileConstantComputation(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Provider1" {
+        def TestAdHocTyped "Provider1" {
         }
 
-        def CustomSchema "Provider2" {
+        def TestAdHocTyped "Provider2" {
         }
     )usd");
 
@@ -136,7 +137,7 @@ static void
 TestUncompileAttributeInput(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "AttributeOwner" {
+        def TestAdHocTyped "AttributeOwner" {
             int customAttr = 42
         }
     )usd");
@@ -160,15 +161,15 @@ static void
 TestUncompileNamespaceAncestorInput(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Ancestor" {
+        def TestAdHocTyped "Ancestor" {
             def Scope "Scope1" {
                 def Scope "Scope2" {
-                    def CustomSchema "Provider" {
+                    def TestAdHocTyped "Provider" {
                     }
                 }
             }
         }
-        def CustomSchema "NewAncestor" {
+        def TestAdHocTyped "NewAncestor" {
         }
     )usd");
 
@@ -193,14 +194,14 @@ TestUncompileRecursiveResync(Fixture &fixture)
 {
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
         def Scope "Root1" {
-            def CustomSchema "A" {
-                def CustomSchema "B" {
+            def TestAdHocTyped "A" {
+                def TestAdHocTyped "B" {
                     int customAttr = 10
                 }
             }
         }
         def Scope "Root2" {
-            def CustomSchema "C" {
+            def TestAdHocTyped "C" {
             }
         }
     )usd");
@@ -225,14 +226,7 @@ TestUncompileRecursiveResync(Fixture &fixture)
 int main()
 {
     // Load the custom schema.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-    .RegisterPlugins(TfAbsPath("resources"));
-    TF_AXIOM(testPlugins.size() == 1);
-    TF_AXIOM(testPlugins[0]->GetName() == "testExecUsdUncompilation");
-
-    const TfType customSchemaType =
-        TfType::FindByName("TestExecUsdUncompilationCustomSchema");
-    TF_AXIOM(!customSchemaType.IsUnknown());
+    TestExecUsdSchemasRegisterPlugin();
 
     std::vector tests {
         TestUncompileConstantComputation,

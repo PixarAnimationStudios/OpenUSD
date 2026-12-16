@@ -56,7 +56,8 @@ class SdfAssetPath;
 /// \sa UsdMediaAuthorshipAPI::GetAllDuplicates()
 /// 
 ///
-class UsdMediaAuthorshipAPI : public UsdAPISchemaBase
+class USDMEDIA_API_TYPE UsdMediaAuthorshipAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

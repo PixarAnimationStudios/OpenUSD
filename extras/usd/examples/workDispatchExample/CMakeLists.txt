@@ -16,14 +16,16 @@ add_library(workDispatchExample SHARED)
 target_sources(
     workDispatchExample
     PRIVATE
-        detachedTask.cpp
         dispatcher.cpp
+        globalQueue.cpp
+        threadLimits.cpp
     PUBLIC
         FILE_SET HEADERS
             FILES
                 api.h
                 detachedTask.h
                 dispatcher.h
+                globalQueue.h
                 impl.h
                 loops.h
                 reduce.h
@@ -38,6 +40,34 @@ target_include_directories(
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+
+# libdispatch is part of the system on Apple platforms.  Elsewhere, find the
+# headers and library of swift-corelibs-libdispatch, e.g. by adding its install
+# location to CMAKE_PREFIX_PATH.  Only this library's sources include the
+# libdispatch headers, so it is a private dependency.
+if (NOT APPLE)
+    find_path(DISPATCH_INCLUDE_DIR dispatch/dispatch.h REQUIRED)
+    find_library(DISPATCH_LIBRARY dispatch REQUIRED)
+
+    target_include_directories(
+        workDispatchExample
+        PRIVATE
+            ${DISPATCH_INCLUDE_DIR}
+    )
+
+    target_link_libraries(
+        workDispatchExample
+        PRIVATE
+            ${DISPATCH_LIBRARY}
+    )
+
+    # Let the installed library find libdispatch without LD_LIBRARY_PATH.
+    set_target_properties(
+        workDispatchExample
+        PROPERTIES
+            INSTALL_RPATH_USE_LINK_PATH TRUE
+    )
+endif()
 
 target_compile_definitions(
     workDispatchExample

@@ -77,7 +77,7 @@ namespace {
             }
             return result;
         };
-        static const TokenToSdfTypeMap &aliasesTokensToSdfValueTypeNames =
+        static const TokenToSdfTypeMap aliasesTokensToSdfValueTypeNames =
             MapBuilder();
         return aliasesTokensToSdfValueTypeNames;
     }

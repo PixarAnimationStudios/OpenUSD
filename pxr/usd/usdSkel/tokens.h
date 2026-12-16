@@ -113,10 +113,22 @@ struct UsdSkelTokensType {
     /// 
     /// UsdSkelAnimation
     const TfToken scales;
+    /// \brief "skel:animationOffsets"
+    /// 
+    /// UsdSkelInstancedAnimationSourcesAPI
+    const TfToken skelAnimationOffsets;
     /// \brief "skel:animationSource"
     /// 
     /// UsdSkelBindingAPI
     const TfToken skelAnimationSource;
+    /// \brief "skel:animationSourceIndices"
+    /// 
+    /// UsdSkelInstancedAnimationSourcesAPI
+    const TfToken skelAnimationSourceIndices;
+    /// \brief "skel:animationSources"
+    /// 
+    /// UsdSkelInstancedAnimationSourcesAPI
+    const TfToken skelAnimationSources;
     /// \brief "skel:blendShapes"
     /// 
     /// UsdSkelBindingAPI
@@ -157,6 +169,10 @@ struct UsdSkelTokensType {
     /// 
     /// Schema identifier and family for UsdSkelSkeleton
     const TfToken Skeleton;
+    /// \brief "SkelInstancedAnimationSourcesAPI"
+    /// 
+    /// Schema identifier and family for UsdSkelInstancedAnimationSourcesAPI
+    const TfToken SkelInstancedAnimationSourcesAPI;
     /// \brief "SkelRoot"
     /// 
     /// Schema identifier and family for UsdSkelRoot

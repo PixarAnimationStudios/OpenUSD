@@ -18,12 +18,15 @@
 
 #include "pxr/exec/esf/attribute.h"
 #include "pxr/exec/esf/journal.h"
+#include "pxr/exec/esf/object.h"
 
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/instantiateSingleton.h"
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/trace/trace.h"
+#include "pxr/usd/sdf/path.h"
 
+#include <optional>
 #include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -346,8 +349,8 @@ Exec_DefinitionRegistry::_GetComputeValueDefinition(
     const EsfAttributeInterface &providerAttribute,
     EsfJournal *journal) const
 {
-    // If the computation has an attribute computation named for the builtin
-    // computeExpression, then this is used as the definition of computeValue.
+    // If the provider attribute has a registered computeExpression computation,
+    // then it is used as the definition of computeValue.
     if (const Exec_ComputationDefinition *const expressionDefinition =
         _LookUpLocalAttributeComputation(
             providerAttribute,
@@ -356,56 +359,50 @@ Exec_DefinitionRegistry::_GetComputeValueDefinition(
         return expressionDefinition;
     }
 
-    // If the provider attribute owns exactly one connection that targets a 
-    // valid attribute, then the definition of 'computeValue' is a built-in 
-    // computation that returns the computed value of the targeted attribute. 
-    // 
-    // If the attribute targeted by the connection is not valid, or if the 
-    // targeted attribute's type does not match the provider's type, then the 
-    // computed value is the resolved value of the provider.
-    //
-    // TODO: Multiple connections and non-attribute targets are not currently 
-    // supported. 
-    const SdfPathVector connectionPaths = 
+    // Count the number of valid connections: that is, the number of connections
+    // that target a valid, active, loaded, defined, and non-abstract object.
+    // Keep track of the first valid target if one exists, because it might be
+    // needed to check applicability of single-connection dataflow.
+    size_t numValidConnections = 0;
+    const EsfStage stage = providerAttribute.GetStage();
+    const SdfPathVector connectionPaths =
         providerAttribute.GetConnections(journal);
-    
-    if (connectionPaths.size() == 1) {
-        const EsfAttribute connectedAttr = 
-            providerAttribute.GetStage()->GetAttributeAtPath(
-                connectionPaths[0], journal);
-
-        if (connectedAttr->IsValid(journal)) {
-            const TfType providerType = 
-                providerAttribute.GetValueTypeName(journal).GetType();
-
-            const TfType connectedType = 
-                connectedAttr->GetValueTypeName(journal).GetType();
-
-            if (providerType == connectedType) { 
-                const auto connectionDefIt = 
-                    _builtinAttributeComputationDefinitions.find(
-                        Exec_PrivateBuiltinComputations->computeConnectedValue);
-                        
-                if (TF_VERIFY(connectionDefIt != 
-                    _builtinAttributeComputationDefinitions.end())) {
-                    
-                    return connectionDefIt->second.get();
-                }
-                return nullptr;
+    std::optional<EsfObject> firstValidTarget;
+    for (const SdfPath &path : connectionPaths) {
+        EsfObject targetedObject = stage->GetObjectAtPath(path, journal);
+        if (targetedObject->IsValid(journal)) {
+            if (!firstValidTarget) {
+                firstValidTarget.emplace(std::move(targetedObject));
             }
-        } 
-    }
-    
-    // Otherwise, computeResolvedValue is used as the definition of
-    // computeValue.
-    const auto builtinIt =
-        _builtinAttributeComputationDefinitions.find(
-            ExecBuiltinComputations->computeResolvedValue);
-    if (TF_VERIFY(builtinIt != _builtinAttributeComputationDefinitions.end())) {
-        return builtinIt->second.get();
+            ++numValidConnections;
+        }
     }
 
-    return nullptr;
+    // If the attribute owns exactly one valid connection and the target
+    // of that connection is an attribute of the same type, then its
+    // computeValue definition is that of single-connection dataflow.
+    if (numValidConnections == 1 &&
+        TF_VERIFY(firstValidTarget) &&
+        (*firstValidTarget)->IsAttribute() &&
+        ((*firstValidTarget)->AsAttribute()->GetValueTypeName(journal) ==
+            providerAttribute.GetValueTypeName(journal))) {
+
+        return _computeConnectedValueDefinition;
+    }
+
+    // If the attribute owns any connections and single-connection dataflow
+    // does not apply, then it is ambiguous how to combine the values from those
+    // connections. In this case, computeEmptyValue is the definition of
+    // computeValue.
+    if (numValidConnections > 0) {
+        return _computeEmptyValueDefinition;
+    }
+
+    // Otherwise, the attribute has no built-in expression and no valid
+    // connections. The attribute's computeValue definition is
+    // computeResolvedValue.
+    TF_VERIFY(numValidConnections == 0);
+    return _computeResolvedValueDefinition;
 }
 
 const Exec_ComputationDefinition *
@@ -804,6 +801,10 @@ Exec_DefinitionRegistry::_RegisterBuiltinComputations()
         Exec_PrivateBuiltinComputations->computeConnectedValue,
         std::make_unique<Exec_ComputeConnectedValueComputationDefinition>());
 
+    _RegisterBuiltinAttributeComputation(
+        Exec_PrivateBuiltinComputations->computeEmptyValue,
+        std::make_unique<Exec_ComputeEmptyValueComputationDefinition>());
+
     // Object computations
     //
     // We register each computation twice, but count it once for the purposes
@@ -834,6 +835,27 @@ Exec_DefinitionRegistry::_RegisterBuiltinComputations()
               numObjectComputations ==
               Exec_BuiltinComputationRegistry::GetInstance()
                 .GetNumComputationsWithDefinitions());
+
+    // Cache certain builtin computation definition pointers, so they don't have
+    // to be looked up by name every time.
+
+    if (auto it = _builtinAttributeComputationDefinitions.find(
+        ExecBuiltinComputations->computeResolvedValue);
+        TF_VERIFY(it != _builtinAttributeComputationDefinitions.end())) {
+        _computeResolvedValueDefinition = it->second.get();
+    }
+
+    if (auto it = _builtinAttributeComputationDefinitions.find(
+        Exec_PrivateBuiltinComputations->computeConnectedValue);
+        TF_VERIFY(it != _builtinAttributeComputationDefinitions.end())) {
+        _computeConnectedValueDefinition = it->second.get();
+    }
+
+    if (auto it = _builtinAttributeComputationDefinitions.find(
+        Exec_PrivateBuiltinComputations->computeEmptyValue);
+        TF_VERIFY(it != _builtinAttributeComputationDefinitions.end())) {
+        _computeEmptyValueDefinition = it->second.get();
+    }
 }
 
 void

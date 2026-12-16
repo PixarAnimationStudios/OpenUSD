@@ -14,6 +14,8 @@
 #include "pxr/external/boost/python/extract.hpp"
 #include "pxr/external/boost/python/handle.hpp"
 
+#include <cstring>
+
 namespace PXR_BOOST_NAMESPACE 
 { 
 namespace python 
@@ -107,34 +109,39 @@ object PXR_BOOST_PYTHON_DECL exec_file(char const *filename, object global, obje
       global = dict();
   }
   if (local.is_none()) local = global;
-  // should be 'char const *' but older python versions don't use 'const' yet.
-  char *f = const_cast<char *>(filename);
-#if PY_VERSION_HEX >= 0x03010000
-  // Let python manage any UTF bits to avoid potential incompatibilities.
-  PyObject *fo = Py_BuildValue("s", f);
-  PyObject *fb = Py_None;
-  PyUnicode_FSConverter(fo, &fb);
-  char *f_as_uft = PyBytes_AsString(fb);
-  FILE *fs = fopen(f_as_uft, "r");
-  Py_DECREF(fo);
-  Py_DECREF(fb);
-#elif PY_VERSION_HEX >= 0x03000000
-  // Let python open the file to avoid potential binary incompatibilities.
-  PyObject *fo = Py_BuildValue("s", f);
-  FILE *fs = fopen(fo, "r");
-  Py_DECREF(fo);
-#else
-  // Let python open the file to avoid potential binary incompatibilities.
-  PyObject *pyfile = PyFile_FromString(f, const_cast<char*>("r"));
-  if (!pyfile) throw std::invalid_argument(std::string(f) + " : no such file");
-  python::handle<> file(pyfile);
-  FILE *fs = PyFile_AsFile(file.get());
-#endif
-  PyObject* result = PyRun_File(fs,
-                f,
-                Py_file_input,
-		global.ptr(), local.ptr());
-  fclose(fs);
+
+  // Open and read the file via Python rather than passing a FILE* to
+  // PyRun_File.  A FILE* cannot cross DLL boundaries on Windows when this
+  // library and Python use different CRTs (e.g. debug vs. release).  Letting
+  // Python open the file also handles path encoding and invokes the open_code
+  // audit hook.  Use handle<> without allow_null so any errors automatically
+  // throw.
+  handle<> file(PyFile_OpenCode(filename));
+  handle<> source(PyObject_CallMethod(file.get(), "read", nullptr));
+  handle<>(PyObject_CallMethod(file.get(), "close", nullptr));
+
+  char *buf;
+  Py_ssize_t len;
+  if (PyBytes_AsStringAndSize(source.get(), &buf, &len) < 0)
+    throw_error_already_set();
+  // Py_CompileString would silently truncate at an embedded null byte.
+  if (static_cast<Py_ssize_t>(strlen(buf)) != len)
+  {
+    PyErr_SetString(PyExc_SyntaxError,
+                    "source code cannot contain null bytes");
+    throw_error_already_set();
+  }
+
+  // Compile with the real filename so tracebacks and linecache refer to it.
+  handle<> code(Py_CompileString(buf, filename, Py_file_input));
+
+  // Like PyRun_File, insert __builtins__ into global if it is absent.
+  if (!PyDict_GetItemString(global.ptr(), "__builtins__") &&
+      PyDict_SetItemString(global.ptr(), "__builtins__",
+                           PyEval_GetBuiltins()) < 0)
+    throw_error_already_set();
+
+  PyObject* result = PyEval_EvalCode(code.get(), global.ptr(), local.ptr());
   if (!result) throw_error_already_set();
   return object(detail::new_reference(result));
 }

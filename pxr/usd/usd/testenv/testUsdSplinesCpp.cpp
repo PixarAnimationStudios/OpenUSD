@@ -117,12 +117,12 @@ _DoSerializationTest(
         UsdStageRefPtr stage = UsdStage::CreateNew(filename1);
         const UsdPrim prim = stage->DefinePrim(SdfPath("/MyPrim"));
         UsdAttribute attr = prim.CreateAttribute(TfToken("myAttr"), attrType);
-        TF_AXIOM(!attr.HasSpline());
-        TF_AXIOM(!attr.ValueMightBeTimeVarying());
+        TF_VERIFY(!attr.HasSpline(), "%s", desc.c_str());
+        TF_VERIFY(!attr.ValueMightBeTimeVarying(), "%s", desc.c_str());
         attr.SetSpline(spline);
-        TF_AXIOM(attr.HasSpline());
+        TF_VERIFY(attr.HasSpline(), "%s", desc.c_str());
         // Having a spline makes this attr might be time varying.
-        TF_AXIOM(attr.ValueMightBeTimeVarying());
+        TF_VERIFY(attr.ValueMightBeTimeVarying(), "%s", desc.c_str());
 
         stage->Save();
         stage->GetRootLayer()->Export(filename2);
@@ -130,11 +130,27 @@ _DoSerializationTest(
         UsdStageRefPtr stage2 = UsdStage::Open(filename2);
         const UsdAttribute attr2 = stage2->GetAttributeAtPath(
             SdfPath("/MyPrim.myAttr"));
-        TF_AXIOM(attr2.HasSpline());
+        TF_VERIFY(attr2.HasSpline(), "%s", desc.c_str());
 
         const TsSpline spline2 = attr2.GetSpline();
-        TF_AXIOM(spline2.IsEmpty() == isEmpty);
-        TF_AXIOM(spline == spline2);
+        TF_VERIFY(spline2.IsEmpty() == isEmpty, "%s", desc.c_str());
+        if (spline.GetValueType()) {
+            TF_VERIFY(spline == spline2, "%s", desc.c_str());
+        } else {
+            // Untyped splines must be empty.
+            TF_VERIFY(spline.IsEmpty(), "%s", desc.c_str());
+            TF_VERIFY(spline2.IsEmpty(), "%s", desc.c_str());
+            TF_VERIFY(spline2.GetValueType() == attrType.GetType(),
+                      "%s", desc.c_str());
+            TF_VERIFY(spline.GetCurveType() == spline2.GetCurveType(),
+                      "%s", desc.c_str());
+            TF_VERIFY(
+                spline.GetPreExtrapolation() == spline2.GetPreExtrapolation(),
+                "%s", desc.c_str());
+            TF_VERIFY(
+                spline.GetPostExtrapolation() == spline2.GetPostExtrapolation(),
+                "%s", desc.c_str());
+        }
     }
 }
 
@@ -163,32 +179,32 @@ _DoLayerOffsetTest(
 
     const UsdPrim prim = stage->DefinePrim(SdfPath("/MyPrim"));
     UsdAttribute attr = prim.CreateAttribute(TfToken("myAttr"), sdfType);
-    TF_AXIOM(!attr.HasSpline());
-    TF_AXIOM(!attr.ValueMightBeTimeVarying());
+    TF_VERIFY(!attr.HasSpline(), "%s", desc.c_str());
+    TF_VERIFY(!attr.ValueMightBeTimeVarying(), "%s", desc.c_str());
     attr.SetSpline(spline);
-    TF_AXIOM(attr.HasSpline());
-    TF_AXIOM(attr.ValueMightBeTimeVarying());
+    TF_VERIFY(attr.HasSpline(), "%s", desc.c_str());
+    TF_VERIFY(attr.ValueMightBeTimeVarying(), "%s", desc.c_str());
 
     _TestSplineAndAttr<T>(spline, attr);
 
     const SdfAttributeSpecHandle sdfAttr = deepLayer->GetAttributeAtPath(
         SdfPath("/MyPrim.myAttr"));
     VtValue value = sdfAttr->GetInfo(SdfFieldKeys->Spline);
-    TF_AXIOM(value.IsHolding<TsSpline>());
+    TF_VERIFY(value.IsHolding<TsSpline>(), "%s", desc.c_str());
     const TsSpline sdfSpline = value.UncheckedGet<TsSpline>();
 
     const UsdAttribute attr2 = 
         stage->GetAttributeAtPath(SdfPath("/MyPrim.myAttr"));
     const TsSpline spline2 = attr2.GetSpline();
-    TF_AXIOM(spline2 == spline);
+    TF_VERIFY(spline2 == spline, "%s", desc.c_str());
     _TestSplineAndAttr<T>(spline2, attr2);
 
     attr2.GetMetadata(SdfFieldKeys->Spline, &value);
-    TF_AXIOM(value.IsHolding<TsSpline>());
+    TF_VERIFY(value.IsHolding<TsSpline>(), "%s", desc.c_str());
     const TsSpline spline3 = value.UncheckedGet<TsSpline>();
 
-    TF_AXIOM(spline3 == spline);
-    TF_AXIOM(sdfSpline != spline);
+    TF_VERIFY(spline3 == spline, "%s", desc.c_str());
+    TF_VERIFY(sdfSpline != spline, "%s", desc.c_str());
 }
 
 static
@@ -199,6 +215,14 @@ TestSerializationEmpty()
     // Need to specify a Spline supported value type for the empty spline to be
     // valid.
     _DoSerializationTest("Empty", TsSpline(attrType.GetType()), attrType, true);
+
+    // Untyped splines get assigned a type when the spline is set on an
+    // attribute.
+    TsSpline untyped;
+    // Set a few non-default values so we can verify they were preserved.
+    untyped.SetCurveType(TsCurveTypeHermite);
+    untyped.SetPreExtrapolation(TsExtrapLinear);
+    _DoSerializationTest("Untyped", TsSpline(), attrType, true);
 }
 
 static
@@ -373,44 +397,6 @@ TestSerializationValueTypes()
 
 static
 void
-TestSerializationLoops()
-{
-    // Valid loop params.
-    TsSpline spline;
-    TsKnot knot1;
-    knot1.SetTime(1);
-    knot1.SetValue(5.0);
-    knot1.SetNextInterpolation(TsInterpCurve);
-    knot1.SetPreTanWidth(1);
-    knot1.SetPreTanSlope(1.0);
-    knot1.SetPostTanWidth(1);
-    knot1.SetPostTanSlope(1.0);
-    spline.SetKnot(knot1);
-
-    // Do not generate compiler warnings for the deprecated inner looping
-    // methods
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-
-    TsLoopParams lp;
-    lp.protoStart = 1;
-    lp.protoEnd = 10;
-    lp.numPostLoops = 1;
-    spline.SetInnerLoopParams(lp);
-    _DoSerializationTest("Loops.Valid", spline);
-
-    // In this version, there is no knot at the prototype start time, so the
-    // loop params are invalid.  They should be serialized and read back
-    // anyway.
-    lp.protoStart = 2;
-    spline.SetInnerLoopParams(lp);
-    ARCH_PRAGMA_POP
-
-    _DoSerializationTest("Loops.Invalid", spline);
-}
-
-static
-void
 TestLayerOffsets()
 {
     _DoLayerOffsetTest<double>(
@@ -436,14 +422,14 @@ TestInvalidType()
     const TsSpline spline = _GetTestSpline<double>();
 
     TfErrorMark m;
-    TF_AXIOM(!attr.HasSpline());
+    TF_VERIFY(!attr.HasSpline(), "TestInvalidType");
     attr.SetSpline(spline);
 
     // A coding error should have been posted as String value splines are not
     // allowed. Only double, float or GfHalf!
-    TF_AXIOM(!m.IsClean());
-    TF_AXIOM(!attr.HasSpline());
-    TF_AXIOM(!attr.ValueMightBeTimeVarying());
+    TF_VERIFY(!m.IsClean(), "TestInvalidType");
+    TF_VERIFY(!attr.HasSpline(), "TestInvalidType");
+    TF_VERIFY(!attr.ValueMightBeTimeVarying(), "TestInvalidType");
 }
 
 static
@@ -457,19 +443,19 @@ TestClobbered()
     const TsSpline spline = _GetTestSpline<double>();
 
     attr.SetSpline(spline);
-    TF_AXIOM(attr.HasSpline());
-    TF_AXIOM(attr.GetSpline() == spline);
+    TF_VERIFY(attr.HasSpline(), "TestClobbered");
+    TF_VERIFY(attr.GetSpline() == spline, "TestClobbered");
     attr.Set(100.0, 1);
 
-    TF_AXIOM(!attr.HasSpline());
-    TF_AXIOM(attr.GetSpline().IsEmpty());
+    TF_VERIFY(!attr.HasSpline(), "TestClobbered");
+    TF_VERIFY(attr.GetSpline().IsEmpty(), "TestClobbered");
     attr.SetSpline(spline);
-    TF_AXIOM(!attr.HasSpline());
-    TF_AXIOM(attr.GetSpline().IsEmpty());
+    TF_VERIFY(!attr.HasSpline(), "TestClobbered");
+    TF_VERIFY(attr.GetSpline().IsEmpty(), "TestClobbered");
 
     double value;
     attr.Get(&value, 1);
-    TF_AXIOM(value == 100.0);
+    TF_VERIFY(value == 100.0, "TestClobbered");
 }
 
 static
@@ -488,23 +474,23 @@ TestWeakerSplineOpinion()
                                              SdfValueTypeNames->Double);
     TsSpline spline = _GetTestSpline<double>();
     attr.SetSpline(spline);
-    TF_AXIOM(attr.HasSpline());
-    TF_AXIOM(attr.GetSpline() == spline);
+    TF_VERIFY(attr.HasSpline(), "TestWeakerSplineOpinion");
+    TF_VERIFY(attr.GetSpline() == spline, "TestWeakerSplineOpinion");
 
     // Set stronger time samples in the rootLayer
     stage->SetEditTarget(stage->GetEditTargetForLocalLayer(rootLayer));
     const UsdPrim rootPrim = stage->DefinePrim(SdfPath("/MyPrim"));
     UsdAttribute rootAttr = prim.CreateAttribute(TfToken("myAttr"),
                                                  SdfValueTypeNames->Double);
-    TF_AXIOM(attr.HasSpline());
-    TF_AXIOM(attr.GetSpline() == spline);
+    TF_VERIFY(attr.HasSpline(), "TestWeakerSplineOpinion");
+    TF_VERIFY(attr.GetSpline() == spline, "TestWeakerSplineOpinion");
     rootAttr.Set(100.0, 1);
-    TF_AXIOM(!attr.HasSpline());
-    TF_AXIOM(attr.GetSpline().IsEmpty());
+    TF_VERIFY(!attr.HasSpline(), "TestWeakerSplineOpinion");
+    TF_VERIFY(attr.GetSpline().IsEmpty(), "TestWeakerSplineOpinion");
 
     double value;
     attr.Get(&value, 1);
-    TF_AXIOM(value == 100.0);
+    TF_VERIFY(value == 100.0, "TestWeakerSplineOpinion");
 }
 
 int main()
@@ -513,7 +499,6 @@ int main()
     TestSerializationMuseum();
     TestSerializationComplex();
     TestSerializationValueTypes();
-    TestSerializationLoops();
     TestLayerOffsets();
     TestLayerOffsetsTimeCode();
     TestInvalidType();

@@ -98,7 +98,17 @@ namespace
                 // Bit 3: curve type.
                 uint8_t flagByte = knot.dualValued;
                 flagByte |= static_cast<uint8_t>(knot.nextInterp) << 1;
-                flagByte |= static_cast<uint8_t>(knot.curveType) << 3;
+
+                // TsKnot no longer has a curveType member, but older USD code
+                // may be reading the data we're writing and they may expect
+                // curveType to be stored. Store the spline's curveType as the
+                // knot's curveType.
+                //
+                // Note: if we ever have (dataVersion >= 5) then no code reading
+                // or writing that data version will ever have knot curve types
+                // and we can use these header bits for something else.
+                flagByte |= static_cast<uint8_t>(data.curveType) << 3;
+
                 _WriteBytes<uint8_t>(buf, flagByte);
 
                 // Knot time and value.
@@ -200,14 +210,17 @@ void Ts_BinaryDataAccess::GetBinaryData(
     const bool hasLoops = (spline._GetInnerLoopParams() != Ts_LoopParams());
     const bool isHermite = (spline.GetCurveType() == TsCurveTypeHermite);
 
+    // Get the version to use for the spline's encoded data.
+    const uint8_t dataVersion = GetBinaryFormatVersion(spline);
+
     // Buffer size:
-    // Header: 2
-    // Extraps: 2 * sizeof(double)
+    // Header:  ((dataVersion > 2) ? 3 : 2)
+    // Extraps: ((dataVersion > 2) ? 4 : 2) * sizeof(double)
     // Loop params: sizeof(LoopParams)
     // Knots: N * sizeof(Ts_TypedKnotData<T>)
     const size_t bufSize =
-        2
-        + 2 * sizeof(double)
+        ((dataVersion > 2) ? 3 : 2)
+        + ((dataVersion > 2) ? 4 : 2) * sizeof(double)
         + sizeof(Ts_LoopParams)
         + data.times.size() * data.GetKnotStructSize();
     buf->reserve(bufSize);
@@ -233,7 +246,6 @@ void Ts_BinaryDataAccess::GetBinaryData(
     //       legacy timeValued to bit 6, because all 1-valued legacy time
     //       valued splines are upgraded to to dataVersion > 2 GfTimeCode
     //       splines.
-    const uint8_t dataVersion = GetBinaryFormatVersion(spline);
     uint8_t headerByte = (dataVersion
                           | (typeDescriptor << 4)
                           | (static_cast<uint8_t>(data.curveType) << 7));
@@ -353,8 +365,6 @@ namespace
                 knot.dualValued = flagByte & 0x01;
                 knot.nextInterp =
                     static_cast<TsInterpMode>((flagByte & 0x06) >> 1);
-                knot.curveType =
-                    static_cast<TsCurveType>((flagByte & 0x08) >> 3);
 
                 // Knot time and value.
                 READ(&knot.time);
@@ -456,7 +466,7 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
         static_cast<TsExtrapMode>(headerByte & 0x07);
     data->postExtrapolation.mode =
         static_cast<TsExtrapMode>((headerByte & 0x38) >> 3);
-    const bool hasLoops = headerByte & 0x40;
+    const bool hasLegacyLooping = headerByte & 0x40;
 
     // Header byte 3.
     // For each looping extrapolation with loopBoundaryTime, read
@@ -486,14 +496,23 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
     }
 
     // Read inner loop params, if present.
-    if (hasLoops)
+    TsTime repeatStart, repeatEnd;
+    unsigned int preCount, postCount;
+    double valueOffset;
+    if (hasLegacyLooping)
     {
-        Ts_LoopParams* const lp = &(data->loopParams);
-        READ(&(lp->protoStart));
-        READ(&(lp->protoEnd));
-        READ(&(lp->numPreLoops));
-        READ(&(lp->numPostLoops));
-        READ(&(lp->valueOffset));
+        double tmpPreCount, tmpPostCount;
+        READ(&repeatStart);
+        READ(&repeatEnd);
+        READ(&tmpPreCount);
+        READ(&tmpPostCount);
+        READ(&valueOffset);
+
+        // Clamp to 0 so negative values don't blow up the unsigned ints.
+        tmpPreCount = std::max(0.0, tmpPreCount);
+        tmpPostCount = std::max(0.0, tmpPostCount);
+        preCount = static_cast<unsigned int>(tmpPreCount);
+        postCount = static_cast<unsigned int>(tmpPostCount);
     }
 
     // Read knot data, if any.  This is value-type-specific.
@@ -508,15 +527,40 @@ TsSpline Ts_BinaryDataAccess::_ParseV1_4(
         }
     }
 
+    if (hasLegacyLooping) {
+        // There were loop parameters in the stored spline. Bake them into the
+        // knots if they are valid. Otherwise silently ignore them.  Check for
+        // validity before calling TsKnotMap::RepeatInterval to avoid error
+        // messages.
+        if (std::binary_search(data->times.begin(), data->times.end(),
+                               repeatStart) &&
+            repeatEnd > repeatStart &&
+            (preCount > 0 || postCount > 0))
+        {
+            // Grab the knots directly from data
+            TsKnotMap knots{data.get()};
+            if (knots.RepeatInterval(repeatStart, repeatEnd,
+                                     preCount, postCount,
+                                     valueOffset))
+            {
+                // See also TsSpline::SetKnots
+                data->ClearKnots();
+                data->ReserveForKnotCount(knots.size());
+                for (const TsKnot&  knot : knots) {
+                    data->PushKnot(knot._GetData(), knot.GetCustomData());
+                }
+            }
+        }
+    }
+
     // Provide a diagnostic if we left any data unread.
     TF_VERIFY(remain == 0);
 
     // Move externally-parsed customData into SplineData.
     data->customData = std::move(customData);
 
-    // Wrap SplineData in Spline.
-    TsSpline spline;
-    spline._data.reset(data.release());
+    // Transfer data into a TsSpline.
+    TsSpline spline(data.release());
     spline._UpdateAllTangents();
     return spline;
 }

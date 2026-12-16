@@ -22,7 +22,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 UsdGeomCamera
 UsdAppUtilsGetCameraAtPath(
         const UsdStagePtr& stage,
-        const SdfPath& cameraPath)
+        const SdfPath& cameraPath,
+        bool includeUnloaded)
 {
     if (!stage) {
         TF_CODING_ERROR("Invalid stage");
@@ -49,9 +50,14 @@ UsdAppUtilsGetCameraAtPath(
                 cameraPath.GetText(),
                 usdCameraPath.GetText());
         } else {
+            Usd_PrimFlagsPredicate predicate = includeUnloaded ?
+                (UsdPrimIsActive && UsdPrimIsDefined && !UsdPrimIsAbstract) :
+                UsdPrimDefaultPredicate;
+
             // Search for the camera by name.
             UsdPrimRange primRange =
-                UsdPrimRange::Stage(stage, UsdTraverseInstanceProxies());
+                UsdPrimRange::Stage(
+                    stage, UsdTraverseInstanceProxies(predicate));
 
             for (const UsdPrim& usdPrim : primRange) {
                 if (usdPrim.GetName() == cameraPath.GetNameToken()) {

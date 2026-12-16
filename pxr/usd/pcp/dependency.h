@@ -11,16 +11,20 @@
 #include "pxr/usd/pcp/api.h"
 #include "pxr/usd/pcp/mapFunction.h"
 #include "pxr/usd/pcp/types.h"
+#include "pxr/usd/sdf/declareHandles.h"
 #include "pxr/usd/sdf/path.h"
 
 #include "pxr/base/tf/declarePtrs.h"
+#include "pxr/base/tf/functionRef.h"
 
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DECLARE_WEAK_AND_REF_PTRS(PcpLayerStack);
+SDF_DECLARE_HANDLES(SdfLayer);
 
+class PcpCache;
 class PcpNodeRef;
 
 /// \enum PcpDependencyType
@@ -152,6 +156,27 @@ PcpDependencyFlags PcpClassifyNodeDependency(const PcpNodeRef &n);
 
 PCP_API
 std::string PcpDependencyFlagsToString(const PcpDependencyFlags flags);
+
+/// For each node in the prim index at \p depIndexPath in \p cache that
+/// depends on the site (\p sitePath, \p layer), invoke \p fn with the
+/// prim index path and the node.
+PCP_API
+void PcpForEachDependentNode(
+    const SdfPath& sitePath,
+    const SdfLayerHandle& layer,
+    const SdfPath& depIndexPath,
+    const PcpCache& cache,
+    TfFunctionRef<void(const SdfPath&, const PcpNodeRef&)> fn);
+
+/// \overload
+/// Variant that takes a layer stack instead of a single layer.
+PCP_API
+void PcpForEachDependentNode(
+    const SdfPath& sitePath,
+    const PcpLayerStackRefPtr& layerStack,
+    const SdfPath& depIndexPath,
+    const PcpCache& cache,
+    TfFunctionRef<void(const SdfPath&, const PcpNodeRef&)> fn);
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

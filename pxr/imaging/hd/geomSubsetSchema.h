@@ -39,6 +39,7 @@ PXR_NAMESPACE_OPEN_SCOPE
     (typeFaceSet) \
     (typePointSet) \
     (typeCurveSet) \
+    (typeEdgeSet) \
 
 TF_DECLARE_PUBLIC_TOKENS(HdGeomSubsetSchemaTokens, HD_API,
     HD_GEOM_SUBSET_SCHEMA_TOKENS);
@@ -47,6 +48,25 @@ TF_DECLARE_PUBLIC_TOKENS(HdGeomSubsetSchemaTokens, HD_API,
 
 
 /// \class HdGeomSubsetSchema
+///
+/// Encodes a subset of a piece of geometry as a set of indices - similar to
+/// UsdGeom's GeomSubset. The types are:
+///
+/// typeFaceSet (corresponds to UsdGeom's GeomSubset face): identifies faces on
+/// a Gprim's surface. For a mesh, each index refers to an element of
+/// faceVertexCounts of the MeshTopology schema.
+///
+/// typePointSet (corresponds to UsdGeom's GeomSubset point): each index refers
+/// to an element of the points primvar (typically at data source locator
+/// primvars:points:primvarValue).
+///
+/// typeEdgeSet (corresponds to UsdGeom's GeomSubset edge): For a mesh,
+/// indicies is a flattened list of pairs of point indices. Each pair
+/// identifies the edge connecting the two points.
+///
+/// typeCurveSet (no correspondence in UsdGeom's GeomSubset): for a basis
+/// curves prim, identifies curves. That is, each index refers to an element of
+/// curveVertexCounts in the BasisCurvesTopology schema.
 ///
 class HdGeomSubsetSchema : public HdSchema
 {
@@ -95,6 +115,24 @@ public:
     HD_API
     static const HdDataSourceLocator &GetDefaultLocator();
 
+    /// @}
+
+    /// \name Data source locators for members
+    ///
+    /// The following methods return an HdDataSourceLocator (relative to the
+    /// prim-level data source) where the data source for a member can be found.
+    ///
+    /// This is often useful for checking intersection against the
+    /// HdDataSourceLocatorSet sent with HdDataSourceObserver::PrimsDirtied.
+    /// @{
+
+    /// Prim-level relative data source locator to locate type.
+    HD_API
+    static const HdDataSourceLocator &GetTypeLocator();
+
+    /// Prim-level relative data source locator to locate indices.
+    HD_API
+    static const HdDataSourceLocator &GetIndicesLocator();
     /// @} 
 
     /// \name Schema construction
@@ -147,6 +185,7 @@ public:
     /// - HdGeomSubsetSchemaTokens->typeFaceSet
     /// - HdGeomSubsetSchemaTokens->typePointSet
     /// - HdGeomSubsetSchemaTokens->typeCurveSet
+    /// - HdGeomSubsetSchemaTokens->typeEdgeSet
     HD_API
     static HdTokenDataSourceHandle BuildTypeDataSource(
         const TfToken &type);

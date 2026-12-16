@@ -41,7 +41,8 @@ class SdfAssetPath;
 /// The purpose of this base class is to allow validation to enforce
 /// that a kernel definition is present for a ParticleField
 ///
-class UsdVolParticleFieldKernelBaseAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldKernelBaseAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

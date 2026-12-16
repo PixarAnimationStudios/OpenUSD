@@ -32,13 +32,18 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// for that prim will be returned if found, or an invalid UsdGeomCamera will
 /// be returned if not.
 ///
+/// If \p includeUnloaded is true, then unloaded prims are considered while
+/// searching \p stage, so the returned prim could be unloaded and may require
+/// loading to be fully usable.
+///
 /// Note that if \p cameraPath is a multi-element path, a warning is issued and
 /// it is just made absolute using the absolute root path before searching. In
 /// the future, this could potentially be changed to use a suffix-based match.
 USDAPPUTILS_API
 UsdGeomCamera UsdAppUtilsGetCameraAtPath(
         const UsdStagePtr& stage,
-        const SdfPath& cameraPath);
+        const SdfPath& cameraPath,
+        bool includeUnloaded=false);
 
 
 PXR_NAMESPACE_CLOSE_SCOPE

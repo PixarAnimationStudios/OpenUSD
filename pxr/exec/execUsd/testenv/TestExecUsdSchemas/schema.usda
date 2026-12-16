@@ -1,0 +1,44 @@
+#usda 1.0
+(
+    """
+    Schemas for execUsd unit testing.
+    """
+    subLayers = [
+        @usd/schema.usda@
+    ]
+)
+
+def "GLOBAL" (
+    customData = {
+        string libraryName = "TestExecUsdSchemas"
+        string libraryPath = "pxr/exec/execUsd/testenv/TestExecUsdSchemas"
+    }
+)
+{
+}
+
+class TestAdHocTyped "TestAdHocTyped" (
+    doc = """
+    This is an empty typed schema for execUsd unit testing. Registration of
+    computations for this schema is reserved for test case cpp files.
+    """
+    inherits = </Typed>
+    customData = {
+        string className = "AdHocTyped"
+    }
+)
+{
+}
+
+class "TestAdHocAPI" (
+    doc = """
+    This is an empty single-apply schema for execUsd unit testing. Registration
+    of computations for this schema is reserved for test case cpp files.
+    """
+    inherits = </APISchemaBase>
+    customData = {
+        string className = "AdHocAPI"
+    }
+)
+{
+}

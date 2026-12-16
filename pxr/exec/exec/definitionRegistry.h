@@ -215,9 +215,14 @@ private:
 
     // Selects a computation definition for computeValue on the provider
     // attribute. This returns the first of:
-    //   1. A definition of a registered built-in expression.
-    //   2. TODO: A built-in expression for single-connection dataflow.
-    //   3. The definition of computeResolvedValue.
+    //
+    //   1. The definition of the registered built-in expression, if there is
+    //      one.
+    //   2. The definition of computeConnectedValue, if the attribute owns a
+    //      single valid connection to an attribute of the same type.
+    //   3. The definition of computeEmptyValue, if the attribute owns any
+    //      other connections.
+    //   4. The definition of computeResolvedValue.
     //
     const Exec_ComputationDefinition *_GetComputeValueDefinition(
         const EsfAttributeInterface &providerAttribute,
@@ -402,6 +407,12 @@ private:
     // An index that is used to generate unique keys for registered constant
     // input values.
     unsigned int _constantValueIndex = 0;
+
+    // Some builtin computation definitions are cached, so they don't have to
+    // be looked up by name every time.
+    const Exec_ComputationDefinition *_computeResolvedValueDefinition{nullptr};
+    const Exec_ComputationDefinition *_computeConnectedValueDefinition{nullptr};
+    const Exec_ComputationDefinition *_computeEmptyValueDefinition{nullptr};
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

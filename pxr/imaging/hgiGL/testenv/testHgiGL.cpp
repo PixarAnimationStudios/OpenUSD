@@ -11,6 +11,8 @@
 #include "pxr/imaging/hgi/blitCmdsOps.h"
 #include "pxr/imaging/hgi/graphicsCmds.h"
 #include "pxr/imaging/hgi/graphicsCmdsDesc.h"
+#include "pxr/imaging/hgi/shaderFunction.h"
+#include "pxr/imaging/hgi/shaderProgram.h"
 #include "pxr/imaging/hgiGL/hgi.h"
 #include "pxr/imaging/hgiGL/conversions.h"
 #include "pxr/imaging/hgiGL/device.h"
@@ -20,6 +22,7 @@
 #include <iostream>
 #include <fstream>
 #include <string>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -458,6 +461,88 @@ TestHgiGetMipInitialData()
     return true;
 }
 
+static HgiShaderFunctionHandle
+_CreateFragmentShader(HgiGL &hgiGL, const char *code)
+{
+    HgiShaderFunctionDesc desc;
+    desc.debugName = "TestFragment";
+    desc.shaderStage = HgiShaderStageFragment;
+    HgiShaderFunctionAddStageOutput(&desc, "hd_FragColor", "vec4", "color");
+    desc.shaderCode = code;
+    return hgiGL.CreateShaderFunction(desc);
+}
+
+static HgiShaderFunctionHandle
+_CreateVertexShader(HgiGL &hgiGL)
+{
+    HgiShaderFunctionDesc desc;
+    desc.debugName = "TestVertex";
+    desc.shaderStage = HgiShaderStageVertex;
+    HgiShaderFunctionAddStageOutput(&desc, "gl_Position", "vec4", "position");
+    desc.shaderCode = "void main(void) { gl_Position = vec4(0); }\n";
+    return hgiGL.CreateShaderFunction(desc);
+}
+
+// Compile and link status are queried lazily (so the driver may compile in
+// the background); verify they are still reported correctly.
+bool
+TestShaderCompileStatus()
+{
+    HgiGL hgiGL;
+
+    // Valid shaders and program. Issue several before querying any status.
+    std::vector<HgiShaderProgramHandle> programs;
+    for (int i = 0; i < 4; ++i) {
+        HgiShaderProgramDesc desc;
+        desc.debugName = "TestProgram";
+        desc.shaderFunctions.push_back(_CreateVertexShader(hgiGL));
+        desc.shaderFunctions.push_back(_CreateFragmentShader(hgiGL,
+            "void main(void) { hd_FragColor = vec4(1); }\n"));
+        programs.push_back(hgiGL.CreateShaderProgram(desc));
+    }
+    for (HgiShaderProgramHandle &program : programs) {
+        if (!program->IsValid() || !program->GetCompileErrors().empty()) {
+            TF_CODING_ERROR("Expected valid shader program: %s",
+                            program->GetCompileErrors().c_str());
+            return false;
+        }
+        for (HgiShaderFunctionHandle fn : program->GetShaderFunctions()) {
+            if (!fn->IsValid()) {
+                TF_CODING_ERROR("Expected valid shader function");
+                return false;
+            }
+            hgiGL.DestroyShaderFunction(&fn);
+        }
+        hgiGL.DestroyShaderProgram(&program);
+    }
+
+    // Invalid fragment shader: the function and program are reported
+    // invalid, with errors.
+    HgiShaderFunctionHandle badFn = _CreateFragmentShader(hgiGL,
+        "void main(void) { hd_FragColor = undeclaredVariable; }\n");
+    HgiShaderFunctionHandle vertFn = _CreateVertexShader(hgiGL);
+    HgiShaderProgramDesc badDesc;
+    badDesc.debugName = "TestBadProgram";
+    badDesc.shaderFunctions = { vertFn, badFn };
+    HgiShaderProgramHandle badProgram = hgiGL.CreateShaderProgram(badDesc);
+
+    bool ok = true;
+    if (badFn->IsValid() || badFn->GetCompileErrors().empty()) {
+        TF_CODING_ERROR("Expected invalid shader function with errors");
+        ok = false;
+    }
+    if (badProgram->IsValid() || badProgram->GetCompileErrors().empty()) {
+        TF_CODING_ERROR("Expected invalid shader program with errors");
+        ok = false;
+    }
+
+    hgiGL.DestroyShaderProgram(&badProgram);
+    hgiGL.DestroyShaderFunction(&badFn);
+    hgiGL.DestroyShaderFunction(&vertFn);
+
+    return ok;
+}
+
 bool
 TestHgiTextureToBufferCopy()
 {
@@ -585,6 +670,13 @@ TestHgiGL()
     ret &= TestHgiGetMipInitialData();
     if (!ret) {
         TF_CODING_ERROR("TestHgiGetMipInitialData failed");
+        return false;
+    }
+
+    // Test lazily-queried shader compile and link status
+    ret &= TestShaderCompileStatus();
+    if (!ret) {
+        TF_CODING_ERROR("TestShaderCompileStatus failed");
         return false;
     }
 

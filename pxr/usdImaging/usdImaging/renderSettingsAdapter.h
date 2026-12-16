@@ -82,7 +82,7 @@ public:
     void TrackVariability(UsdPrim const& prim,
                           SdfPath const& cachePath,
                           HdDirtyBits* timeVaryingBits,
-                          UsdImagingInstancerContext const* 
+                          UsdImagingInstancerContext const*
                           instancerContext = nullptr) const override;
 
 
@@ -92,11 +92,11 @@ public:
                        SdfPath const& cachePath,
                        UsdTimeCode time,
                        HdDirtyBits requestedBits,
-                       UsdImagingInstancerContext const* 
+                       UsdImagingInstancerContext const*
                        instancerContext = nullptr) const override;
 
     // ---------------------------------------------------------------------- //
-    /// \name Change Processing 
+    /// \name Change Processing
     // ---------------------------------------------------------------------- //
 
     /// Returns a bit mask of attributes to be udpated, or
@@ -129,20 +129,6 @@ protected:
                      UsdImagingIndexProxy* index) override;
 
 };
-
-
-// XXX: This should be moved to renderman in an upcoming change.
-//
-// For PxrRenderTerminalsAPI schemas applied on RenderSettings that
-// allow specification of display filters, sample filters, and 
-// integrators: if the shema expects relationships, perform the
-// following actions for each value of the environment variable.
-// true : Produce a warning message if connections are used.
-// false : Disallow the use of attribute connections for the purposes of
-//         connecting display filters, sample filters, and integrators.
-USDIMAGING_API
-extern TfEnvSetting<bool>
-        LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN;
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

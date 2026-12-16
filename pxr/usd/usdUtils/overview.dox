@@ -66,7 +66,7 @@ intention is to modify the current asset path only.  Modifying the layer
 containing the path during processing may result in assets that behave
 unexpectedly or fail to load.
 
-\subsection usdUtils_defineProcessingFunc Defining A Procession Function
+\subsection usdUtils_defineProcessingFunc Defining A Processing Function
 
 A user processing function is called for each asset path that is discovered 
 during recursive traversal of a root asset layer.  For each path, the function 
@@ -119,9 +119,10 @@ def ProcessingFunc(layer, dependencyInfo):
 \endcode
 
 After a processing function has been called, the system looks at the returned
-asset path.  If it is empty, then the reference to that path is removed,
-otherwise the new value is placed in the layer. Additionally, each path in the 
-dependencies array is added to the resulting package and enqueued for 
+asset path.  If it is empty, then the reference to that path is removed, and
+neither the asset nor any of its dependencies will be traversed.  Otherwise the
+new value is placed in the layer, and the returned asset path and each path in
+the dependencies array are added to the resulting package and enqueued for
 recursive traversal.  The system will attempt to evaluate any variable
 expressions it encounters when searching for additional dependencies.
 
@@ -164,9 +165,9 @@ Python:
 \code{.py}
 def ProcessingFunc(layer, dependencyInfo):
     root, ext = os.path.splitext(dependencyInfo.assetPath)
-    if ext is ".jpg":
+    if ext == ".jpg":
         pngPath = root + ".png"
-        ConvertToPng(assetPath, pngPath)
+        ConvertToPng(dependencyInfo.assetPath, pngPath)
         return UsdUtils.DependencyInfo(pngPath)
 
     return dependencyInfo
@@ -200,11 +201,11 @@ ProcessingFunc(
     const SdfLayerHandle &layer, 
     UsdUtilsDependencyInfo &dependencyInfo)
 {
-    std::filesystem::path path(assetPath);
+    std::filesystem::path path(dependencyInfo.GetAssetPath());
 
     if (path.extension() == ".obj") {
         path.replace_extension(".mtl");
-        return UsdUtilsDependencyInfo(dependencyInfo.assetPath, {path});
+        return UsdUtilsDependencyInfo(dependencyInfo.GetAssetPath(), {path});
     }
 
     return dependencyInfo;
@@ -215,7 +216,7 @@ Python:
 \code{.py}
 def ProcessingFunc(layer, dependencyInfo):
     root, ext = os.path.splitext(dependencyInfo.assetPath)
-    if ext is ".obj":
+    if ext == ".obj":
         return UsdUtils.DependencyInfo(dependencyInfo.assetPath, [root + ".mtl"])
 
     return dependencyInfo
@@ -224,9 +225,14 @@ def ProcessingFunc(layer, dependencyInfo):
 
 \subsection usdUtils_removingAssetPaths Removing Asset paths
 
-In some cases it may be desireable to exclude assets from localization. This can
+In some cases it may be desirable to exclude assets from localization. This can
 be accomplished by ensuring that the assetPath of the UsdUtilsDependencyInfo
 object returned from the processing function is the empty string.
+
+Removed assets are not opened or traversed, so any dependencies they contain
+are also excluded from the output.  Note that removal applies to each place an
+asset path is authored.  If the same asset is referenced from another layer and
+is not removed there, it will still be traversed.
 
 For example, the following function would exclude all assets with a file
 extension of ".txt":
@@ -253,8 +259,8 @@ Python:
 \code{.py}
 def ProcessingFunc(layer, dependencyInfo):
     root, ext = os.path.splitext(dependencyInfo.assetPath)
-    if ext is ".txt":
-        UsdUtils.DependencyInfo()
+    if ext == ".txt":
+        return UsdUtils.DependencyInfo()
 
     return dependencyInfo
 

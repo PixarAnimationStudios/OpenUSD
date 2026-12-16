@@ -11,6 +11,7 @@
 #include "pxr/base/arch/fileSystem.h"
 #include "pxr/base/arch/error.h"
 
+#include <cerrno>
 #include <cstdlib>
 #include <functional>
 #include <limits>
@@ -190,6 +191,23 @@ ArchGetPageSize()
     #error Unknown architecture.    
 #endif
 
+}
+
+std::tm*
+ArchLocaltime_r(const std::time_t* time, std::tm* buf)
+{
+#if defined(ARCH_OS_WINDOWS)
+    // Set errno for consistency with localtime_r. Per docs, library
+    // functions never store 0 in errno, so follow suit here.
+    auto err = localtime_s(buf, time);
+    if (err != 0) {
+        errno = err;
+        return nullptr;
+    }
+    return buf;
+#else
+    return localtime_r(time, buf);
+#endif
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

@@ -12,6 +12,7 @@
 #include "pxr/imaging/hdMtlx/api.h"
 #include <memory>
 #include <set>
+#include <string>
 #include <unordered_map>
 
 #include <MaterialXCore/Library.h>
@@ -78,6 +79,27 @@ HdMtlxGetNodeDef(
 HDMTLX_API
 std::string
 HdMtlxGetNodeDefName(std::string const& prevMxNodeDefName);
+
+/// Returns true if the given Hydra parameter value is compatible with the type
+/// that \p mxNodeDef declares for the input named \p mxInputName (for example 
+/// a bool for a 'boolean' input, but not an int).
+///
+/// Returns false only when the Hydra \p value type is positively known to not
+/// match the type declared by the mxNodeDef.
+/// This returns true if \p mxNodeDef is null, the input is not declared on the 
+/// nodeDef, or the \p value holds a type that does not have a MaterialX 
+/// equivalent. If provided, \p mxDeclaredType is set to the type declared by 
+/// the \p mxNodeDef (when found).
+///
+/// Callers are expected to ignore the authored parameter value, and use the 
+/// nodeDef default, when this returns false.
+HDMTLX_API
+bool
+HdMtlxIsParameterValueCompatible(
+    MaterialX::NodeDefPtr const& mxNodeDef,
+    std::string const& mxInputName,
+    VtValue const& value,
+    std::string* mxDeclaredType = nullptr);
 
 /// Returns true if the given nodeDef's implementation is a nodegraph that
 /// contains a 'geompropvalue' or 'geompropvalueuniform' node, i.e. the node

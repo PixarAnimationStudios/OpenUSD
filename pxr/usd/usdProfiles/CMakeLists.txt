@@ -7,6 +7,7 @@ pxr_library(usdProfiles
     LIBRARIES
         arch
         tf
+        trace
         plug
         vt
         js

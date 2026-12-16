@@ -19,6 +19,7 @@ void wrapUsdProfilesTokens()
         cls("Tokens", pxr_boost::python::no_init);
     _ADD_TOKEN(cls, enhancement);
     _ADD_TOKEN(cls, hard);
+    _ADD_TOKEN(cls, profiles);
     _ADD_TOKEN(cls, soft);
     _ADD_TOKEN(cls, ClaimsAPI);
 }

@@ -226,6 +226,11 @@ HdSt_ResourceBinder::ResolveBindings(
     // clear all
     _bindingMap.clear();
 
+    _uniformBufferOffsetAlignment =
+        capabilities->GetUniformBufferOffsetAlignment();
+    _shaderStorageBufferOffsetAlignment =
+        capabilities->GetShaderStorageBufferOffsetAlignment();
+
     // constant primvar (per-object)
     HdStBinding constantPrimvarBinding =
                 locator.GetBinding(structBufferBindingType,
@@ -1015,6 +1020,11 @@ HdSt_ResourceBinder::ResolveComputeBindings(
     // clear all
     _bindingMap.clear();
 
+    _uniformBufferOffsetAlignment =
+        capabilities->GetUniformBufferOffsetAlignment();
+    _shaderStorageBufferOffsetAlignment =
+        capabilities->GetShaderStorageBufferOffsetAlignment();
+
     // read-write per prim data
     for (HdBufferSpec const& spec: readWriteBufferSpecs) {
         HdStBinding binding = locator.GetBinding(bindingType, spec.name);
@@ -1040,14 +1050,95 @@ HdSt_ResourceBinder::ResolveComputeBindings(
 // Hgi Binding
 ////////////////////////////////////////////////////////////
 
+size_t
+HdSt_ResourceBinder::_GetWholeBufferBindOffset(
+    HdStBinding::Type type,
+    HdStBufferResourceSharedPtr const & resource) const
+{
+    switch (type) {
+    case HdStBinding::SSBO:
+    case HdStBinding::UBO:
+    case HdStBinding::UNIFORM:
+    case HdStBinding::BINDLESS_UNIFORM:
+        // The entire buffer is bound.
+        return 0;
+    default:
+        // Vertex-style bindings (and bindless SSBO ranges, which are
+        // addressed from the start of their data) start at the first value.
+        return resource->GetOffset();
+    }
+}
+
+size_t
+HdSt_ResourceBinder::_GetBindSize(
+    HdStBufferResourceSharedPtr const & resource,
+    size_t bindOffset,
+    size_t bindSize)
+{
+    if (bindSize != BindToEnd) {
+        return bindSize;
+    }
+    const size_t bufferSize = resource->GetHandle()->GetDescriptor().byteSize;
+    return bindOffset < bufferSize ? bufferSize - bindOffset : 0;
+}
+
+bool
+HdSt_ResourceBinder::_ValidateBindWindow(
+    TfToken const & name,
+    HdStBinding::Type type,
+    HdStBufferResourceSharedPtr const & resource,
+    size_t bindOffset,
+    size_t bindSize) const
+{
+    const bool isBufferObject = type == HdStBinding::SSBO ||
+                                type == HdStBinding::UBO ||
+                                type == HdStBinding::UNIFORM;
+    if (!isBufferObject) {
+        return true;
+    }
+
+    const size_t bufferSize = resource->GetHandle()->GetDescriptor().byteSize;
+    if (!TF_VERIFY(bindSize > 0 && bindOffset + bindSize <= bufferSize,
+                   "Binding '%s' of %zu bytes at offset %zu doesn't fit in "
+                   "its buffer (%zu bytes).",
+                   name.GetText(), bindSize, bindOffset, bufferSize)) {
+        return false;
+    }
+
+    const size_t alignment = type == HdStBinding::SSBO
+        ? _shaderStorageBufferOffsetAlignment : _uniformBufferOffsetAlignment;
+    if (!TF_VERIFY(alignment == 0 || bindOffset % alignment == 0,
+                   "Binding '%s' at offset %zu isn't aligned to the "
+                   "device's offset alignment of %zu bytes.",
+                   name.GetText(), bindOffset, alignment)) {
+        return false;
+    }
+    return true;
+}
+
 void
 HdSt_ResourceBinder::GetBufferBindingDesc(
     HgiResourceBindingsDesc * bindingsDesc,
     TfToken const & name,
     HdStBufferResourceSharedPtr const & resource,
-    int offset,
-    int level,
-    int numElements) const
+    int level) const
+{
+    if (!resource || !resource->GetHandle()) return;
+
+    HdStBinding binding = GetBinding(name, level);
+    GetBufferBindingDesc(bindingsDesc, name, resource,
+        _GetWholeBufferBindOffset(binding.GetType(), resource),
+        BindToEnd, level);
+}
+
+void
+HdSt_ResourceBinder::GetBufferBindingDesc(
+    HgiResourceBindingsDesc * bindingsDesc,
+    TfToken const & name,
+    HdStBufferResourceSharedPtr const & resource,
+    size_t bindOffset,
+    size_t bindSize,
+    int level) const
 {
     if (!resource || !resource->GetHandle()) return;
 
@@ -1064,28 +1155,24 @@ HdSt_ResourceBinder::GetBufferBindingDesc(
 
     switch (binding.GetType()) {
     case HdStBinding::SSBO:
-        // Bind the entire buffer at offset zero.
+    case HdStBinding::UBO: {
+        bindSize = _GetBindSize(resource, bindOffset, bindSize);
+        if (!_ValidateBindWindow(
+                name, binding.GetType(), resource, bindOffset, bindSize)) {
+            return;
+        }
         desc.buffers = { resource->GetHandle() };
-        desc.offsets = { 0 };
-        desc.sizes = { 0 };
+        desc.offsets = { static_cast<uint32_t>(bindOffset) };
+        desc.sizes = { static_cast<uint32_t>(bindSize) };
         desc.bindingIndex = static_cast<uint32_t>(binding.GetLocation());
-        desc.resourceType = HgiBindResourceTypeStorageBuffer;
+        desc.resourceType = binding.GetType() == HdStBinding::SSBO
+            ? HgiBindResourceTypeStorageBuffer
+            : HgiBindResourceTypeUniformBuffer;
         desc.stageUsage = stageUsage;
         desc.writable = false;
         bindingsDesc->buffers.push_back(desc);
         break;
-    case HdStBinding::UBO:
-        // Bind numElements slices of the buffer at the specified offset.
-        desc.buffers = { resource->GetHandle() };
-        desc.offsets = { static_cast<uint32_t>(offset) };
-        desc.sizes =
-            { static_cast<uint32_t>(numElements * resource->GetStride()) };
-        desc.bindingIndex = static_cast<uint32_t>(binding.GetLocation());
-        desc.resourceType = HgiBindResourceTypeUniformBuffer;
-        desc.stageUsage = stageUsage;
-        desc.writable = false;
-        bindingsDesc->buffers.push_back(desc);
-        break;
+    }
     default:
         // Do nothing here for other binding types.
         break;
@@ -1100,9 +1187,7 @@ HdSt_ResourceBinder::GetBufferArrayBindingDesc(
     if (!bar) return;
 
     for (auto const & it : bar->GetResources()) {
-        GetBufferBindingDesc(bindingsDesc,
-                             it.first,
-                             it.second, it.second->GetOffset());
+        GetBufferBindingDesc(bindingsDesc, it.first, it.second);
     }
 }
 
@@ -1114,10 +1199,7 @@ HdSt_ResourceBinder::GetInterleavedBufferArrayBindingDesc(
 {
     if (!bar) return;
 
-    GetBufferBindingDesc(bindingsDesc,
-                         name,
-                         bar->GetResource(),
-                         bar->GetResource()->GetOffset());
+    GetBufferBindingDesc(bindingsDesc, name, bar->GetResource());
 }
 
 void
@@ -1130,10 +1212,36 @@ HdSt_ResourceBinder::GetInstanceBufferArrayBindingDesc(
 
     for (auto const & it : bar->GetResources()) {
         if (HasBinding(it.first, level)) {
-            GetBufferBindingDesc(
-                bindingsDesc,
-                it.first, it.second, it.second->GetOffset(), level);
+            GetBufferBindingDesc(bindingsDesc, it.first, it.second, level);
         }
+    }
+}
+
+void
+HdSt_ResourceBinder::_GetRequestBindWindow(
+    HdStBindingRequest const & req,
+    HdStBufferArrayRangeSharedPtr const & bar,
+    TfToken const & resourceName,
+    HdStBufferResourceSharedPtr const & resource,
+    size_t *bindOffset,
+    size_t *bindSize) const
+{
+    if (req.IsRangeRelative()) {
+        // The shader indexes the buffer relative to the range, so bind just
+        // the range: from the rangeOffset, for the elements of the range.
+        *bindOffset = bar->GetByteOffset(resourceName);
+        *bindSize = bar->GetNumElements() * resource->GetStride();
+        // Bindings that address the data directly (rather than binding a
+        // buffer object window) start at the data of the resource.
+        const HdStBinding::Type type = GetBinding(resourceName).GetType();
+        if (type != HdStBinding::SSBO && type != HdStBinding::UBO &&
+            type != HdStBinding::UNIFORM) {
+            *bindOffset += resource->GetOffset();
+        }
+    } else {
+        *bindOffset = _GetWholeBufferBindOffset(
+            GetBinding(resourceName).GetType(), resource);
+        *bindSize = BindToEnd;
     }
 }
 
@@ -1145,28 +1253,31 @@ HdSt_ResourceBinder::GetBindingRequestBindingDesc(
     if (req.IsTypeless()) {
         return;
     } else if (req.IsResource()) {
-        HdStBufferResourceSharedPtr const &resource = req.GetResource();
-
-        GetBufferBindingDesc(bindingsDesc,
-                             req.GetName(),
-                             resource,
-                             req.GetByteOffset());
+        GetBufferBindingDesc(bindingsDesc, req.GetName(), req.GetResource());
 
     } else if (req.IsInterleavedBufferArray()) {
         // note: interleaved buffer needs only 1 binding
         HdStBufferArrayRangeSharedPtr bar =
             std::static_pointer_cast<HdStBufferArrayRange>(req.GetBar());
+        HdStBufferResourceSharedPtr const &resource = bar->GetResource();
 
-        GetBufferBindingDesc(bindingsDesc,
-                             req.GetName(),
-                             bar->GetResource(),
-                             req.GetByteOffset());
+        size_t bindOffset, bindSize;
+        _GetRequestBindWindow(req, bar, req.GetName(), resource,
+                              &bindOffset, &bindSize);
+        GetBufferBindingDesc(bindingsDesc, req.GetName(), resource,
+                             bindOffset, bindSize);
 
     } else if (req.IsBufferArray()) {
         HdStBufferArrayRangeSharedPtr bar =
             std::static_pointer_cast<HdStBufferArrayRange>(req.GetBar());
 
-        GetBufferArrayBindingDesc(bindingsDesc, bar);
+        for (auto const & it : bar->GetResources()) {
+            size_t bindOffset, bindSize;
+            _GetRequestBindWindow(req, bar, it.first, it.second,
+                                  &bindOffset, &bindSize);
+            GetBufferBindingDesc(bindingsDesc, it.first, it.second,
+                                 bindOffset, bindSize);
+        }
     }
 }
 
@@ -1283,17 +1394,23 @@ HdSt_ResourceBinder::GetTextureWithLayoutBindingDescs(
 
 void
 HdSt_ResourceBinder::BindBuffer(TfToken const &name,
-                              HdStBufferResourceSharedPtr const &buffer) const
+                                HdStBufferResourceSharedPtr const &buffer,
+                                int level) const
 {
-    BindBuffer(name, buffer, buffer->GetOffset(), /*level=*/-1);
+    if (!buffer->GetHandle()) return;
+
+    HdStBinding binding = GetBinding(name, level);
+    BindBuffer(name, buffer,
+               _GetWholeBufferBindOffset(binding.GetType(), buffer),
+               BindToEnd, level);
 }
 
 void
 HdSt_ResourceBinder::BindBuffer(TfToken const &name,
-                              HdStBufferResourceSharedPtr const &buffer,
-                              int offset,
-                              int level,
-                              int numElements) const
+                                HdStBufferResourceSharedPtr const &buffer,
+                                size_t bindOffset,
+                                size_t bindSize,
+                                int level) const
 {
     HD_TRACE_FUNCTION();
 
@@ -1307,6 +1424,13 @@ HdSt_ResourceBinder::BindBuffer(TfToken const &name,
 
     HdTupleType tupleType = buffer->GetTupleType();
 
+    bindSize = _GetBindSize(buffer, bindOffset, bindSize);
+    if (!_ValidateBindWindow(name, type, buffer, bindOffset, bindSize)) {
+        return;
+    }
+
+    // For vertex-style bindings, bindOffset is the offset of the first value.
+    const int offset = static_cast<int>(bindOffset);
     void const* offsetPtr =
         reinterpret_cast<const void*>(
             static_cast<intptr_t>(offset));
@@ -1378,12 +1502,13 @@ HdSt_ResourceBinder::BindBuffer(TfToken const &name,
         {
             HgiGLBuffer * bufferGL =
                 static_cast<HgiGLBuffer*>(buffer->GetHandle().Get());
-            glUniformui64NV(loc, bufferGL->GetBindlessGPUAddress());
+            glUniformui64NV(loc, bufferGL->GetBindlessGPUAddress() + bindOffset);
         }
         break;
     case HdStBinding::SSBO:
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, loc,
-                         buffer->GetHandle()->GetRawResource());
+        glBindBufferRange(GL_SHADER_STORAGE_BUFFER, loc,
+                          buffer->GetHandle()->GetRawResource(),
+                          bindOffset, bindSize);
         break;
     case HdStBinding::BINDLESS_SSBO_RANGE:
         // at least in nvidia driver 346.59, this query call doesn't show
@@ -1406,8 +1531,7 @@ HdSt_ResourceBinder::BindBuffer(TfToken const &name,
     case HdStBinding::UNIFORM:
         glBindBufferRange(GL_UNIFORM_BUFFER, loc,
                           buffer->GetHandle()->GetRawResource(),
-                          offset,
-                          buffer->GetStride() * numElements);
+                          bindOffset, bindSize);
         break;
     case HdStBinding::TEXTURE_2D:
     case HdStBinding::TEXTURE_FIELD:
@@ -1537,7 +1661,7 @@ HdSt_ResourceBinder::BindInstanceBufferArray(
 
     TF_FOR_ALL(it, bar->GetResources()) {
         if (HasBinding(it->first, level)) {
-            BindBuffer(it->first, it->second, it->second->GetOffset(), level);
+            BindBuffer(it->first, it->second, level);
         }
     }
 }
@@ -1571,21 +1695,27 @@ HdSt_ResourceBinder::Bind(HdStBindingRequest const& req) const
     if (req.IsTypeless()) {
         return;
     } else if (req.IsResource()) {
-        HdStBufferResourceSharedPtr const &res = req.GetResource();
-
-        BindBuffer(req.GetName(), res, req.GetByteOffset());
+        BindBuffer(req.GetName(), req.GetResource());
     } else if (req.IsInterleavedBufferArray()) {
         // note: interleaved buffer needs only 1 binding
-        HdBufferArrayRangeSharedPtr bar_ = req.GetBar();
         HdStBufferArrayRangeSharedPtr bar =
-            std::static_pointer_cast<HdStBufferArrayRange> (bar_);
-        BindBuffer(req.GetName(), bar->GetResource(), req.GetByteOffset(),
-            /*level*/-1, bar->GetNumElements());
+            std::static_pointer_cast<HdStBufferArrayRange>(req.GetBar());
+        HdStBufferResourceSharedPtr const &resource = bar->GetResource();
+
+        size_t bindOffset, bindSize;
+        _GetRequestBindWindow(req, bar, req.GetName(), resource,
+                              &bindOffset, &bindSize);
+        BindBuffer(req.GetName(), resource, bindOffset, bindSize);
     } else if (req.IsBufferArray()) {
-        HdBufferArrayRangeSharedPtr bar_ = req.GetBar();
         HdStBufferArrayRangeSharedPtr bar =
-            std::static_pointer_cast<HdStBufferArrayRange> (bar_);
-        BindBufferArray(bar);
+            std::static_pointer_cast<HdStBufferArrayRange>(req.GetBar());
+
+        for (auto const & it : bar->GetResources()) {
+            size_t bindOffset, bindSize;
+            _GetRequestBindWindow(req, bar, it.first, it.second,
+                                  &bindOffset, &bindSize);
+            BindBuffer(it.first, it.second, bindOffset, bindSize);
+        }
     }
 }
 

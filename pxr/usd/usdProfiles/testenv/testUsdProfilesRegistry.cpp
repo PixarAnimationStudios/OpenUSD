@@ -7,6 +7,7 @@
 
 #include "pxr/pxr.h"
 #include "pxr/usd/usdProfiles/profileRegistry.h"
+#include "pxr/usd/usdProfiles/profilesDocUtils.h"
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/js/types.h"
@@ -550,10 +551,18 @@ TestUnknownCapabilityQueries()
 static void
 TestParseCapabilityVersion()
 {
-    // Unversioned: version 0, base name = full token
+    // Unversioned: implicitly version 0, base name = full token
     {
         auto [base, ver] = UsdProfileRegistry::ParseCapabilityVersion(
             TfToken("usd.physics"));
+        TF_AXIOM(base == TfToken("usd.physics"));
+        TF_AXIOM(ver == 0);
+    }
+
+    // _v0 names the same version as the unversioned form
+    {
+        auto [base, ver] = UsdProfileRegistry::ParseCapabilityVersion(
+            TfToken("usd.physics_v0"));
         TF_AXIOM(base == TfToken("usd.physics"));
         TF_AXIOM(ver == 0);
     }
@@ -620,29 +629,55 @@ TestResolveCapability()
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
-    // Unversioned name with a versioned sibling → resolves to highest versioned
+    // Unversioned name means any version → resolves to the highest form
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics"))
              == TfToken("usd.physics_v2"));
 
-    // Versioned name → resolves to itself (it is already the highest)
+    // _v0 names the unversioned node exactly, even with a higher sibling
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v0"))
+             == TfToken("usd.physics"));
+
+    // Versioned names are exact: registered → itself, unregistered → empty.
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v2"))
              == TfToken("usd.physics_v2"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v1")).IsEmpty());
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v9")).IsEmpty());
 
-    // Multiple versioned, no unversioned: highest wins
-    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v2"))
+    // Only versioned forms registered: the base still resolves to the highest
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool"))
              == TfToken("yoyo.tool_v5"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v2"))
+             == TfToken("yoyo.tool_v2"));
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v5"))
              == TfToken("yoyo.tool_v5"));
+    // No unversioned node → _v0 matches nothing
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v0")).IsEmpty());
 
-    // No versioned siblings → resolves to itself
+    // No versioned forms → the unversioned name resolves to itself
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom"))
              == TfToken("usd.geom"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom_v0"))
+             == TfToken("usd.geom"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom_v9")).IsEmpty());
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd"))
              == TfToken("usd"));
 
     // Unknown capability → empty token
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("no.such.cap")).IsEmpty());
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("no.such_v9")).IsEmpty());
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken()).IsEmpty());
+
+    // HasCapability follows the same rules: the base name is known if any
+    // form is registered; _v0 names the unversioned node; a _vN name is exact.
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.physics")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.physics_v0")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.geom_v0")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("yoyo.tool")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v2")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v0")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v3")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("usd.geom_v1")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("no.such")));
 
     printf("  TestResolveCapability passed\n");
 }
@@ -676,10 +711,14 @@ TestVersioningQueries()
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"), TfToken("usd.physics")) == QS::ValidPath);
 
-    // "yoyo.tool_v2" resolves to yoyo.tool_v5 (highest);
-    // profile.sim doesn't reach yoyo.tool_v5 → NoPath
+    // "yoyo.tool_v2" is exact; profile.sim doesn't reach it → NoPath
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"), TfToken("yoyo.tool_v2")) == QS::NoPath);
+
+    // Both rules in one query: "yoyo.tool" resolves to yoyo.tool_v5, while
+    // "yoyo.tool_v2" stays exact; they are joined by a deprecated edge.
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+        TfToken("yoyo.tool"), TfToken("yoyo.tool_v2")) == QS::Deprecated);
 
     // "usd.physics" resolves to usd.physics_v2. From usd.physics_v2:
     //   - direct valid edge to usd.geom
@@ -726,27 +765,100 @@ TestVersioningQueries()
         TF_AXIOM(status == QS::DeprecationConflict);
     }
 
-    // --- Deprecated path through versioned resolution ---
-    // profile.sim reaches usd.physics (the unversioned node) only via
-    // the deprecated edge on usd.physics_v2.
-    // But "usd.physics" as a required cap resolves to usd.physics_v2 (highest),
-    // which is reachable validly. The unversioned node itself is only reachable
-    // via deprecated edge — test that directly by name.
+    // --- Addressing the unversioned node with _v0 ---
+    // "usd.physics" resolves to usd.physics_v2 (highest), which profile.sim
+    // reaches validly.
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"),
         TfToken("usd.physics_v2")) == QS::ValidPath);  // direct, valid
-
-    // Reaching the literal unversioned node "usd.physics" from profile.sim:
-    // profile.sim -> usd.physics_v2 -> usd.physics (deprecated edge)
-    // So the literal unversioned node is only deprecated from here.
-    // (This uses the graph method directly, bypassing resolution.)
+    // "usd.physics_v0" resolves to the literal unversioned node, which
+    // profile.sim reaches only through the deprecated edge on usd.physics_v2.
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"),
-        TfToken("usd.physics_v2")) == QS::ValidPath);
+        TfToken("usd.physics_v0")) == QS::Deprecated);
+
+    // --- Lookup queries follow the same rules ---
+    {
+        // "usd.physics" finds usd.physics_v2
+        std::set<CR> preds =
+            UsdProfileRegistry::GetPredecessors(TfToken("usd.physics"));
+        TF_AXIOM(preds.size() == 2);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.geom")) == QS::ValidPath);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.physics")) == QS::Deprecated);
+
+        // "usd.physics_v0" finds the unversioned node
+        preds = UsdProfileRegistry::GetPredecessors(TfToken("usd.physics_v0"));
+        TF_AXIOM(preds.size() == 1);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.geom")) == QS::ValidPath);
+
+        // An unregistered version finds nothing
+        TF_AXIOM(UsdProfileRegistry::GetPredecessors(
+            TfToken("usd.physics_v1")).empty());
+
+        std::set<CR> trans = UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics"));
+        TF_AXIOM(trans.size() == 3);
+        TF_AXIOM(_ResultStatus(trans, TfToken("usd.physics")) == QS::Deprecated);
+        trans = UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics_v0"));
+        TF_AXIOM(trans.size() == 2);
+        TF_AXIOM(UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics_v1")).empty());
+
+        VtDictionary md =
+            UsdProfileRegistry::GetCapabilityMetadata(TfToken("usd.physics"));
+        TF_AXIOM(md["name"].Get<std::string>() == "USD Physics v2");
+        md = UsdProfileRegistry::GetCapabilityMetadata(
+            TfToken("usd.physics_v0"));
+        TF_AXIOM(md["name"].Get<std::string>() == "USD Physics");
+        TF_AXIOM(UsdProfileRegistry::GetCapabilityMetadata(
+            TfToken("usd.physics_v1")).empty());
+
+        TF_AXIOM(UsdProfileRegistry::GetDisplayName(TfToken("usd.physics"))
+                 == "USD Physics v2");
+        TF_AXIOM(UsdProfileRegistry::GetDisplayName(TfToken("usd.physics_v0"))
+                 == "USD Physics");
+        TF_AXIOM(UsdProfileRegistry::GetDocString(TfToken("usd.physics_v1"))
+                 .empty());
+
+        TF_AXIOM(UsdProfileRegistry::IsProfile(TfToken("profile.sim")));
+        TF_AXIOM(UsdProfileRegistry::IsProfile(TfToken("profile.sim_v0")));
+        TF_AXIOM(!UsdProfileRegistry::IsProfile(TfToken("profile.sim_v1")));
+    }
+
+    // --- Doc generation describes each registered node as authored ---
+    {
+        const std::string dot = UsdProfilesDot();
+        TF_AXIOM(dot.find("label=\"USD Physics\\nusd.physics\"")
+                 != std::string::npos);
+        TF_AXIOM(dot.find("usd_physics -> usd_geom;") != std::string::npos);
+        TF_AXIOM(dot.find("usd_physics -> usd_physics")
+                 == std::string::npos);
+        TF_AXIOM(dot.find("usd_physics_v2 -> usd_physics [style=dashed];")
+                 != std::string::npos);
+    }
 
     printf("  TestVersioningQueries passed\n");
 }
 
+
+//----------------------------------------------------------------------------
+// TestVersionZeroRejected
+//
+// Version 0 is implicit, so registering a capability with a _v0 suffix is a
+// load error.
+//----------------------------------------------------------------------------
+
+static void
+TestVersionZeroRejected()
+{
+    std::vector<std::string> errors;
+    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testVersionZero.json", &errors);
+    TF_AXIOM(!ok);
+    TF_AXIOM(_StringVectorContains(errors, "_v0"));
+
+    printf("  TestVersionZeroRejected passed\n");
+}
 
 //----------------------------------------------------------------------------
 // TestUsdRoot
@@ -833,6 +945,7 @@ main(int argc, char* argv[])
     TestParseCapabilityVersion();
     TestResolveCapability();
     TestVersioningQueries();
+    TestVersionZeroRejected();
     TestUsdRoot();
 
     printf("All tests passed\n");

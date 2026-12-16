@@ -16,6 +16,7 @@
 #include "pxr/base/gf/math.h"
 #include "pxr/base/trace/trace.h"
 
+#include <algorithm>
 #include <limits>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -416,35 +417,20 @@ UsdSkelImagingComputeBlendShapeData(
     return data;
 }
 
-// Re-implements UsdSkelBlendShapeQuery::ComputeSubShapeWeights.
-VtFloatArray
-UsdSkelImagingComputeBlendShapeWeights(
+UsdSkelImagingBlendShapeNameMapping
+UsdSkelImagingComputeBlendShapeNameMapping(
     const UsdSkelImagingBlendShapeData &data,
-    const TfSpan<const TfToken> &blendShapeNames,
-    const TfSpan<const float> &blendShapeWeights)
+    const TfSpan<const TfToken> &blendShapeNames)
 {
-    VtFloatArray result(data.numSubShapes, 0.0f);
+    UsdSkelImagingBlendShapeNameMapping result(blendShapeNames.size());
 
-    if (blendShapeNames.size() != blendShapeWeights.size()) {
-        TF_WARN(
-            "Length (%zu) of blendShapes and length (%zu) of blendShapeWeights "
-            "do not match on animation for prim %s.\n",
-            blendShapeNames.size(),
-            blendShapeWeights.size(),
-            data.primPath.GetText());
-    }
-
-    const size_t n = std::min(blendShapeNames.size(), blendShapeWeights.size());
-
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < blendShapeNames.size(); i++) {
         const TfToken &blendShapeName = blendShapeNames[i];
-        const float blendShapeWeight = blendShapeWeights[i];
 
-        const UsdSkelImagingWeightsAndSubShapeIndices * const
-            weightsAndIndices = TfMapLookupPtr(
-                data.blendShapeNameToWeightsAndSubShapeIndices,
-                blendShapeName);
-        if (!weightsAndIndices) {
+        result[i] = TfMapLookupPtr(
+            data.blendShapeNameToWeightsAndSubShapeIndices,
+            blendShapeName);
+        if (!result[i]) {
             if (0) {
                 TF_WARN(
                     "The animation has a weight for blend shape %s but no such "
@@ -452,6 +438,40 @@ UsdSkelImagingComputeBlendShapeWeights(
                     blendShapeName.GetText(),
                     data.primPath.GetText());
             }
+        }
+    }
+
+    return result;
+}
+
+// Re-implements UsdSkelBlendShapeQuery::ComputeSubShapeWeights.
+void
+UsdSkelImagingComputeBlendShapeWeightsWithMapping(
+    const UsdSkelImagingBlendShapeData &data,
+    const UsdSkelImagingBlendShapeNameMapping &mapping,
+    const TfSpan<const float> &blendShapeWeights,
+    float * const out)
+{
+    std::fill(out, out + data.numSubShapes, 0.0f);
+
+    if (mapping.size() != blendShapeWeights.size()) {
+        TF_WARN(
+            "Length (%zu) of blendShapes and length (%zu) of blendShapeWeights "
+            "do not match on animation for prim %s.\n",
+            mapping.size(),
+            blendShapeWeights.size(),
+            data.primPath.GetText());
+    }
+
+    const size_t n = std::min(mapping.size(), blendShapeWeights.size());
+
+    for (size_t i = 0; i < n; i++) {
+        const UsdSkelImagingWeightsAndSubShapeIndices * const
+            weightsAndIndices = mapping[i];
+        const float blendShapeWeight = blendShapeWeights[i];
+
+        if (!weightsAndIndices) {
+            // See UsdSkelImagingComputeBlendShapeNameMapping.
             continue;
         }
 
@@ -465,7 +485,7 @@ UsdSkelImagingComputeBlendShapeWeights(
         if (weightsAndIndices->size() == 2) {
             // No inbetweens. Simply use the one weight.
             const int subShapeIndex = (*weightsAndIndices)[1].subShapeIndex;
-            result[subShapeIndex] = blendShapeWeight;
+            out[subShapeIndex] = blendShapeWeight;
             continue;
         }
 
@@ -502,17 +522,32 @@ UsdSkelImagingComputeBlendShapeWeights(
         {
             const int subShapeIndex = lower->subShapeIndex;
             if (subShapeIndex >= 0 && !GfIsClose(alpha, 1.0, EPS)) {
-                result[subShapeIndex] = 1.0 - alpha;
+                out[subShapeIndex] = 1.0 - alpha;
             }
         }
 
         {
             const int subShapeIndex = upper->subShapeIndex;
             if (subShapeIndex >= 0 && !GfIsClose(alpha, 0.0, EPS)) {
-                result[subShapeIndex] = alpha;
+                out[subShapeIndex] = alpha;
             }
         }
     }
+}
+
+VtFloatArray
+UsdSkelImagingComputeBlendShapeWeights(
+    const UsdSkelImagingBlendShapeData &data,
+    const TfSpan<const TfToken> &blendShapeNames,
+    const TfSpan<const float> &blendShapeWeights)
+{
+    VtFloatArray result(data.numSubShapes);
+
+    UsdSkelImagingComputeBlendShapeWeightsWithMapping(
+        data,
+        UsdSkelImagingComputeBlendShapeNameMapping(data, blendShapeNames),
+        blendShapeWeights,
+        result.data());
 
     return result;
 }
