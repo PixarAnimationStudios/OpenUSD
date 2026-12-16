@@ -54,6 +54,8 @@ TF_REGISTRY_FUNCTION(VtValue)
         +[](SdfPathExpression const &strong, VtBackgroundType const &) {
             return strong.ComposeOver(SdfPathExpression::Nothing());
         });
+
+    VtRegisterArrayEditComposeOver<SdfPathExpression>();
 }
 
 SdfPathExpression::ExpressionReference const &
