@@ -19,10 +19,9 @@
 #include "pxr/imaging/hd/task.h"
 #include "pxr/imaging/hd/tokens.h"
 
-#include "pxr/base/arch/defines.h"
+#include "pxr/base/arch/systemInfo.h"
 
 #include <chrono>
-#include <ctime>
 #include <iomanip>
 #include <sstream>
 
@@ -37,11 +36,10 @@ _GetTimestamp()
         now.time_since_epoch()) % 1000;
     const std::time_t t = system_clock::to_time_t(now);
     std::tm tm = {};
-#if defined(ARCH_OS_WINDOWS)
-    localtime_s(&tm, &t);
-#else
-    localtime_r(&t, &tm);
-#endif
+    if (!ArchLocaltime_r(&t, &tm)) {
+        return std::string();
+    }
+
     std::ostringstream oss;
     oss << std::put_time(&tm, "%H:%M:%S")
         << '.' << std::setfill('0') << std::setw(3) << ms.count();
