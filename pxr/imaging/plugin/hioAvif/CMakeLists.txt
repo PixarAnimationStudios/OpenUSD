@@ -205,6 +205,12 @@ pxr_plugin(hioAvif
         plugInfo.json
 )
 
+if (TARGET hioAvif)
+    # Include the current source directory to include the embedded
+    # AVIF / AOM headers.
+    target_include_directories(hioAvif PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if (TARGET hioAvif)
         # Hide symbols and inlines in the C code
