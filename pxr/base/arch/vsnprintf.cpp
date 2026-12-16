@@ -6,8 +6,10 @@
 //
 
 #include "pxr/pxr.h"
+#include "pxr/base/arch/error.h"
 #include "pxr/base/arch/vsnprintf.h"
 
+#include <memory>
 #include <string>
 
 using std::string;
@@ -26,26 +28,29 @@ int ArchVsnprintf(char *str, size_t size, const char *format, va_list ap)
 string
 ArchVStringPrintf(const char *fmt, va_list ap)
 {
-    // on architectures where arguments are passed in registers and
-    // thus va_list is not just a pointer to the stack, we need to make
-    // a copy of 'ap' in case we need to call ArchVsnprintf twice.
+    // Use a copy for the first call in case we need to format again.
     va_list apcopy;
     va_copy(apcopy, ap);
 
-    char buf[4096]; // past this size, we'll incur a new/delete.
-    size_t needed = ArchVsnprintf(buf, sizeof(buf), fmt, ap) + 1;
-    string s(needed <= sizeof(buf) ? buf : string());
-
-    if (s.empty()) {
-        char* tmp = new char[needed];
-        ArchVsnprintf(tmp, needed, fmt, apcopy);
-        s = string(tmp);
-        delete [] tmp;
+    char buf[4096];
+    const int count = ArchVsnprintf(buf, sizeof(buf), fmt, apcopy);
+    va_end(apcopy);
+    if (count < 0) {
+        ARCH_WARNING("ArchVStringPrintf: vsnprintf failed");
+        return {};
     }
 
-    va_end(apcopy);
- 
-    return s;
+    const size_t needed = static_cast<size_t>(count) + 1;
+    if (needed <= sizeof(buf)) {
+        return string(buf);
+    }
+
+    auto tmp = std::make_unique<char[]>(needed);
+    if (ArchVsnprintf(tmp.get(), needed, fmt, ap) != count) {
+        ARCH_WARNING("ArchVStringPrintf: vsnprintf failed on retry");
+        return {};
+    }
+    return string(tmp.get());
 }
 
 string
