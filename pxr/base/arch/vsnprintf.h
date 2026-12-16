@@ -32,6 +32,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// character) needed to actually print the requested string.  If \c size
 /// indicates that \c str has enough capacity to hold the result, then the
 /// function actually prints into \c str.
+/// A negative return value indicates a formatting error.
 ///
 /// You probably want to use the functionality of this call via
 /// \c TfStringPrintf().
@@ -58,6 +59,7 @@ int ArchVsnprintf(char *str, size_t size, const char *format, va_list ap)
 /// formatting string.  In particular, be careful to pass strings themselve
 /// into \c ArchStringPrintf() as in the above example (i.e. \c caller.c_str()
 /// as opposed to just passing \c caller).
+/// If formatting fails, issues an Arch warning and returns an empty string.
 ///
 ARCH_API
 std::string ArchStringPrintf(const char *fmt, ...)
@@ -71,7 +73,7 @@ std::string ArchStringPrintf(const char *fmt, ...)
 /// \c ArchVStringPrintf() is equivalent to \c ArchStringPrintf() except that
 /// it is called with a \c va_list instead of a variable number of arguments.
 /// \c ArchVStringPrintf() does not call the \c va_end macro. Consequently,
-/// the value of \c ap is undefined after the call. A functions that calls \c
+/// the value of \c ap may be undefined after the call. A function that calls \c
 /// ArchVStringPrintf() should call \c va_end(ap) itself afterwards.
 ///
 ARCH_API
