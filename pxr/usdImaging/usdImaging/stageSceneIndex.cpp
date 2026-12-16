@@ -581,25 +581,15 @@ void UsdImagingStageSceneIndex::_PopulateSubtree(
 Usd_PrimFlagsPredicate
 UsdImagingStageSceneIndex::_GetPrimPredicate() const
 {
-    // Note that it differs from the UsdPrimDefaultPredicate by not requiring
-    // UsdPrimIsDefined. This way, we pick up instance and over's and their
-    // namespace descendants which might include prototypes instanced by a
-    // point instancer.
-    //
-    // Over's and their namespace descendants are made unrenderable by changing
-    // their prim type to empty by UsdImaging_PiPrototypeSceneIndex.
-    //
-    // The UsdImaging_NiPrototypeSceneIndex is doing something similar for
-    // native instances.
-    //
-
-    static const Usd_PrimFlagsConjunction commonFlags =
-        UsdPrimIsActive && !UsdPrimIsAbstract;
-
+    // This differs from UsdPrimDefaultPredicate by allowing abstract prims,
+    // such as overs, classes and their namespace descendants.  Such prims
+    // may contain prototypes for UsdGeomPointInstancer.  These prims are
+    // subsequently made unrenderable by overriding their prim type to
+    // empty in UsdImaging_PiPrototypeSceneIndex.
     if (_includeUnloadedPrims) {
-        return commonFlags;
+        return UsdPrimIsActive;
     } else {
-        return commonFlags && UsdPrimIsLoaded;
+        return UsdPrimIsActive && UsdPrimIsLoaded;
     }
 }
 

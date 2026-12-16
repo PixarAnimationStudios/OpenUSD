@@ -35,7 +35,9 @@
 
 #include <cstddef>
 #include <tbb/enumerable_thread_specific.h>
-#include <unordered_set>
+#include <optional>
+#include <utility>
+#include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -43,19 +45,6 @@ using namespace UsdImaging_PrototypeSceneIndexUtils;
 
 namespace
 {
-
-bool
-_ContainsStrictPrefixOfPath(
-    const std::unordered_set<SdfPath, SdfPath::Hash> &pathSet,
-    const SdfPath &path)
-{
-    for (SdfPath p=path.GetParentPath(); !p.IsEmpty(); p = p.GetParentPath()) {
-        if (pathSet.find(p) != pathSet.end()) {
-            return true;
-        }
-    }
-    return false;
-}
 
 HdContainerDataSourceHandle
 _ComputeUnderlaySource(const SdfPath &instancer, const SdfPath &prototypeRoot)
@@ -114,22 +103,56 @@ _ComputePrototypeRootUnderlaySource(const SdfPath &instancer)
     return ds;
 }
 
-bool
-_IsOverOrInstance(const HdSceneIndexPrim &prim)
-{
-    if (prim.primType == HdPrimTypeTokens->instancer) {
-        return true;
-    }
-
-    UsdImagingUsdPrimInfoSchema schema =
-        UsdImagingUsdPrimInfoSchema::GetFromParent(prim.dataSource);
-    HdTokenDataSourceHandle const ds = schema.GetSpecifier();
-    if (!ds) {
-        return false;
-    }
-    return ds->GetTypedValue(0.0f) == UsdImagingUsdPrimInfoSchemaTokens->over;
 }
 
+std::optional<UsdImaging_PiPrototypeSceneIndex::_PrimTag>
+UsdImaging_PiPrototypeSceneIndex::_ComputePrimTag(
+    const HdSceneIndexPrim &prim)
+{
+    // Check for undefined first:
+    // instancers make their strict descendants unrenderable;
+    // undefined prims make themselves and their descendants unrenderable.
+    UsdImagingUsdPrimInfoSchema schema =
+        UsdImagingUsdPrimInfoSchema::GetFromParent(prim.dataSource);
+    if (HdTokenDataSourceHandle const ds = schema.GetSpecifier()) {
+        if (ds->GetTypedValue(0.0f) != UsdImagingUsdPrimInfoSchemaTokens->def) {
+            return _PrimTag::Undefined; // i.e, class or over.
+        }
+    }
+
+    if (prim.primType == HdPrimTypeTokens->instancer) {
+        return _PrimTag::Instancer;
+    }
+
+    return std::nullopt;
+}
+
+bool
+UsdImaging_PiPrototypeSceneIndex::_IsUnrenderable(const SdfPath &path) const
+{
+    // Fast path for simple cases.
+    if (_pathToPrimTagMap.empty()) {
+        return false;
+    }
+
+    // First check if this prim is undefined.
+    {
+        const auto it = _pathToPrimTagMap.find(path);
+        if (it != _pathToPrimTagMap.end()
+            && it->second == _PrimTag::Undefined) {
+            return true;
+        }
+    }
+
+    // ext, check if any ancestor prim was tagged as either an instancer
+    // or undefined.  In either case, this prim will be unrenderable.
+    for (SdfPath p = path.GetParentPath(); !p.IsEmpty();
+         p = p.GetParentPath()) {
+        if (_pathToPrimTagMap.count(p) > 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 UsdImaging_PiPrototypeSceneIndexRefPtr
@@ -163,9 +186,9 @@ UsdImaging_PiPrototypeSceneIndex::_Populate()
         const SdfPath &path = *it;
 
         HdSceneIndexPrim const prim = _GetInputSceneIndex()->GetPrim(path);
-        if (_IsOverOrInstance(prim)) {
-            _instancersAndOvers.insert(path);
-
+        if (const std::optional<_PrimTag> tag = _ComputePrimTag(prim)) {
+            _pathToPrimTagMap.emplace(path, *tag);
+            // Skip descendants since they are implicitly unrenderable.
             it.SkipDescendants();
         }
     }
@@ -216,8 +239,7 @@ UsdImaging_PiPrototypeSceneIndex::GetPrim(const SdfPath &primPath) const
         return prim;
     }
 
-    if (_ContainsStrictPrefixOfPath(_instancersAndOvers, primPath)) {
-        // Render all prims under an instancer or over invisible.
+    if (_IsUnrenderable(primPath)) {
         _MakeUnrenderable(&prim);
         return prim;
     }
@@ -270,27 +292,28 @@ UsdImaging_PiPrototypeSceneIndex::_PrimsAdded(
 {
     TRACE_FUNCTION();
 
-    // First pass: Identify instancers and overs and also things that used to
-    // be instancers/overs but are no longer.
+    // First pass: Identify instancers and undefined prims and also things
+    // that used to be instancers/undefined prims but are no longer.
     // Use thread-local results to avoid synchronizing.
-    tbb::enumerable_thread_specific<SdfPathVector> perThreadToAdd;
+    using _PathAndTagVector = std::vector<std::pair<SdfPath, _PrimTag>>;
+    tbb::enumerable_thread_specific<_PathAndTagVector> perThreadToAdd;
     tbb::enumerable_thread_specific<SdfPathVector> perThreadToRemove;
     WorkParallelForN(
         //entries.begin(), entries.end(),
         entries.size(),
         [&](size_t begin, size_t end)
         {
-            SdfPathVector &toAdd = perThreadToAdd.local();
+            _PathAndTagVector &toAdd = perThreadToAdd.local();
             SdfPathVector &toRemove = perThreadToRemove.local();
             for (size_t i=begin; i<end; ++i) {
                 const HdSceneIndexObserver::AddedPrimEntry& entry = entries[i];
                 // Rather than consult the entry's primType, we use `GetPrim()`
                 // (since we are calling it anyways).
-                if (_IsOverOrInstance(
+                if (std::optional<_PrimTag> tag = _ComputePrimTag(
                         _GetInputSceneIndex()->GetPrim(entry.primPath))) {
-                    toAdd.push_back(entry.primPath);
+                    toAdd.emplace_back(entry.primPath, *tag);
                 }
-                else if (_instancersAndOvers.count(entry.primPath) > 0) {
+                else if (_pathToPrimTagMap.count(entry.primPath) > 0) {
                     // Note that this scene index does not handle adding prims
                     // that are underneath a prim that goes from prototype to
                     // no longer a prototype.  It is assuming an upstream scene
@@ -301,33 +324,34 @@ UsdImaging_PiPrototypeSceneIndex::_PrimsAdded(
         },
         256 /* note: relatively coarse grain size */ );
 
-    // Commit per-thread results back into _instancersAndOvers.
+    // Commit per-thread results back into _pathToPrimTagMap.
     for (const SdfPath &path: tbb::flatten2d(perThreadToRemove)) {
-        _instancersAndOvers.erase(path);
+        _pathToPrimTagMap.erase(path);
     }
-    for (const SdfPath &path: tbb::flatten2d(perThreadToAdd)) {
-        _instancersAndOvers.insert(path);
+    // Note that assigning updates the tag in place if it changed
+    // (an undefined prim becoming a defined instancer, etc.).
+    for (const auto &[path, tag]: tbb::flatten2d(perThreadToAdd)) {
+        _pathToPrimTagMap[path] = tag;
     }
 
-    // Second pass: Clear out types for any prims under instancers or overs.
+    // Second pass: Clear out types for unrenderable prims.
     HdSceneIndexObserver::AddedPrimEntries newEntries(entries);
     WorkParallelForEach(
         newEntries.begin(), newEntries.end(),
         [&](HdSceneIndexObserver::AddedPrimEntry &entry)
     {
-        if (_ContainsStrictPrefixOfPath(_instancersAndOvers, entry.primPath)) {
-            if (IsRenderablePrimType(entry.primType)) {
-                entry.primType = TfToken();
-            }
+        if (IsRenderablePrimType(entry.primType) &&
+                _IsUnrenderable(entry.primPath)) {
+            entry.primType = TfToken();
         }
     });
 
     // Note that we do not handle the case that the type of a prim
     // changes and we get a single AddedPrimEntry about it.
     //
-    // E.g. if a prim becomes an instancer, we need to re-sync
+    // E.g. if a prim becomes an instancer or undefined, we need to re-sync
     // its namespace descendants since their type change to empty.
-    // Similarly, if a prim was an instancer.
+    // Similarly, if a prim was an instancer or undefined.
 
     _SendPrimsAdded(newEntries);
 }
@@ -347,9 +371,9 @@ UsdImaging_PiPrototypeSceneIndex::_PrimsRemoved(
 {
     TRACE_FUNCTION();
 
-    if (!_instancersAndOvers.empty()) {
+    if (!_pathToPrimTagMap.empty()) {
         // Collapse entries to their minimal subtree roots so we don't
-        // scan _instancersAndOvers once per leaf prim.
+        // scan _pathToPrimTagMap once per leaf prim.
         SdfPathVector roots;
         roots.reserve(entries.size());
         for (const auto &entry : entries) {
@@ -358,10 +382,10 @@ UsdImaging_PiPrototypeSceneIndex::_PrimsRemoved(
         SdfPath::RemoveDescendentPaths(&roots);
 
         for (const SdfPath &root : roots) {
-            for (auto i = _instancersAndOvers.begin();
-                 i != _instancersAndOvers.end();) {
-                if (i->HasPrefix(root)) {
-                    i = _instancersAndOvers.erase(i);
+            for (auto i = _pathToPrimTagMap.begin();
+                 i != _pathToPrimTagMap.end();) {
+                if (i->first.HasPrefix(root)) {
+                    i = _pathToPrimTagMap.erase(i);
                 } else {
                     ++i;
                 }

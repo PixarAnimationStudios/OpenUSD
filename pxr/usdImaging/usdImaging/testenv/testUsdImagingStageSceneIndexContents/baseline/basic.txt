@@ -486,6 +486,103 @@
 	[surface]
 		[doubleSided]
 			0
+</NestedNativeInstances/_class_InstancedSpheres> type = 
+	[__usdPrimInfo]
+		[isLoaded]
+			1
+		[specifier]
+			class
+		[typeName]
+			Xform
+	[primOrigin]
+		[scenePath]
+			HdPrimOriginSchema::OriginPath(/NestedNativeInstances/_class_InstancedSpheres)
+</NestedNativeInstances/_class_InstancedSpheres/SphereInstance_1> type = 
+	[__usdPrimInfo]
+		[isLoaded]
+			1
+		[niPrototypePath]
+			/__Prototype_2
+		[specifier]
+			def
+		[typeName]
+			Xform
+	[geomXformVectors]
+		[pivot]
+			(0, 0, 0)
+		[rotation]
+			(0, 0, 0)
+		[rotationOrder]
+			RotationOrderXYZ
+		[scale]
+			(0.5, 0.5, 0.5)
+		[translation]
+			(-0.1, -0.1, 0)
+	[primOrigin]
+		[scenePath]
+			HdPrimOriginSchema::OriginPath(/NestedNativeInstances/_class_InstancedSpheres/SphereInstance_1)
+	[xform]
+		[matrix]
+			( (0.5, 0, 0, 0), (0, 0.5, 0, 0), (0, 0, 0.5, 0), (-0.1, -0.1, 0, 1) )
+		[resetXformStack]
+			0
+</NestedNativeInstances/_class_InstancedSpheres/SphereInstance_2> type = 
+	[__usdPrimInfo]
+		[isLoaded]
+			1
+		[niPrototypePath]
+			/__Prototype_2
+		[specifier]
+			def
+		[typeName]
+			Xform
+	[geomXformVectors]
+		[pivot]
+			(0, 0, 0)
+		[rotation]
+			(0, 0, 0)
+		[rotationOrder]
+			RotationOrderXYZ
+		[scale]
+			(0.5, 0.5, 0.5)
+		[translation]
+			(0.1, -0.1, 0)
+	[primOrigin]
+		[scenePath]
+			HdPrimOriginSchema::OriginPath(/NestedNativeInstances/_class_InstancedSpheres/SphereInstance_2)
+	[xform]
+		[matrix]
+			( (0.5, 0, 0, 0), (0, 0.5, 0, 0), (0, 0, 0.5, 0), (0.1, -0.1, 0, 1) )
+		[resetXformStack]
+			0
+</NestedNativeInstances/_class_Sphere> type = 
+	[__usdPrimInfo]
+		[isLoaded]
+			1
+		[specifier]
+			class
+		[typeName]
+			Xform
+	[primOrigin]
+		[scenePath]
+			HdPrimOriginSchema::OriginPath(/NestedNativeInstances/_class_Sphere)
+</NestedNativeInstances/_class_Sphere/Geom> type = sphere
+	[__usdPrimInfo]
+		[isLoaded]
+			1
+		[specifier]
+			def
+		[typeName]
+			Sphere
+	[primOrigin]
+		[scenePath]
+			HdPrimOriginSchema::OriginPath(/NestedNativeInstances/_class_Sphere/Geom)
+	[sphere]
+		[radius]
+			1
+	[surface]
+		[doubleSided]
+			0
 </__Prototype_1> type = 
 	[__usdPrimInfo]
 		[isLoaded]

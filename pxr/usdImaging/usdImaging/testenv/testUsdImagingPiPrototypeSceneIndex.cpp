@@ -194,10 +194,117 @@ def PointInstancer "PointInstancer"
     }
 }
 
+static void
+UndefinedPrimsTest()
+{
+    // Undefined prims (over and class) and their descendants should be
+    // unrenderable. Strict descendants of instancers should be unrenderable.
+    UsdStageRefPtr stage = _StageFromUsda(R"(#usda 1.0
+class "Class"
+{
+    def Cube "ClassChild"
+    {
+    }
+}
+
+def Xform "Root"
+{
+    over "Over"
+    {
+        def Cube "OverChild"
+        {
+        }
+    }
+
+    def Cube "Cube"
+    {
+    }
+}
+
+over Cube "OverCube"
+{
+}
+
+def PointInstancer "PI"
+{
+    def Cube "Proto"
+    {
+    }
+}
+
+)");
+
+    if (!TF_VERIFY(stage)) {
+        return;
+    }
+
+    UsdImagingStageSceneIndexRefPtr inputSi = UsdImagingStageSceneIndex::New();
+    if (!TF_VERIFY(inputSi)) {
+        return;
+    }
+
+    auto si = UsdImagingPiPrototypePropagatingSceneIndex::New(inputSi, {});
+    PrimListener primListener;
+    si->AddObserver(HdSceneIndexObserverPtr(&primListener));
+
+    primListener.ResetEntries();
+    inputSi->SetStage(stage);
+
+    auto _GetPrimTypeForAddedEntry
+        = [](const HdSceneIndexObserver::AddedPrimEntries& entries,
+             const SdfPath& primPath) -> std::optional<TfToken> {
+        for (const auto& entry : entries) {
+            if (entry.primPath == primPath) {
+                return entry.primType;
+            }
+        }
+        return std::nullopt;
+    };
+
+    auto _VerifyPrimType = [&](const char* path, const TfToken& expected) {
+        const SdfPath primPath(path);
+        const TfToken addedType
+            = _GetPrimTypeForAddedEntry(primListener.GetAdded(), primPath)
+                  .value_or(TfToken());
+        const TfToken siType = si->GetPrim(primPath).primType;
+        if (!TF_VERIFY(addedType == expected,
+                "Added entry for %s has type '%s', expected '%s'",
+                path, addedType.GetText(), expected.GetText())) {
+            return;
+        }
+        TF_VERIFY(siType == expected,
+            "GetPrim(%s) has type '%s', expected '%s'",
+            path, siType.GetText(), expected.GetText());
+    };
+
+    const TfToken cube("cube");
+    const TfToken instancer("instancer");
+
+    _VerifyPrimType("/Class", TfToken());
+    _VerifyPrimType("/Class/ClassChild", TfToken());
+    _VerifyPrimType("/Root/Over", TfToken());
+    _VerifyPrimType("/Root/Over/OverChild", TfToken());
+    _VerifyPrimType("/OverCube", TfToken());
+    _VerifyPrimType("/PI/Proto", TfToken());
+    _VerifyPrimType("/Root/Cube", cube);
+    _VerifyPrimType("/PI", instancer);
+
+    primListener.ResetEntries();
+
+    // Changing the class to a def should make its child renderable.
+    UsdPrim classPrim = stage->GetPrimAtPath(SdfPath("/Class"));
+    TF_VERIFY(classPrim);
+    classPrim.SetSpecifier(SdfSpecifierDef);
+    inputSi->ApplyPendingUpdates();
+
+    _VerifyPrimType("/Class/ClassChild", cube);
+}
+
 int
 main()
 {
     ChangeSpecifierTest();
+    UndefinedPrimsTest();
 
     return 0;
 }

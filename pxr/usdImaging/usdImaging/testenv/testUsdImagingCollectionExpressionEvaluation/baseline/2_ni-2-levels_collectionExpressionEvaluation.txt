@@ -30,6 +30,10 @@
 	/World/Chars
 	/World/Chars/Group_1
 	/World/Chars/Group_2
+	/World/Chars/Humanoids_Group
+	/World/Chars/Humanoids_Group/I1
+	/World/Chars/Humanoids_Group/I2
+	/World/Chars/Humanoids_Group/I3
 
 (Hydra) Fully matched instance prim paths:
 	/World/Chars/Group_1/Humanoids
@@ -81,7 +85,7 @@
 	/World/Chars/Group_2/Humanoids/I3/Implicits/CylinderR
 	/World/Chars/Group_2/Humanoids/I3/Implicits/Sphere
 
-All (non-internal) matched prim paths w/ Hydra (count = 54):
+All (non-internal) matched prim paths w/ Hydra (count = 58):
 	/
 	/Cam
 	/Lights
@@ -136,6 +140,10 @@ All (non-internal) matched prim paths w/ Hydra (count = 54):
 	/World/Chars/Group_2/Humanoids/I3/Implicits/CylinderL
 	/World/Chars/Group_2/Humanoids/I3/Implicits/CylinderR
 	/World/Chars/Group_2/Humanoids/I3/Implicits/Sphere
+	/World/Chars/Humanoids_Group
+	/World/Chars/Humanoids_Group/I1
+	/World/Chars/Humanoids_Group/I2
+	/World/Chars/Humanoids_Group/I3
 
 All matched prim paths w/ USD (count = 53):
 	/Cam
