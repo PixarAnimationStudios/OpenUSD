@@ -110,6 +110,9 @@ if (@PXR_BUILD_MONOLITHIC@ OR NOT @BUILD_SHARED_LIBS@)
     if (@PXR_BUILD_ALEMBIC_PLUGIN@)
         find_dependency(Alembic @Alembic_VERSION@ CONFIG)
     endif()
+    if (@PXR_BUILD_DRACO_PLUGIN@)
+        find_dependency(Draco @Draco_VERSION@ CONFIG)
+    endif()
 endif()
 
 # If this build is using a custom work implementation, find the package
