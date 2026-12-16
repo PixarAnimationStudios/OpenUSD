@@ -1604,6 +1604,41 @@ TestShutdownCrossThread()
 }
 
 static void
+TestPrettyPrintTotals()
+{
+    // GetPrettyPrintString() must report the tree's own totals, not the live
+    // GetTotalBytes(), so hold some live tagged memory while printing a tree
+    // that is unrelated to it.
+    MyMalloc(Unit);
+    TF_AXIOM(TfMallocTag::GetTotalBytes() >= Unit);
+
+    using PathNode = TfMallocTag::CallTree::PathNode;
+    TfMallocTag::CallTree tree;
+    tree.root = PathNode { 111, 100, 1, "root", {
+            PathNode { 11, 10, 1, "a", {
+                    PathNode { 1, 1, 1, "b", {} } } } } };
+
+    const string warning = "WARNING: limit of";
+    using CT = TfMallocTag::CallTree;
+
+    string rpt = tree.GetPrettyPrintString(CT::TREE);
+    printf("%s\n", rpt.c_str());
+    TF_AXIOM(rpt.find("Total bytes = 111\n") != string::npos);
+    TF_AXIOM(rpt.find(warning) == string::npos);
+
+    // Hitting the limit with every node printed accounts for all bytes.
+    rpt = tree.GetPrettyPrintString(CT::TREE, 3);
+    TF_AXIOM(rpt.find(warning) == string::npos);
+
+    // Truncation reports the bytes of the printed nodes against the tree total.
+    rpt = tree.GetPrettyPrintString(CT::TREE, 2);
+    printf("%s\n", rpt.c_str());
+    TF_AXIOM(rpt.find("only 110 bytes of 111 accounted for") != string::npos);
+
+    FreeAll();
+}
+
+static void
 TestShutdownConcurrent()
 {
     // Hammer concurrent Initialize()/Shutdown() from multiple threads for
@@ -1769,6 +1804,9 @@ Test_TfMallocTag()
     TF_AXIOM(MemCheck());
 
     TestShutdownCrossThread();
+    TF_AXIOM(MemCheck());
+
+    TestPrettyPrintTotals();
     TF_AXIOM(MemCheck());
 
     // Keep this last -- the concurrent stress test deliberately races

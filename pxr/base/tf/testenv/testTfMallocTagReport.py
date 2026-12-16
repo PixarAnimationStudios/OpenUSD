@@ -183,6 +183,10 @@ class TestMallocTagReporterLoadMallocTag(unittest.TestCase):
             self.assertEqual(len(root.GetChildren()), 2)
             self.assertEqual(root.nBytes, 2952)
 
+            # The header reports the loaded tree's total, not the live total.
+            self.assertIn("Total bytes = 2,952\n",
+                          parsed.GetPrettyPrintString())
+
         expected = BuildNodeDataTree([
             # incl  excl samp indent+tag
             ( 2952, 1232, 20, "__root"),
