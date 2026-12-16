@@ -118,6 +118,8 @@ using HdVec4fDataSource = HdTypedSampledDataSource<GfVec4f>;
 using HdVec4fDataSourceHandle = HdVec4fDataSource::Handle;
 using HdVec4fArrayDataSource = HdTypedSampledDataSource<VtArray<GfVec4f>>;
 using HdVec4fArrayDataSourceHandle = HdVec4fArrayDataSource::Handle;
+using HdVec4dDataSource = HdTypedSampledDataSource<GfVec4d>;
+using HdVec4dDataSourceHandle = HdVec4dDataSource::Handle;
 using HdVec4dArrayDataSource = HdTypedSampledDataSource<VtArray<GfVec4d>>;
 using HdVec4dArrayDataSourceHandle = HdVec4dArrayDataSource::Handle;
 
