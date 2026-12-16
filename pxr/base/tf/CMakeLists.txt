@@ -1,6 +1,3 @@
-# Make sure not to get the wrong semaphore.h
-set(CMAKE_INCLUDE_CURRENT_DIR OFF)
-
 set(PXR_PACKAGE tf)
 set(PXR_PREFIX pxr/base)
 
