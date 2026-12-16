@@ -704,7 +704,7 @@ HdSt_ResourceBinder::ResolveBindings(
                 HdStGLConversions::GetGLSLTypename(_AdjustHdType(valueType.type,
                                                                  glSwizzle));
             TfToken const& name = param.name;
-            TfToken glName =  HdStGLConversions::GetGLSLIdentifier(name);
+            const TfToken glName =  HdStGLConversions::GetGLSLIdentifier(name);
 
             if (param.IsFallback()) {
                 metaDataOut->shaderParameterBinding[
@@ -761,17 +761,14 @@ HdSt_ResourceBinder::ResolveBindings(
 
                     metaDataOut->shaderParameterBinding[textureBinding] =
                         MetaData::ShaderParameterAccessor(
-                            /*name=*/param.name,
+                            /*name=*/glName,
                             /*type=*/glType,
                             /*swizzle=*/glSwizzle,
                             /*inPrimvars=*/param.samplerCoords,
                             /*isPremultiplied=*/param.isPremultiplied,
                             /*processTextureFallbackValue=*/isMaterialShader);
                     // used for non-bindless
-                    _bindingMap[param.name] = textureBinding;
-
-                    // Layout for UDIM
-                    const TfToken layoutName(_ConcatLayout(param.name));
+                    _bindingMap[name] = textureBinding;
 
                     HdStBinding layoutBinding = bindless
                         ? HdStBinding(HdStBinding::BINDLESS_TEXTURE_UDIM_LAYOUT,
@@ -780,12 +777,15 @@ HdSt_ResourceBinder::ResolveBindings(
                             locator.uniformLocation++,
                             locator.textureUnit++);
 
+                    const TfToken glLayoutName(_ConcatLayout(glName));
                     metaDataOut->shaderParameterBinding[layoutBinding] =
                         MetaData::ShaderParameterAccessor(
-                            /*name=*/layoutName,
+                            /*name=*/glLayoutName,
                             /*type=*/HdStGLConversions::GetGLSLTypename(
                                 HdType::HdTypeFloat));
 
+                    // Layout for UDIM
+                    const TfToken layoutName(_ConcatLayout(name));
                     // used for non-bindless
                     _bindingMap[layoutName] = layoutBinding;
                 } else if (param.textureType == HdStTextureType::Uv) {
