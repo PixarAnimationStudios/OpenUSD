@@ -88,6 +88,12 @@ ExecSystem::_ChangeProcessor::DidChangeInfoOnly(
                 _state->uncompiler.UncompileForSceneChange(
                     path, EsfEditReason::ChangedConnectionPaths);
             }
+            else if (field == SdfFieldKeys->TypeName) {
+                // When an attribute's typeName changes, exec treats it as a
+                // resync, because it may change the value type of a leaf node.
+                _state->uncompiler.UncompileForSceneChange(
+                    path, EsfEditReason::ResyncedObject);
+            }
             else {
                 // TODO: The field name may not even be a valid metadata key.
                 // It works correctly to pass along all invalid field names

@@ -351,12 +351,81 @@ TestSingleConnectionToDifferentTypeName()
     TF_AXIOM(value.IsEmpty());
 }
 
-// When an attribute's computed value comes from single-connection dataflow,
-// then changing the type of the target attribute should invalidate the
-// computed value, since this would make the single-connection ambiguous.
+// When an attribute owns exactly one valid connection, then changing the
+// *target* attribute's type should invalidate the owning attribute's computed
+// value.
+//
+// If the owning attribute's type matches the target attribute's type, then the
+// connection represents dataflow; if not, then the connection is ambiguous.
+// This is why changing the type of the target attribute should cause
+// invalidation.
 //
 static void
-TestChangingTargetTypeInvalidatesComputedValue()
+TestChangingConnectionTargetTypeInvalidatesComputedValue()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            string target = "target value"
+
+            string attr.connect = </Prim.target>
+        }
+        )usd");
+
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    const UsdAttribute target =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.target"));
+    TestExecUsdRequest request = fixture.BuildRequest({ExecUsdValueKey{attr}});
+    {
+        // Computed value initially provided by single-connection dataflow.
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target value");
+    }
+    {
+        // Changing the type of /Prim.target means single-connection dataflow
+        // no longer applies, and the computed value of /Prim.attr should be
+        // invalidated. It's value is now empty because the connection is
+        // ambiguous.
+
+        target.SetTypeName(SdfValueTypeNames->Double);
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
+
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsEmpty());
+    }
+    {
+        // Changing the type of /Prim.target back to 'string' restores
+        // single-connection dataflow. The computed value should be invalidated,
+        // and re-computing the value should produce the target's value.
+        
+        request.ClearInvalidation();
+        target.SetTypeName(SdfValueTypeNames->String);
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
+
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
+        TF_AXIOM(value.IsHolding<std::string>());
+        ASSERT_EQ(value.Get<std::string>(), "target value");
+    }
+}
+
+// When an attribute owns exactly one valid connection, then changing the
+// *owning* attribute's type should invalidate the owning attribute's computed
+// value.
+//
+// If the owning attribute's type matches the target attribute's type, then the
+// connection represents dataflow; if not, then the connection is ambiguous.
+// This is why changing the type of the owning attribute should cause
+// invalidation.
+//
+static void
+TestChangingConnectionOwnerTypeInvalidatesComputedValue()
 {
     TestExecUsdFixture fixture(R"usd(#usda 1.0
         def "Prim" {
@@ -378,29 +447,47 @@ TestChangingTargetTypeInvalidatesComputedValue()
         ASSERT_EQ(value.Get<std::string>(), "target value");
     }
     {
-        // Changing the type of /Prim.target means single-connection dataflow
-        // no longer applies, and the computed value of /Prim.attr should be
-        // invalidated.
-        const UsdAttribute target =
-            fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.target"));
-        target.SetTypeName(SdfValueTypeNames->Double);
-        
-        // TODO: This is not invalidating correctly.
+        // /Prim.attr's computed value initially comes from single-connection
+        // dataflow. Changing the type of /Prim.attr makes its connection
+        // ambiguous, because /Prim.attr and /Prim.target no longer have the
+        // same type. This should invalidate /Prim.attr's computed value, and
+        // the new computed value should be empty.
+
+        attr.SetTypeName(SdfValueTypeNames->Double);
+
+        // TODO: Changing the typeName of 'attr' causes a resync, and there is
+        // a bug where we fail to invalidate leaf nodes when their provider is
+        // resynced.
+        //
         // Expected:
-        //  ASSERT_EQ(request.invalidIndices.size(), 1);
-        //  TF_AXIOM(request.invalidIndices.contains(0));
+        // ASSERT_EQ(request.invalidIndices.size(), 1);
+        // TF_AXIOM(request.invalidIndices.contains(0));
         // Actual:
         TF_AXIOM(request.invalidIndices.empty());
 
-        // Now, the connection is ambiguous. The computed value should be empty.
         const ExecUsdCacheView cacheView = request.Compute();
         const VtValue value = cacheView.Get(0);
-        
-        // TODO: This is not changing to an empty value, perhaps related to
-        // the invalidation issue above.
+        TF_AXIOM(value.IsEmpty());
+    }
+    {
+        // Changing /Prim.attr's type back to 'string' restores single-
+        // connection dataflow. It's computed value should be invalidated and
+        // its new computed value should be that of the target.
+
+        request.ClearInvalidation();
+        attr.SetTypeName(SdfValueTypeNames->String);
+
+        // TODO: Changing the typeName of 'attr' does not invalidate the value
+        // key. (See TODO immediately above).
+        //
         // Expected:
-        //  TF_AXIOM(value.IsEmpty());
+        // ASSERT_EQ(request.invalidIndices.size(), 1);
+        // TF_AXIOM(request.invalidIndices.contains(0));
         // Actual:
+        TF_AXIOM(request.invalidIndices.empty());
+
+        const ExecUsdCacheView cacheView = request.Compute();
+        const VtValue value = cacheView.Get(0);
         TF_AXIOM(value.IsHolding<std::string>());
         ASSERT_EQ(value.Get<std::string>(), "target value");
     }
@@ -838,7 +925,8 @@ int main()
     TestSingleConnectionToSameType();
     TestSingleConnectionToDifferentType();
     TestSingleConnectionToDifferentTypeName();
-    TestChangingTargetTypeInvalidatesComputedValue();
+    TestChangingConnectionTargetTypeInvalidatesComputedValue();
+    TestChangingConnectionOwnerTypeInvalidatesComputedValue();
     TestSingleConnectionFromScalarToArray();
     TestSingleConnectionFromArrayToArray();
     TestSingleConnectionFromArrayToScalar();
