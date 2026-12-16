@@ -1727,6 +1727,20 @@ def InstallEmbree(context, force, buildArgs):
                     '-DEMBREE_MAX_ISA=NEON',
                     '-DEMBREE_ISA_NEON=ON']
 
+        if MacOSTargetEmbedded(context):
+            # Add iOS, visionOS support (Embree only knows about "Darwin")
+            PatchFile("CMakeLists.txt",
+                      [('IF (APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND (CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" AND CMAKE_OSX_ARCHITECTURES STREQUAL "") OR ("arm64" IN_LIST CMAKE_OSX_ARCHITECTURES))',
+                                'IF (APPLE AND ((CMAKE_SYSTEM_NAME STREQUAL "Darwin") OR (CMAKE_SYSTEM_NAME STREQUAL "iOS") OR (CMAKE_SYSTEM_NAME STREQUAL "visionOS")) AND (CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" AND CMAKE_OSX_ARCHITECTURES STREQUAL "") OR ("arm64" IN_LIST CMAKE_OSX_ARCHITECTURES))'
+                        )])
+            PatchFile("common/cmake/clang.cmake",
+                      [('    SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mmacosx-version-min=10.7")   # makes sure code runs on older MacOSX versions\n',
+                        '    IF (CMAKE_SYSTEM_NAME STREQUAL "Darwin")\n'
+                        '      SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mmacosx-version-min=10.7")   # makes sure code runs on older MacOSX versions\n'
+                        '    ENDIF()\n'
+                        )],
+                      multiLineMatches=True)
+
         extraArgs += buildArgs
 
         RunCMake(context, force, extraArgs)
