@@ -52,7 +52,7 @@ TfPyObjWrapper::TfPyObjWrapper(pxr_boost::python::object obj)
 PyObject *
 TfPyObjWrapper::ptr() const
 {
-    return _objectPtr->ptr();
+    return _objectPtr ? _objectPtr->ptr() : nullptr;
 }
 
 bool
