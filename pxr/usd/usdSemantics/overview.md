@@ -86,7 +86,7 @@ def Xform "Dog" (
     token[] semantics:labels:state.timeSamples = {
         0 : ["walking"],
         # Transition from walking to running at time code 100
-        100 : ["running"]
+        100 : ["running"],
         200 : ["jumping"]
     }
 }
