@@ -6,15 +6,20 @@
 //
 
 #include "pxr/pxr.h"
+#include "pxr/usd/sdf/attributeSpec.h"
 #include "pxr/usd/sdf/fileFormat.h"
 #include "pxr/usd/sdf/fileIO.h"
 #include "pxr/usd/sdf/fileVersion.h"
+#include "pxr/usd/sdf/layer.h"
+#include "pxr/usd/sdf/primSpec.h"
 #include "pxr/usd/sdf/usdaFileFormat.h"
 
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/envSetting.h"
 
 #include <iostream>
+#include <limits>
+#include <string_view>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -205,9 +210,49 @@ bool TestUpdate()
 }
 
 
+static bool
+TestLargeAttribute()
+{
+    // Each control byte is serialized as four bytes ("\\x01"), so a
+    // smaller input can exercise a default value larger than INT_MAX.
+    constexpr size_t maxFormattedSize = std::numeric_limits<int>::max();
+    const VtValue value(std::string(maxFormattedSize / 4 + 1, '\x01'));
+    const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
+    const SdfPrimSpecHandle prim = SdfPrimSpec::New(layer, "P", SdfSpecifierDef);
+    const SdfAttributeSpecHandle attr =
+        SdfAttributeSpec::New(prim, "value", SdfValueTypeNames->String);
+    if (!TF_VERIFY(attr->SetDefaultValue(value))) {
+        return false;
+    }
+
+    std::string text;
+    if (!TF_VERIFY(layer->ExportToString(&text)) ||
+        !TF_VERIFY(text.size() > maxFormattedSize)) {
+        return false;
+    }
+
+    const SdfLayerRefPtr readback = SdfLayer::CreateAnonymous(".usda");
+    if (!TF_VERIFY(readback->ImportFromString(text))) {
+        return false;
+    }
+    const SdfAttributeSpecHandle readbackAttr =
+        readback->GetAttributeAtPath(attr->GetPath());
+    return TF_VERIFY(readbackAttr) &&
+           TF_VERIFY(readbackAttr->GetDefaultValue() == value);
+}
+
 int
 main(int argc, char** argv)
 {
+    // This opt-in round trip requires several GiB of memory.
+    if (argc == 2 && std::string_view(argv[1]) == "--large-attribute") {
+        return TestLargeAttribute() ? 0 : 1;
+    }
+    if (argc != 1) {
+        std::cerr << "Usage: testSdfTextFile [--large-attribute]\n";
+        return 1;
+    }
+
     bool ok = true;
 
     InitDefVersion();
