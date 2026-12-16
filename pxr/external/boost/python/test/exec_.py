@@ -8,4 +8,7 @@
 # file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
 if 1:
-    number = 42
+    number = len('x' * 42)
+
+def fail():
+    raise RuntimeError('boom')

@@ -102,6 +102,53 @@ void exec_file_test(std::string const &script)
 
   // Extract an object the script stored in the global dictionary.
   assert(python::extract<int>(global["number"]) ==  42);
+
+  // Like PyRun_File, exec_file should insert __builtins__.
+  assert(global.has_key("__builtins__"));
+
+  // Code should be compiled with the script's filename, so that tracebacks
+  // refer to it.
+  std::string filename = python::extract<std::string>(
+    global["fail"].attr("__code__").attr("co_filename"));
+  assert(filename == script);
+}
+
+void exec_file_missing_test()
+{
+  // Executing a nonexistent file should raise FileNotFoundError.
+  python::dict global;
+  bool raised = false;
+  try {
+    python::exec_file("no_such_exec_file.py", global, global);
+  }
+  catch (python::error_already_set const &) {
+    raised = PyErr_ExceptionMatches(PyExc_FileNotFoundError);
+    PyErr_Clear();
+  }
+  assert(raised);
+}
+
+void exec_file_null_byte_test()
+{
+  // Executing a file containing a null byte should raise SyntaxError rather
+  // than silently truncating the source.
+  python::dict global;
+  python::exec("import os, tempfile                      \n"
+               "fd, path = tempfile.mkstemp(suffix='.py')\n"
+               "os.write(fd, b'number = 1\\0\\n')        \n"
+               "os.close(fd)                             \n",
+               global, global);
+  std::string path = python::extract<std::string>(global["path"]);
+  bool raised = false;
+  try {
+    python::exec_file(path.c_str(), global, global);
+  }
+  catch (python::error_already_set const &) {
+    raised = PyErr_ExceptionMatches(PyExc_SyntaxError);
+    PyErr_Clear();
+  }
+  python::exec("os.remove(path)\n", global, global);
+  assert(raised);
 }
 
 void exec_test_error()
@@ -173,6 +220,12 @@ int main(int argc, char **argv)
     check_pyerr();
   }
   else if (python::handle_exception(std::bind(exec_file_test, script))) {
+    check_pyerr();
+  }
+  else if (python::handle_exception(exec_file_missing_test)) {
+    check_pyerr();
+  }
+  else if (python::handle_exception(exec_file_null_byte_test)) {
     check_pyerr();
   }
   
