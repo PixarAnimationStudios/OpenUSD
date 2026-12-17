@@ -259,7 +259,6 @@ struct _MassApiData
     bool        hasInertia = false;
     GfVec3f     diagonalInertia = { 1.0f, 1.0f, 1.0f };
     bool        hasPa = false;
-    // Returned as is when no collider aggregate supplies the axes.
     GfQuatf     principalAxes = GfQuatf(1.0f);
 };
 
@@ -399,7 +398,6 @@ std::optional<UsdPhysicsMassProperties> _ParseCollisionShapeForMass(const UsdPri
     }
 
     GfVec3f centerOfMass(0.0f);
-    GfQuatf principalAxes(1.0f);
     const bool hasCoM = _GetCoM(prim, &centerOfMass, xformCache);
 
     // we have a collider mass override
@@ -407,7 +405,7 @@ std::optional<UsdPhysicsMassProperties> _ParseCollisionShapeForMass(const UsdPri
     {
         inertia = inertia * (shapeMassInfo.mass / massInfo.volume);
     }
-    else if (massInfo.volume >= 0.0f)
+    else
     {
         // we dont have mass compute it based on the collision volume
         shapeMassInfo.mass = massInfo.volume * density;
@@ -417,13 +415,8 @@ std::optional<UsdPhysicsMassProperties> _ParseCollisionShapeForMass(const UsdPri
     // inertia was provided, update the inertia data
     if (shapeMassInfo.hasInertia)
     {        
-        const GfMatrix3f rotMatr(principalAxes);
-        GfMatrix3f inMatr(0.0f);
-        inMatr[0][0] = shapeMassInfo.diagonalInertia[0];
-        inMatr[1][1] = shapeMassInfo.diagonalInertia[1];
-        inMatr[2][2] = shapeMassInfo.diagonalInertia[2];
-
-        inertia = inMatr * rotMatr;
+        inertia = GfMatrix3f(0.0f);
+        inertia.SetDiagonal(shapeMassInfo.diagonalInertia);
     }
 
     if (shapeMassInfo.hasPa)
