@@ -319,7 +319,9 @@ public:
     /// \p com Computed center of mass for the rigid body.
     /// \p principalAxes Inertia tensor's principal axes orienttion for the rigid body.
     /// \p massInfoFn Callback function to get collision mass information.
-    /// \return Computed mass of the rigid body
+    /// \return Computed mass of the rigid body, or a negative value if the
+    /// rigid body does not specify a mass and none of its colliders
+    /// contributes one.
     USDPHYSICS_API
     float ComputeMassProperties(GfVec3f* diagonalInertia, GfVec3f* com, GfQuatf* principalAxes, 
         const MassInformationFn& massInfoFn) const;

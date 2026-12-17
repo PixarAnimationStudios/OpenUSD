@@ -914,5 +914,110 @@ class TestUsdPhysicsRigidBodyAPI(unittest.TestCase):
             rigidBodyAPI, 1000.0, expectedCoM=Gf.Vec3f(0.0),
             expectedInertia=Gf.Vec3f(166.667))
 
+    def setup_body_with_cube(self, cubeSize=1.0):
+        self.xform = UsdGeom.Xform.Define(self.stage, "/xform")
+        rigidBodyAPI = UsdPhysics.RigidBodyAPI.Apply(self.xform.GetPrim())
+
+        self.cube = UsdGeom.Cube.Define(self.stage, "/xform/cube")
+        self.cube.GetSizeAttr().Set(cubeSize)
+        UsdPhysics.CollisionAPI.Apply(self.cube.GetPrim())
+
+        self.rigidBodyWorldTransform = UsdGeom.Xformable(
+            self.xform.GetPrim()).ComputeLocalToWorldTransform(
+                Usd.TimeCode.Default())
+        self.rigidBodyPrim = self.xform.GetPrim()
+        return rigidBodyAPI
+
+    def assert_relatively_close(self, actual, expected):
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a / e, 1.0, places=5)
+
+    # A blocked MassAPI attribute has no value, so it must behave exactly like
+    # an unauthored one, on the body as well as on a collider.
+    def test_mass_rigid_body_blocked_mass_attributes(self):
+        for blockedOn in ("body", "collider"):
+            with self.subTest(blockedOn=blockedOn):
+                self.setup_scene()
+                rigidBodyAPI = self.setup_body_with_cube()
+
+                prim = (self.xform.GetPrim() if blockedOn == "body"
+                        else self.cube.GetPrim())
+                massAPI = UsdPhysics.MassAPI.Apply(prim)
+                massAPI.GetMassAttr().Block()
+                massAPI.GetDiagonalInertiaAttr().Block()
+                massAPI.GetPrincipalAxesAttr().Block()
+                massAPI.GetCenterOfMassAttr().Block()
+
+                self.compare_mass_information(
+                    rigidBodyAPI, 1000.0, expectedCoM=Gf.Vec3f(0.0),
+                    expectedInertia=Gf.Vec3f(166.667),
+                    expectedPrincipalAxes=Gf.Quatf(1.0))
+
+    # A collider whose mass information the callback rejects with a negative
+    # volume contributes nothing: no mass, center of mass, or inertia.
+    def test_mass_rigid_body_rejected_collider(self):
+        self.setup_scene()
+        rigidBodyAPI = self.setup_body_with_cube()
+
+        # mass_information_fn supports only cubes, so it rejects this sphere.
+        sphere = UsdGeom.Sphere.Define(self.stage, "/xform/sphere")
+        sphere.AddTranslateOp().Set(Gf.Vec3f(0, 0, 4.0))
+        UsdPhysics.CollisionAPI.Apply(sphere.GetPrim())
+
+        self.compare_mass_information(
+            rigidBodyAPI, 1000.0, expectedCoM=Gf.Vec3f(0.0),
+            expectedInertia=Gf.Vec3f(166.667))
+
+    # Only the schema fallback (0, 0, 0) means that no inertia is specified.
+    # Small but valid moments, such as those of a robot finger link, must be
+    # kept whatever their magnitude, with or without colliders.
+    def test_mass_rigid_body_small_diagonal_inertia(self):
+        inertia = Gf.Vec3f(1e-6, 2e-6, 2.5e-6)
+        for withCollider in (False, True):
+            with self.subTest(withCollider=withCollider):
+                self.setup_scene()
+                if withCollider:
+                    rigidBodyAPI = self.setup_body_with_cube(cubeSize=0.02)
+                else:
+                    self.xform = UsdGeom.Xform.Define(self.stage, "/xform")
+                    rigidBodyAPI = UsdPhysics.RigidBodyAPI.Apply(
+                        self.xform.GetPrim())
+                massAPI = UsdPhysics.MassAPI.Apply(self.xform.GetPrim())
+                massAPI.GetMassAttr().Set(0.01)
+                massAPI.GetDiagonalInertiaAttr().Set(inertia)
+
+                mass, diagonalInertia, centerOfMass, principalAxes = \
+                    rigidBodyAPI.ComputeMassProperties(
+                        self.mass_information_fn)
+                self.assertAlmostEqual(mass, 0.01, places=6)
+                self.assert_relatively_close(diagonalInertia, inertia)
+
+    # Without authored principal axes and without an aggregate to derive them
+    # from, the principal axes are the identity rotation. That covers a body
+    # that authors mass, inertia, and center of mass, which skips its
+    # colliders, and a body without colliders.
+    def test_mass_rigid_body_default_principal_axes(self):
+        for withCollider in (True, False):
+            with self.subTest(withCollider=withCollider):
+                self.setup_scene()
+                if withCollider:
+                    rigidBodyAPI = self.setup_body_with_cube()
+                else:
+                    self.xform = UsdGeom.Xform.Define(self.stage, "/xform")
+                    rigidBodyAPI = UsdPhysics.RigidBodyAPI.Apply(
+                        self.xform.GetPrim())
+                massAPI = UsdPhysics.MassAPI.Apply(self.xform.GetPrim())
+                massAPI.GetMassAttr().Set(3.0)
+                massAPI.GetDiagonalInertiaAttr().Set(Gf.Vec3f(1.0, 2.0, 2.5))
+                if withCollider:
+                    massAPI.GetCenterOfMassAttr().Set(Gf.Vec3f(0.0))
+
+                for _ in range(3):
+                    _, diagonalInertia, _, principalAxes = \
+                        rigidBodyAPI.ComputeMassProperties(
+                            self.mass_information_fn)
+                    self.assertEqual(principalAxes, Gf.Quatf(1.0))
+                    self.assertEqual(diagonalInertia, Gf.Vec3f(1.0, 2.0, 2.5))
+
 if __name__ == "__main__":
     unittest.main()
