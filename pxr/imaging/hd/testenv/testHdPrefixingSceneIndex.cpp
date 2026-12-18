@@ -173,6 +173,19 @@ TestPathDataSources()
         return false;
     }
 
+    // Paths above a multi-element prefix should yield the next prefix element.
+    if (!_CompareValue("GetChildPrimPaths('/')",
+            prefixingSi->GetChildPrimPaths(SdfPath("/")),
+            SdfPathVector({SdfPath("/My")}))) {
+        return false;
+    }
+
+    if (!_CompareValue("GetChildPrimPaths('/My')",
+            prefixingSi->GetChildPrimPaths(SdfPath("/My")),
+            SdfPathVector({SdfPath("/My/Prefix")}))) {
+        return false;
+    }
+
     return true;
 }
 
