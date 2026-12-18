@@ -1048,6 +1048,7 @@ private:
     friend class Sdfext_PathAccess;
     friend class SdfPathAncestorsRange;
     friend class Sdf_PathInitAccess;
+    friend class Sdf_PathExpressionEvalBase;
 
     SdfPath _ReplacePrimPrefix(SdfPath const &oldPrefix,
                                SdfPath const &newPrefix) const;

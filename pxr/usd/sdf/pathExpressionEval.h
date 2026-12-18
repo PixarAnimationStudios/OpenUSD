@@ -17,6 +17,7 @@
 #include "pxr/usd/sdf/globPattern.h"
 
 #include "pxr/base/tf/functionRef.h"
+#include "pxr/base/tf/token.h"
 
 #include <string>
 #include <type_traits>
@@ -63,7 +64,15 @@ public:
 
 protected:
     class _PatternImplBase;
-    
+
+    // Fill \p names with pointers to the names of the last \p numNames
+    // elements of the prim or prim property \p path, shallowest first.  This
+    // reads the path's nodes directly rather than constructing an SdfPath per
+    // element.  \p numNames must not exceed path.GetPathElementCount().
+    static void
+    _GetElementNames(SdfPath const &path,
+                     TfToken const **names, size_t numNames);
+
     class _PatternIncrSearchState {
         friend class _PatternImplBase;
     public:
@@ -121,7 +130,7 @@ protected:
             // An empty explicit name component with a predicate is a "bare
             // predicate".
             return comp.type == ExplicitName &&
-                _explicitNames[comp.patternIndex].empty() &&
+                _explicitNames[comp.patternIndex].IsEmpty() &&
                 comp.predicateIndex != -1;
         }
 
@@ -133,38 +142,40 @@ protected:
                                         _components[seg.begin]) ? 1 : 0);
         }
 
-        // Check if \p seg matches at exactly \p pathIterInOut.  Update \p
-        // pathIterInOut to the position past this match if there is a match and
-        // return a truthy result.  Otherwise leave \p pathIterInOut untouched
-        // and return a falsey result.
-        SDF_API
+        // A non-owning view of the trailing elements of a path being
+        // matched, defined in the .cpp.
+        class _PathEltsView;
+
+        // Check if \p seg matches at exactly element \p posInOut of \p elts.
+        // Update \p posInOut to the position past this match if there is a
+        // match and return a truthy result.  Otherwise leave \p posInOut
+        // untouched and return a falsey result.  \p posInOut must not exceed
+        // elts.size().
         SdfPredicateFunctionResult
         _CheckExactMatch(_Segment const &seg,
                          _RunNthPredFn runNthPredicate,
-                         SdfPathVector::const_iterator pathIterEnd,
-                         SdfPathVector::const_iterator &pathIterInOut) const;
+                         _PathEltsView const &elts,
+                         size_t &posInOut) const;
 
-        // Check if \p seg matches at \p pathIterInOut, or at
-        // `std::prev(pathIterInOut)` if \p seg starts with a bare predicate
-        // (like //{predicate}).  Update \p pathIterInOut to the position past
-        // the match if there is a match and return a truthy result.  Otherwise
-        // leave \p pathIterInOut untouched and return a falsey result.  The key
-        // difference between _CheckMatch() and _CheckExactMatch() is that if \p
-        // seg begins with a bare predicate, it can potentially match at
-        // `std::prev(pathIterInOut)`.
-        SDF_API
+        // Check if \p seg matches at element \p posInOut of \p elts, or at
+        // `posInOut-1` if \p seg starts with a bare predicate (like
+        // //{predicate}).  Update \p posInOut to the position past the match
+        // if there is a match and return a truthy result.  Otherwise leave \p
+        // posInOut untouched and return a falsey result.  The key difference
+        // between _CheckMatch() and _CheckExactMatch() is that if \p seg
+        // begins with a bare predicate, it can potentially match at
+        // `posInOut-1`.  \p posInOut must not exceed elts.size().
         SdfPredicateFunctionResult
-        _CheckMatch(_Segment const &seg, 
+        _CheckMatch(_Segment const &seg,
                     _RunNthPredFn runNthPredicate,
-                    SdfPathVector::const_iterator pathIterBegin,
-                    SdfPathVector::const_iterator pathIterEnd,
-                    SdfPathVector::const_iterator &pathIterInOut) const;
-        
-        
+                    _PathEltsView const &elts,
+                    size_t &posInOut) const;
+
+
         SdfPath _prefix;
         std::vector<_Component> _components;
         std::vector<_Segment> _segments;
-        std::vector<std::string> _explicitNames;
+        std::vector<TfToken> _explicitNames;
         std::vector<Sdf_GlobPattern> _globPatterns;
 
         bool _stretchBegin;

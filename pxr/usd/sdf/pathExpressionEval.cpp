@@ -7,6 +7,7 @@
 
 #include "pxr/pxr.h"
 #include "pxr/usd/sdf/pathExpressionEval.h"
+#include "pxr/usd/sdf/pathNode.h"
 
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/ostreamMethods.h"
@@ -54,6 +55,71 @@ static inline void _DebugDedent(int=0) {}
 struct _AutoDebugIndent { _AutoDebugIndent() {} };
 #define DEBUG_MSG(...)
 #endif // DEBUG_PATH_EXPRESSION_EVAL
+
+void
+Sdf_PathExpressionEvalBase::_GetElementNames(
+    SdfPath const &path, TfToken const **names, size_t numNames)
+{
+    // Fill from the deepest element up, property part first.  This visits the
+    // same nodes as SdfPath::GetPrefixes().
+    Sdf_PathNode const *prim = path._primPart.get();
+    Sdf_PathNode const *prop = path._propPart.get();
+    for (; prop && numNames; prop = prop->GetParentNode()) {
+        names[--numNames] = &prop->GetName();
+    }
+    for (; numNames; prim = prim->GetParentNode()) {
+        names[--numNames] = &prim->GetName();
+    }
+}
+
+// The names of the last N elements of a path, shallowest first.  Element paths
+// are needed only to run predicates, so they are built on demand.
+//
+// This is a non-owning view: it refers to the path and holds pointers to names
+// stored in the path's nodes, so the path must outlive it.  Construction from
+// an rvalue path is disallowed for this reason.
+class Sdf_PathExpressionEvalBase::_PatternImplBase::_PathEltsView
+{
+public:
+    // Take at most path.GetPathElementCount() elements, as GetPrefixes() does.
+    // The `path` must be a prim or prim property path.
+    _PathEltsView(SdfPath const &path, size_t numElts)
+        : _path(path)
+        , _names(std::min(numElts, path.GetPathElementCount()),
+                 _Names::DefaultInit) {
+        _GetElementNames(path, _names.data(), _names.size());
+    }
+
+    _PathEltsView(SdfPath const &&path, size_t numElts) = delete;
+
+    size_t size() const {
+        return _names.size();
+    }
+    bool empty() const {
+        return _names.empty();
+    }
+
+    TfToken const &GetName(size_t i) const {
+        return *_names[i];
+    }
+
+    SdfPath GetPath(size_t i) const {
+        return _path.GetAncestor(_names.size() - 1 - i);
+    }
+
+    std::string GetDebugString() const {
+        std::vector<std::string> names;
+        for (TfToken const *name: _names) {
+            names.push_back(name->GetString());
+        }
+        return "[" + TfStringJoin(names, ", ") + "]";
+    }
+
+private:
+    using _Names = TfSmallVector<TfToken const *, 32>;
+    SdfPath const &_path;
+    _Names _names;
+};
 
 
 void
@@ -234,7 +300,7 @@ _PatternImplBase::_Init(
         }
         // A literal text name (or empty name which must have a predicate).
         if (component.isLiteral || component.text.empty()) {
-            _explicitNames.push_back(component.text);
+            _explicitNames.push_back(TfToken(component.text));
             _components.push_back({ ExplicitName,
                     static_cast<int>(_explicitNames.size()-1), -1 });
         }
@@ -277,7 +343,7 @@ _PatternImplBase::_Init(
     }
     else if (_stretchEnd ||
              (!_components.empty() && _components.back().type == ExplicitName &&
-              _explicitNames[_components.back().patternIndex].empty())) {
+              _explicitNames[_components.back().patternIndex].IsEmpty())) {
         // Trailing stretch, or last component has empty text means this can
         // match both prims & properties.
         _matchObjType = _MatchPrimOrProp;
@@ -292,7 +358,7 @@ _PatternImplBase::_Init(
         auto stringifyComponent = [this](_Component const &component) {
             std::string result = (component.type == ExplicitName)
                 ? TfStringPrintf(
-                    "'%s'", _explicitNames[component.patternIndex].c_str())
+                    "'%s'", _explicitNames[component.patternIndex].GetText())
                 : TfStringPrintf("<glob %d>", component.patternIndex);
             if (component.predicateIndex != -1) {
                 result += TfStringPrintf(" pred %d", component.predicateIndex);
@@ -322,101 +388,102 @@ _PatternImplBase::_Init(
 }
 
 
-// Check if \p segment matches at exactly \p pathIterInOut.  Update \p
-// pathIterInOut to the position past this match if there is a match and return
-// a truthy result.  Otherwise leave \p pathIterInOut untouched and return a
-// falsey result.
+// Check if \p segment matches at exactly element \p posInOut of \p elts.
+// Update \p posInOut to the position past this match if there is a match and
+// return a truthy result.  Otherwise leave \p posInOut untouched and return a
+// falsey result.  \p posInOut must not exceed elts.size().
 SdfPredicateFunctionResult
 Sdf_PathExpressionEvalBase::
 _PatternImplBase::_CheckExactMatch(
     _Segment const &seg,
     _RunNthPredFn runNthPredicate,
-    SdfPathVector::const_iterator pathIterEnd,
-    SdfPathVector::const_iterator &pathIterInOut) const
+    _PathEltsView const &elts,
+    size_t &posInOut) const
 {
     using Result = SdfPredicateFunctionResult;
     
-    auto pathIter = pathIterInOut;
+    size_t pos = posInOut;
 
     const auto end = _components.cbegin() + seg.end;
     auto iter = _components.cbegin() + seg.begin;
 
-    if (std::distance(iter, end) > std::distance(pathIter, pathIterEnd)) {
-        DEBUG_MSG("insufficient path elements remaining at '%s' to match: "
+    TF_DEV_AXIOM(pos <= elts.size());
+    if (seg.GetSize() > elts.size() - pos) {
+        DEBUG_MSG("insufficient path elements remaining at %zu to match: "
                   "have %zu, need %zu -> varying false\n",
-                  pathIter->GetName().c_str(),
-                  std::distance(pathIter, pathIterEnd), seg.GetSize());
+                  pos, elts.size() - pos, seg.GetSize());
         return Result::MakeVarying(false);
     }
 
-    for (; iter != end; ++iter, ++pathIter) {
+    for (; iter != end; ++iter, ++pos) {
+        TfToken const &eltName = elts.GetName(pos);
         switch (iter->type) {
         case ExplicitName: {
             // ExplicitName entries with empty text are components with only
             // predicates. (e.g. //{somePredicate}) They implicitly match all
             // names.
-            std::string const &name = _explicitNames[iter->patternIndex];
-            if (!name.empty() && name != pathIter->GetName()) {
+            TfToken const &name = _explicitNames[iter->patternIndex];
+            if (!name.IsEmpty() && name != eltName) {
                 DEBUG_MSG("pattern name '%s' != path name '%s' -> "
                           "varying false\n",
-                          name.c_str(), pathIter->GetName().c_str());
+                          name.GetText(), eltName.GetText());
                 return Result::MakeVarying(false);
             }
             DEBUG_MSG("pattern name '%s' == path name '%s' -> continuing\n",
-                      name.c_str(), pathIter->GetName().c_str());
+                      name.GetText(), eltName.GetText());
         }
             break;
         case Glob:
-            if (!_globPatterns[iter->patternIndex].Match(pathIter->GetName())) {
+            if (!_globPatterns[iter->patternIndex].Match(
+                    eltName.GetString())) {
                 DEBUG_MSG("glob does not match '%s' -> varying false\n",
-                          pathIter->GetName().c_str());
+                          eltName.GetText());
                 return Result::MakeVarying(false);
             }
             DEBUG_MSG("glob matches '%s' -> continuing\n",
-                      pathIter->GetName().c_str());
+                      eltName.GetText());
             break;
         };
         // Evaluate a predicate if this component has one.
         if (iter->predicateIndex != -1) {
+            const SdfPath eltPath = elts.GetPath(pos);
             Result predResult =
-                runNthPredicate(iter->predicateIndex, *pathIter);
+                runNthPredicate(iter->predicateIndex, eltPath);
             if (!predResult) {
                 // The predicate's result's constancy is valid to
                 // propagate here.
                 DEBUG_MSG("predicate fails '%s' -> %s\n",
-                          pathIter->GetAsString().c_str(),
+                          eltPath.GetAsString().c_str(),
                           Stringify(predResult));
                 return predResult;
             }
         }
     }
     TF_AXIOM(iter == end);
-    pathIterInOut = pathIter;
+    posInOut = pos;
     return Result::MakeVarying(true);
 };
 
-// Check if \p segment matches at exactly \p pathIterInOut, or at \p
-// pathIterInOut-1 if the first component in \p segment is a bare predicate.
+// Check if \p segment matches at exactly element \p posInOut of \p elts, or at
+// \p posInOut-1 if the first component in \p segment is a bare predicate.
+// \p posInOut must not exceed elts.size().
 SdfPredicateFunctionResult
 Sdf_PathExpressionEvalBase::
 _PatternImplBase::_CheckMatch(
     _Segment const &seg,
     _RunNthPredFn runNthPredicate,
-    SdfPathVector::const_iterator pathIterBegin,
-    SdfPathVector::const_iterator pathIterEnd,
-    SdfPathVector::const_iterator &pathIterInOut) const {
+    _PathEltsView const &elts,
+    size_t &posInOut) const {
     SdfPredicateFunctionResult result;
-    if (pathIterInOut != pathIterBegin &&
-        _IsBarePredicate(_components[seg.begin])) {
-        --pathIterInOut;
-        result = _CheckExactMatch(
-            seg, runNthPredicate, pathIterEnd, pathIterInOut);
+    if (posInOut != 0 && _IsBarePredicate(_components[seg.begin])) {
+        --posInOut;
+        result = _CheckExactMatch(seg, runNthPredicate, elts, posInOut);
         if (result) {
             return result;
         }
-        ++pathIterInOut;
+        ++posInOut;
     }
-    result = _CheckExactMatch(seg, runNthPredicate, pathIterEnd, pathIterInOut);
+    result = _CheckExactMatch(seg, runNthPredicate, elts, posInOut);
     return result;
 };
 
@@ -429,7 +496,6 @@ _PatternImplBase::_Match(
     DEBUG_MSG("_Match(<%s>)\n", path.GetAsString().c_str());
     _AutoDebugIndent indent;
     
-    using ComponentIter = typename std::vector<_Component>::const_iterator;
     using Result = SdfPredicateFunctionResult;
     
     // Only support prim and prim property paths.
@@ -488,34 +554,31 @@ _PatternImplBase::_Match(
         return Result::MakeConstant(false);
     }
 
-    // Split the path into prefixes but skip any covered by _prefix.
-    const SdfPathVector prefixes = [&]() {
-        // We need an extra prefix in 'prefixes' if we have leading stretch and
-        // the first component is a bare predicate, and if this pattern's
-        // _prefix has elements.
-        const int extraPrefix =
-            static_cast<int>(_stretchBegin &&
-                             _IsBarePredicate(_components.front()) &&
-                             _prefix.GetPathElementCount() != 0);
-        size_t numPrefixes =
-            path.GetPathElementCount() - _prefix.GetPathElementCount() +
-            extraPrefix;
-        return numPrefixes ? path.GetPrefixes(numPrefixes) : SdfPathVector {};
-    }();
+    // Take the path elements not covered by _prefix.  We need an extra
+    // element if we have leading stretch and the first component is a bare
+    // predicate, and if this pattern's _prefix has elements.
+    const int extraPrefix =
+        static_cast<int>(_stretchBegin &&
+                         _IsBarePredicate(_components.front()) &&
+                         _prefix.GetPathElementCount() != 0);
+    const _PathEltsView elts(
+        path,
+        path.GetPathElementCount() - _prefix.GetPathElementCount() +
+        extraPrefix);
 
-    if (prefixes.empty()) {
+    if (elts.empty()) {
         // The path has insufficient components to match.
         DEBUG_MSG("path matches prefix but pattern requires additional "
                   "components -> varying false\n");
         return Result::MakeVarying(false);
     }
 
-    DEBUG_MSG("examining paths not covered by pattern prefix <%s>: %s\n",
+    DEBUG_MSG("examining elements not covered by pattern prefix <%s>: %s\n",
               _prefix.GetAsString().c_str(),
-              TfStringify(prefixes).c_str());
+              elts.GetDebugString().c_str());
 
-    SdfPathVector::const_iterator matchLoc = prefixes.begin();
-    const SdfPathVector::const_iterator matchEnd = prefixes.end();
+    size_t matchLoc = 0;
+    const size_t matchEnd = elts.size();
     
     // Process each matching "segment", which is a sequence of matching
     // components separated by "stretch" components.  For example, if the
@@ -528,31 +591,27 @@ _PatternImplBase::_Match(
     // prior segment.  E.g. given /foo//{pred}/baz//qux, the [{pred}, baz] could
     // match at `/foo/baz` if `/foo` passes {pred}.
         
-    // Note!  In case of a match, this function updates 'matchLoc' to mark the
-    // location of the match in [pathBegin, pathEnd).
-    auto searchMatch = [&](_Segment const &seg,
-                           SdfPathVector::const_iterator pathBegin,
-                           SdfPathVector::const_iterator pathEnd,
-                           SdfPathVector::const_iterator &matchLocOut) {
+    // Note!  In case of a match, this function updates 'matchLocOut' to mark
+    // the location of the match in [pathBegin, pathEnd).
+    auto searchMatch = [&](_Segment const &seg, size_t pathBegin, size_t pathEnd,
+                           size_t &matchLocOut) {
         // Search the range [pathBegin, pathEnd) to match seg.
         // Naive search to start... TODO: improve!
         size_t segSize = seg.GetSize();
-        size_t numPaths = std::distance(pathBegin, pathEnd);
+        size_t numPaths = pathEnd - pathBegin;
         if (segSize > numPaths) {
             DEBUG_MSG("segment longer than path components -> varying false\n");
             return Result::MakeVarying(false);
         }
 
-        SdfPathVector::const_iterator
-            pathSearchEnd = pathBegin + (numPaths - segSize) + 1;
+        const size_t pathSearchEnd = pathBegin + (numPaths - segSize) + 1;
 
         Result result;
         for (; pathBegin != pathSearchEnd; ++pathBegin) {
-            DEBUG_MSG("checking match at <%s>\n",
-                      pathBegin->GetAsString().c_str());
+            DEBUG_MSG("checking match at '%s'\n",
+                      elts.GetName(pathBegin).GetText());
             matchLocOut = pathBegin;
-            result = _CheckMatch(seg, runNthPredicate,
-                                 prefixes.begin(), matchEnd, matchLocOut);
+            result = _CheckMatch(seg, runNthPredicate, elts, matchLocOut);
             if (result) {
                 DEBUG_MSG("found match -> %s\n", Stringify(result));
                 return result;
@@ -568,8 +627,7 @@ _PatternImplBase::_Match(
         // First segment must match at the beginning if non-stretch.
         if (!_stretchBegin && segment.StartsAt(0)) {
             const Result result =
-                _CheckMatch(segment, runNthPredicate,
-                            prefixes.begin(), matchEnd, matchLoc);
+                _CheckMatch(segment, runNthPredicate, elts, matchLoc);
             DEBUG_MSG("segment %smatch at start -> %s\n",
                       result ? "" : "does not ", Stringify(result));
             if (!result) {
@@ -585,28 +643,26 @@ _PatternImplBase::_Match(
         }
         // Final segment must match at the end.
         else if (!_stretchEnd && segment.EndsAt(componentsSize)) {
-            if ((size_t)std::distance(matchLoc, matchEnd) <
-                _SegmentMinMatchElts(segment)) {
+            if (matchEnd - matchLoc < _SegmentMinMatchElts(segment)) {
                 DEBUG_MSG("insufficient remaining path components for final "
-                          "non-stretch match segment (%zd < %zu)\n",
-                          std::distance(matchLoc, matchEnd),
+                          "non-stretch match segment (%zu < %zu)\n",
+                          matchEnd - matchLoc,
                           _SegmentMinMatchElts(segment));
                 return Result::MakeVarying(false);
             }
             // A segment that starts with a bare predicate may begin one element
-            // before matchLoc.  If there are fewer prefixes than the segment's
-            // size, it would begin before the first prefix, and the bare
+            // before matchLoc.  If there are fewer elements than the segment's
+            // size, it would begin before the first element, and the bare
             // predicate would have to match the absolute root or an element
             // that does not immediately precede the '//'.  Neither can match.
-            if ((size_t)std::distance(prefixes.begin(), matchEnd) <
-                segment.GetSize()) {
+            if (matchEnd < segment.GetSize()) {
                 DEBUG_MSG("insufficient path components for final segment "
                           "-> varying false\n");
                 return Result::MakeVarying(false);
             }
             matchLoc = matchEnd - segment.GetSize();
             const Result result = _CheckExactMatch(segment, runNthPredicate,
-                                                   matchEnd, matchLoc);
+                                                   elts, matchLoc);
             DEBUG_MSG("segment %smatch at end -> %s\n",
                       result ? "" : "does not ", Stringify(result));
             if (!result) {
@@ -788,45 +844,37 @@ Sdf_PathExpressionEvalBase
             return Result::MakeConstant(false);
         }
 
-        // Split the path into prefixes.
-        // XXX:TODO avoid heap if possible..
-        const SdfPathVector prefixes = [&]() {
-            // We need an extra prefix in 'prefixes' if this is a bare
-            // predicate, and if this pattern's _prefix has elements.
-            const int extraPrefix =
-                static_cast<int>(hasStretch &&
-                                 _IsBarePredicate(_components[curSeg.begin]) &&
-                                 path.GetPathElementCount() != 0);
-            size_t numPrefixes = numMatchComponents + extraPrefix;
-            return numPrefixes ?
-                path.GetPrefixes(numPrefixes) : SdfPathVector {};
-        }();
+        // Take the path elements to match.  We need an extra element if this
+        // is a bare predicate, and if this path has elements.
+        const int extraPrefix =
+            static_cast<int>(hasStretch &&
+                             _IsBarePredicate(_components[curSeg.begin]) &&
+                             path.GetPathElementCount() != 0);
+        const _PathEltsView elts(path, numMatchComponents + extraPrefix);
 
-        if (prefixes.empty()) {
-            DEBUG_MSG("no prefixes -> varying false\n");
+        if (elts.empty()) {
+            DEBUG_MSG("no elements -> varying false\n");
             return Result::MakeVarying(false);
         }
 
         // Likewise, a segment that starts with a bare predicate cannot begin
-        // before the first prefix; see _Match().
-        if (prefixes.size() < curSeg.GetSize()) {
-            DEBUG_MSG("insufficient prefixes for segment -> varying false\n");
+        // before the first element; see _Match().
+        if (elts.size() < curSeg.GetSize()) {
+            DEBUG_MSG("insufficient elements for segment -> varying false\n");
             return Result::MakeVarying(false);
         }
 
         // Check for a match here.  The final segment must match exactly at the
         // end.
-        auto matchLoc = prefixes.end()-curSeg.GetSize();
+        size_t matchLoc = elts.size() - curSeg.GetSize();
         const Result result = isFinalSeg
-            ? _CheckExactMatch(curSeg, runNthPredicate,
-                               prefixes.end(), matchLoc)
-            : _CheckMatch(curSeg, runNthPredicate,
-                          prefixes.begin(), prefixes.end(), matchLoc);
+            ? _CheckExactMatch(curSeg, runNthPredicate, elts, matchLoc)
+            : _CheckMatch(curSeg, runNthPredicate, elts, matchLoc);
 
         if (result) {
             // We have matched this component here, so push its match depth.
             search._segmentMatchDepths.push_back(
-                matchLoc == prefixes.end() ? pathElemCount : pathElemCount-1);
+                matchLoc == elts.size() ? pathElemCount : pathElemCount-1);
         }
 
         if (!result || isFinalSeg) {
