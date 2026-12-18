@@ -327,7 +327,7 @@ public:
         SdfPathExpression combinedExpr;
         for (const auto &expr : exprs) {
             combinedExpr = SdfPathExpression::MakeOp(
-                SdfPathExpression::Union, combinedExpr, expr);
+                SdfPathExpression::Union, std::move(combinedExpr), expr);
         }
         TF_DEBUG(HDSI_LIGHT_LINK_INVALIDATION).Msg(
                 "Combined expression from %zu dirty expressions: %s\n",
