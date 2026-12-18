@@ -398,7 +398,14 @@ UsdImagingGL_UnitTestGLDrawing::UsdImagingGL_UnitTestGLDrawing()
 {
 }
 
-UsdImagingGL_UnitTestGLDrawing::~UsdImagingGL_UnitTestGLDrawing() = default;
+UsdImagingGL_UnitTestGLDrawing::~UsdImagingGL_UnitTestGLDrawing()
+{
+    // Runs after the derived test's own members are destroyed, while the GL
+    // context is still current. On macOS this detaches the GL drawable from the
+    // context.
+    delete _widget;
+    _widget = nullptr;
+}
 
 int
 UsdImagingGL_UnitTestGLDrawing::GetWidth() const
@@ -1208,4 +1215,3 @@ UsdImagingGL_UnitTestGLDrawing::RunTest(int argc, char *argv[])
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE
-

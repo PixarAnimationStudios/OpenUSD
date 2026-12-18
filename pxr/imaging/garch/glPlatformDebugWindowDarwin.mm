@@ -179,7 +179,27 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 Garch_GLPlatformDebugWindow::Garch_GLPlatformDebugWindow(GarchGLDebugWindow *w)
     : _callback(w)
+    , _view(nullptr)
 {
+}
+
+// Detach the GL drawable from the context before the process exits.
+//
+// Exiting with a GL context still attached to an on-screen drawable
+// intermittently (about 1 process in 8 on our test hardware) leaves an
+// IOGPUGLDrawableUserClient kernel object behind.
+Garch_GLPlatformDebugWindow::~Garch_GLPlatformDebugWindow()
+{
+    Garch_GLPlatformView *view = (Garch_GLPlatformView *)_view;
+    _view = nullptr;
+    if (!view) {
+        return;
+    }
+
+    @autoreleasepool {
+        [NSOpenGLContext clearCurrentContext];
+        [[view openGLContext] clearDrawable];
+    }
 }
 
 void
@@ -212,6 +232,8 @@ Garch_GLPlatformDebugWindow::Init(const char *title,
 
     [window setContentView:view];
     [window setDelegate:view];
+
+    _view = (void *)view;
 }
 
 void
@@ -233,6 +255,10 @@ PXR_NAMESPACE_CLOSE_SCOPE
 PXR_NAMESPACE_OPEN_SCOPE
 
 Garch_GLPlatformDebugWindow::Garch_GLPlatformDebugWindow(GarchGLDebugWindow *w)
+{
+}
+
+Garch_GLPlatformDebugWindow::~Garch_GLPlatformDebugWindow()
 {
 }
 

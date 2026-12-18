@@ -19,6 +19,7 @@ class Garch_GLPlatformDebugWindow
 {
 public:
     Garch_GLPlatformDebugWindow(GarchGLDebugWindow *w);
+    ~Garch_GLPlatformDebugWindow();
 
     void Init(const char *title, int width, int height, int nSamples=1);
     void Run();
@@ -26,6 +27,9 @@ public:
 
 private:
     GarchGLDebugWindow *_callback;
+
+    // Opaque handle to the Garch_GLPlatformView created by Init()
+    void *_view;
 };
 
 

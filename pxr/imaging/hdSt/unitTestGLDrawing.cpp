@@ -160,6 +160,11 @@ HdSt_UnitTestGLDrawing::HdSt_UnitTestGLDrawing()
 
 HdSt_UnitTestGLDrawing::~HdSt_UnitTestGLDrawing()
 {
+    // Runs after the derived test's own members are destroyed, while the GL
+    // context is still current. On macOS this detaches the GL drawable from the
+    // context.
+    delete _widget;
+    _widget = nullptr;
 }
 
 int
@@ -306,4 +311,3 @@ HdSt_UnitTestGLDrawing::GetFrustum() const
 
 
 PXR_NAMESPACE_CLOSE_SCOPE
-
