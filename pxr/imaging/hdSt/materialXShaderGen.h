@@ -101,8 +101,8 @@ protected:
     // Store MaterialX and Hydra counterparts and other Hydra specific info
     // to generate an appropriate glslfx header and properly initialize 
     // MaterialX values.
-    MaterialX::StringVec _mxHdTextureNames;
-    MaterialX::StringMap _mxHdPrimvarMap;
+    std::map<std::string, std::string> _mxHdTextureNames;
+    std::map<std::string, std::string> _mxHdPrimvarMap;
     MaterialX::StringMap _mxHdPrimvarDefaultValueMap;
     std::string _defaultTexcoordName;
     std::string _materialTag;

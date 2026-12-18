@@ -10,6 +10,7 @@
 #include "pxr/imaging/hdSt/materialXShaderGen.h"
 #include "pxr/imaging/hdSt/package.h"
 #include "pxr/imaging/hdSt/resourceRegistry.h"
+#include "pxr/imaging/hdSt/udimTextureObject.h"
 #include "pxr/imaging/hdMtlx/combinedMtlxVersion.h"
 #include "pxr/imaging/hdMtlx/hdMtlx.h"
 #include "pxr/imaging/hdMtlx/tokens.h"
@@ -435,27 +436,63 @@ _AddFallbackDomeLightTextureNode(
         inputConnections[domeTextureConn.upstreamOutputName] = {domeTextureConn};
 }
 
+static std::string
+_GetTextureFileName(
+    std::map<std::string, SdfPath> anonToHdNodePathMap,
+    std::string const& mtlxTexturePath,
+    std::string const& fileInputName,
+    HdMaterialNetwork2 const& hdNetwork)
+{
+    // Get the original hdNodePath from the MaterialX texture node path
+    const auto hdNodePathIt = anonToHdNodePathMap.find(mtlxTexturePath);
+    if (hdNodePathIt == anonToHdNodePathMap.end()) {
+        return mx::EMPTY_STRING;
+    }
+    
+    // Get the HdTexture Node from the HdNetwork
+    const SdfPath textureNodePath = hdNodePathIt->second;
+    auto hdNodeIt = hdNetwork.nodes.find(textureNodePath);
+    if (hdNodeIt == hdNetwork.nodes.end()) {
+        return mx::EMPTY_STRING;
+    }
+
+    // Get the file input value from the HdTextureNode
+    auto valueIt = hdNodeIt->second.parameters.find(TfToken(fileInputName));
+    if (valueIt == hdNodeIt->second.parameters.end()) {
+        return mx::EMPTY_STRING;
+    }
+
+    return HdMtlxConvertToString(valueIt->second);
+}
+
 // Store texture node connections, default dome light texture path and any
 // filename inputs from the terminal node to the mxHdTextureNames
 static void 
 _UpdateMxHdTextureNames(
+    HdMaterialNetwork2 const& anonHdNetwork,
+    HdMaterialNetwork2 const& hdNetwork,
+    std::map<std::string, SdfPath> anonToHdNodePathMap,
     std::set<SdfPath> const& hdTextureNodes,
     HdMtlxTexturePrimvarData::TextureMap const& hdMtlxTextureInfo,
     HdMaterialNode2 const& hdTerminalNode,
     SdfPath const& terminalNodePath,
-    mx::StringVec* mxHdTextureNames)
+    std::map<std::string, std::string>* mxHdTextureNames)
 {
     // Store the added connection to the terminal node for MaterialXShaderGen
-    for (SdfPath const& texturePath : hdTextureNodes) {
-        const std::string mtlxTexturePath = HdMtlxCreateNameFromPath(texturePath);
+    for (SdfPath const& anonTexturePath : hdTextureNodes) {
+        const std::string mtlxTexturePath = HdMtlxCreateNameFromPath(anonTexturePath);
         auto mtlxTextureInfo = hdMtlxTextureInfo.find(mtlxTexturePath);
         if (mtlxTextureInfo != hdMtlxTextureInfo.end()) {
             for (std::string const& fileInputName : mtlxTextureInfo->second) {
+
+                const std::string fileName = _GetTextureFileName(
+                    anonToHdNodePathMap, mtlxTexturePath, fileInputName, hdNetwork);
+
                 // Note these connections were made in _UpdateTextureNode()
                 // and use the mtlx paramName which follows the pattern:
                 // 'nodeName_paramName'
-                mxHdTextureNames->push_back(
-                    _CreateNodeParamName(mtlxTexturePath, fileInputName));
+                (*mxHdTextureNames)[
+                    _CreateNodeParamName(mtlxTexturePath, fileInputName)] = fileName;
             }
         }
     }
@@ -463,7 +500,7 @@ _UpdateMxHdTextureNames(
     // Add the Dome Texture name to the TextureMap for MaterialXShaderGen
     const SdfPath domeTexturePath =
         terminalNodePath.ReplaceName(_tokens->domeLightFallback);
-    mxHdTextureNames->push_back(domeTexturePath.GetName());
+    (*mxHdTextureNames)[domeTexturePath.GetName()] = "";
 
     // Check the terminal node for any filename inputs requiring special
     // handling due to node remapping:
@@ -472,7 +509,12 @@ _UpdateMxHdTextureNames(
     if (terminalNodeDef) {
         for (auto const& mxInput : terminalNodeDef->getActiveInputs()) {
             if (mxInput->getType() == _tokens->filename) {
-                mxHdTextureNames->push_back(mxInput->getName());
+
+                const std::string fileName = _GetTextureFileName(
+                    anonToHdNodePathMap, 
+                    HdMtlxCreateNameFromPath(terminalNodePath), 
+                    mxInput->getName(), hdNetwork);
+                (*mxHdTextureNames)[mxInput->getName()] = fileName;
             }
         }
     }
@@ -484,7 +526,7 @@ _UpdatePrimvarNodes(
     mx::DocumentPtr const& mxDoc,
     HdMaterialNetwork2 const& hdNetwork,
     std::set<SdfPath> const& hdPrimvarNodes,
-    mx::StringMap* mxHdPrimvarMap,
+    std::map<std::string, std::string>* mxHdPrimvarMap,
     mx::StringMap* mxHdPrimvarDefaultValueMap)
 {
     for (auto const& primvarPath : hdPrimvarNodes) {
@@ -1168,6 +1210,7 @@ _AddMaterialXParams(
     HdMaterialNetwork2* hdNetwork,
     SdfPath const& terminalNodePath,
     _AnonNodePathMap const& hdToAnonNodePathMap,
+    std::map<std::string, SdfPath> anonToHdNodePathMap,
     HdSt_MaterialParamVector* materialParams)
 {
     TRACE_FUNCTION_SCOPE("Collect Mtlx params from glslfx shader.")
@@ -1221,16 +1264,6 @@ _AddMaterialXParams(
             mxParamNameToValue.emplace(
                 _CreateNodeParamName(
                     anonNodeNamePrefix, paramName.GetString()), paramValue);
-        }
-    }
-
-    // Build a mapping from the anonymized node name to the original Hydra
-    // SdfPath. This is to help find texture nodes associated with filename 
-    // inputs found in the uniform block below.
-    std::map<std::string, SdfPath> anonToHdNodePathMap;
-    for (auto const& [hdPath, anonPath] : hdToAnonNodePathMap) {
-        if (hdPath != terminalNodePath) {
-            anonToHdNodePathMap.emplace(HdMtlxCreateNameFromPath(anonPath), hdPath);
         }
     }
 
@@ -1364,7 +1397,9 @@ _AddMaterialXParams(
 
 static mx::ShaderPtr
 _GenerateMaterialXShader(
+    HdMaterialNetwork2 const& anonHdNetwork,
     HdMaterialNetwork2 const& hdNetwork,
+    std::map<std::string, SdfPath> anonToHdNodePathMap,
     SdfPath const& materialPath,
     HdMaterialNode2 const& terminalNode,
     SdfPath const& terminalNodePath,
@@ -1384,18 +1419,19 @@ _GenerateMaterialXShader(
     HdMtlxTexturePrimvarData hdMtlxData;
     const mx::DocumentPtr mtlxDoc =
         HdMtlxCreateMtlxDocumentFromHdNetwork(
-            hdNetwork, terminalNode, terminalNodePath, materialPath,
+            anonHdNetwork, terminalNode, terminalNodePath, materialPath,
             stdLibraries, &hdMtlxData);
 
     // Add domelight and other textures to mxHdInfo so the proper entry points
     // get generated in MaterialXShaderGen
     HdSt_MxShaderGenInfo mxHdInfo;
     _UpdateMxHdTextureNames(
+        anonHdNetwork, hdNetwork, anonToHdNodePathMap,
         hdMtlxData.hdTextureNodes, hdMtlxData.mxHdTextureMap,
         terminalNode, terminalNodePath, &mxHdInfo.textureNames);
 
     _UpdatePrimvarNodes(
-        mtlxDoc, hdNetwork, hdMtlxData.hdPrimvarNodes, 
+        mtlxDoc, anonHdNetwork, hdMtlxData.hdPrimvarNodes, 
         &mxHdInfo.primvarMap, &mxHdInfo.primvarDefaultValueMap);
 
     mxHdInfo.materialTag = materialTagToken.GetString();
@@ -1462,14 +1498,16 @@ static size_t
 _BuildEquivalentMaterialNetwork(
     HdMaterialNetwork2 const& hdNetwork,
     HdMaterialNetwork2* topoNetwork,
-    _AnonNodePathMap* anonNodePathMap)
+    _AnonNodePathMap* hdToAnonNodePathMap,
+    std::map<std::string, SdfPath>* anonToHdNodePathMap)
 {
     // The goal here is to strip all local names in the network paths in order 
     // to produce MaterialX data that does not have uniform parameter names 
     // that vary based on USD node names.
     // We also want to strip all non-topological parameters in order to get a 
     // shader that has default values for all parameters and can be re-used.
-    anonNodePathMap->clear();
+    hdToAnonNodePathMap->clear();
+    anonToHdNodePathMap->clear();
 
     // Anonymized paths will be of the form:
     //   /NG_Anonymized/N0, /NG_Anonymized/N1, /NG_Anonymized/N2...
@@ -1495,8 +1533,8 @@ _BuildEquivalentMaterialNetwork(
             // and remove any underscores this is to help with texture nodes 
             // later in _AddMaterialXParams()
             const std::string sanitizedName = _SanitizeName(path->GetName());
-            if (!anonNodePathMap->count(SdfPath(sanitizedName))) {
-                (*anonNodePathMap)[*path] = SdfPath(sanitizedName);
+            if (!hdToAnonNodePathMap->count(SdfPath(sanitizedName))) {
+                (*hdToAnonNodePathMap)[*path] = SdfPath(sanitizedName);
                 TF_DEBUG(HDST_MTLX).Msg(
                     " - Map node named '%s' (sanitized to %s) to <%s> "
                     "(full path)\n",
@@ -1515,14 +1553,14 @@ _BuildEquivalentMaterialNetwork(
             // When using anonymized networks we map the full path name to the 
             // new anonymized path. 
             const HdMaterialNode2& node = hdNetwork.nodes.find(*path)->second;
-            if (!anonNodePathMap->count(*path)) {
+            if (!hdToAnonNodePathMap->count(*path)) {
                 const std::string anonNodeName = 
                     "N" + std::to_string(nodeCounter++) 
                     + _SanitizeName(node.nodeTypeId.GetString())
                     + _SanitizeName(input.GetString());
                 const SdfPath anonPath =
                     anonBaseName.AppendChild(TfToken(anonNodeName));
-                (*anonNodePathMap)[*path] = anonPath;
+                (*hdToAnonNodePathMap)[*path] = anonPath;
                 TF_DEBUG(HDST_MTLX).Msg(
                     " - Map node <%s> to <%s> (anonymized path)\n",
                     path->GetText(), anonPath.GetText());
@@ -1545,7 +1583,7 @@ _BuildEquivalentMaterialNetwork(
         topoNetwork->terminals.emplace(
             terminalName,
             HdMaterialConnection2 { 
-                (*anonNodePathMap)[terminalConn.upstreamNode],
+                (*hdToAnonNodePathMap)[terminalConn.upstreamNode],
                 terminalConn.upstreamOutputName });
     }
     for (const auto& [inNodePath, inNode] : hdNetwork.nodes) {
@@ -1558,7 +1596,7 @@ _BuildEquivalentMaterialNetwork(
         } else {
             // Parameters that are color managed are also topological as they
             // result in different nodes being added in the MaterialX graph
-            for (const auto& param: inNode.parameters) {
+            for (const auto& param : inNode.parameters) {
                 // If this parameter is used to indicate a colorspace on a  
                 // color managed input, find and add that corresponding input
                 const auto colorManagedInput = 
@@ -1583,6 +1621,26 @@ _BuildEquivalentMaterialNetwork(
                             colorInputValue); 
                     }
                 }
+                // Currently Udims use overridden functions and are initialized
+                // differently in Metal compared to non-udim textures. We add  
+                // the texture filename parameter here if it is a Udim so we 
+                // do not re-use shaders when using different texture types.
+                if (param.second.IsHolding<SdfAssetPath>()) {
+                    // XXX: This is taken from _ResolveAssetPath() in 
+                    // HdStMaterialNetwork
+                    SdfAssetPath assetPath = param.second.Get<SdfAssetPath>();
+                    std::string filePath = assetPath.GetResolvedPath();
+                    if (filePath.empty()) {
+                        filePath = assetPath.GetAssetPath();
+                    }
+
+                    // Add the parameter with an empty asset value if the file 
+                    // is a udim.
+                    if (HdStIsSupportedUdimTexture(filePath)) {
+                        outNode.parameters.emplace(
+                            param.first, VtValue(SdfAssetPath()));
+                    }
+                }
             }
 
             // Normal map nodes in v1.38 included a 'space' parameter that 
@@ -1603,14 +1661,22 @@ _BuildEquivalentMaterialNetwork(
             for (const auto& inConn : connPair.second) {
                 outConn.emplace_back(
                     HdMaterialConnection2 { 
-                        (*anonNodePathMap)[inConn.upstreamNode], 
+                        (*hdToAnonNodePathMap)[inConn.upstreamNode], 
                         inConn.upstreamOutputName });
             }
             outNode.inputConnections.emplace(connPair.first, std::move(outConn));
         }
         topoNetwork->nodes.emplace(
-            (*anonNodePathMap)[inNodePath], std::move(outNode));
+            (*hdToAnonNodePathMap)[inNodePath], std::move(outNode));
     }
+
+    // Build a mapping from the anonymized node name to the original Hydra
+    // SdfPath. This is to help find texture nodes associated with filename 
+    // inputs found in _AddMaterialXParams() and _UpdateMxHdTextureNames()
+    for (auto const& [hdPath, anonPath] : *hdToAnonNodePathMap) {
+        anonToHdNodePathMap->emplace(HdMtlxCreateNameFromPath(anonPath), hdPath);
+    }
+
 
     // Build the topo hash from the topo network
     Tf_HashState topoHash;
@@ -1660,13 +1726,14 @@ HdSt_ApplyMaterialXFilter(
 
     // Anonymize the network to make sure shader code does not depend
     // on node names
-    TF_DEBUG(HDST_MTLX).Msg("Build Anonymous Material Network for <%s>.\n",
+    TF_DEBUG(HDST_MTLX).Msg("\nBuild Anonymous Material Network for <%s>.\n",
         terminalNodePath.GetAsString().c_str());
-    _AnonNodePathMap anonNodePathMap;
+    _AnonNodePathMap hdToAnonNodePathMap;
+    std::map<std::string, SdfPath> anonToHdNodePathMap;
     HdMaterialNetwork2 anonNetwork;
     size_t topoHash = _BuildEquivalentMaterialNetwork(
-        *hdNetwork, &anonNetwork, &anonNodePathMap);
-    SdfPath anonTerminalNodePath = anonNodePathMap[terminalNodePath];
+        *hdNetwork, &anonNetwork, &hdToAnonNodePathMap, &anonToHdNodePathMap);
+    SdfPath anonTerminalNodePath = hdToAnonNodePathMap[terminalNodePath];
 
     mx::ShaderPtr glslfxShader;
     const TfToken materialTag(_GetMaterialTag(*hdNetwork, terminalNode));
@@ -1686,8 +1753,8 @@ HdSt_ApplyMaterialXFilter(
     if (glslfxInstance.IsFirstInstance()) {
         try {
             glslfxShader = _GenerateMaterialXShader(
-                anonNetwork, materialPath, terminalNode, 
-                anonTerminalNodePath, materialTag, apiName, 
+                anonNetwork, *hdNetwork, anonToHdNodePathMap, materialPath, 
+                terminalNode, anonTerminalNodePath, materialTag, apiName, 
                 bindlessTexturesEnabled);
         } catch (mx::Exception& exception) {
             TF_CODING_ERROR("Unable to create the Glslfx Shader.\n"
@@ -1696,6 +1763,8 @@ HdSt_ApplyMaterialXFilter(
 
         // Store the mx::ShaderPtr
         glslfxInstance.SetValue(glslfxShader);
+        TF_DEBUG(HDST_MTLX).Msg("Generate new MaterialX shader for "
+            "material <%s>.\n", materialPath.GetAsString().c_str());
     }
     else {
         // Get the mx::ShaderPtr from the resource registry
@@ -1710,7 +1779,7 @@ HdSt_ApplyMaterialXFilter(
     // Add material parameters from the original network
     _AddMaterialXParams(
         glslfxShader, hdNetwork, terminalNodePath,
-        anonNodePathMap, materialParams);
+        hdToAnonNodePathMap, anonToHdNodePathMap, materialParams);
 
     // Create a new terminal node with the glslfxShader
     if (glslfxShader) {

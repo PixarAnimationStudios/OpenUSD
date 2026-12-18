@@ -5082,6 +5082,59 @@ if (MaterialX_FOUND AND ${PXR_ENABLE_MATERIALX_SUPPORT})
         TESTENV testenv/testUsdImagingGLMaterialXTextured
     )
 
+    pxr_register_test(testUsdImagingGLMaterialXTextured_udim
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -sceneLights -shading smooth -complexity 1.3 -offscreen -frameAll -stage udim.usda -write udim.png"
+        IMAGE_DIFF_COMPARE
+            udim.png
+        FAIL 0.1
+        FAIL_PERCENT 0.005
+        WARN 0.05
+        WARN_PERCENT 0.02
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdImagingGLMaterialXTextured
+    )
+    pxr_register_test(testUsdImagingGLMaterialXTexturedBindless_mxTextured
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -sceneLights -shading smooth -complexity 1.3 -offscreen -frameAll -stage mxTextured.usda -write mxTextured.png"
+        IMAGE_DIFF_COMPARE
+            mxTextured.png
+        FAIL 0.1
+        FAIL_PERCENT 0.005
+        WARN 0.05
+        WARN_PERCENT 0.05
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdImagingGLMaterialXTextured
+        ENV
+            HGIGL_ENABLE_BINDLESS_TEXTURE=1
+    )
+
+    pxr_register_test(testUsdImagingGLMaterialXTexturedBindless_mxTextured2
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -sceneLights -shading smooth -complexity 1.3 -offscreen -frameAll -stage mxTextured2.usda -write mxTextured2.png"
+        IMAGE_DIFF_COMPARE
+            mxTextured2.png
+        FAIL 0.1
+        FAIL_PERCENT 0.005
+        WARN 0.05
+        WARN_PERCENT 0.0025
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdImagingGLMaterialXTextured
+        ENV
+            HGIGL_ENABLE_BINDLESS_TEXTURE=1
+    )
+
+    pxr_register_test(testUsdImagingGLMaterialXTexturedBindless_udim
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -sceneLights -shading smooth -complexity 1.3 -offscreen -frameAll -stage udim.usda -write udim.png"
+        IMAGE_DIFF_COMPARE
+            udim.png
+        FAIL 0.1
+        FAIL_PERCENT 0.005
+        WARN 0.05
+        WARN_PERCENT 0.02
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdImagingGLMaterialXTextured
+        ENV
+            HGIGL_ENABLE_BINDLESS_TEXTURE=1
+    )
+
 # These two tests are to provide direct comparisons between the Native and
 # MaterialX implementations of PreviewSurface Materials.
 # The first test is using purely Native PreviewSurface materials.

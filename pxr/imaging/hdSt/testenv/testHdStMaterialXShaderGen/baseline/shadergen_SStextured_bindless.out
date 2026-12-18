@@ -99,11 +99,9 @@ struct lightshader { vec3 intensity; vec3 direction; };
 
 // Uniform block: PrivateUniforms
 mat4 u_envMatrix = mat4(-1.000000, 0.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 0.000000, -1.000000, 0.000000, 0.000000, 0.000000, 0.000000, 1.000000);
-sampler2D u_envRadiance;
 float u_envLightIntensity = 1.000000;
 int u_envRadianceMips;
 int u_envRadianceSamples;
-sampler2D u_envIrradiance;
 bool u_refractionTwoSided = false;
 vec3 u_viewPosition;
 int u_numActiveLightSources = 0;
@@ -145,7 +143,6 @@ float emission;
 vec3 emission_color;
 vec3 opacity;
 bool thin_walled;
-sampler2D image_roughness_file;
 float image_roughness_default;
 vec2 image_roughness_uvtiling;
 vec2 image_roughness_uvoffset;
@@ -155,7 +152,6 @@ int image_roughness_filtertype;
 int image_roughness_framerange = 0;
 int image_roughness_frameoffset;
 int image_roughness_frameendaction;
-sampler2D image_color_file;
 vec3 image_color_default;
 vec2 image_color_uvtiling;
 vec2 image_color_uvoffset;
@@ -166,19 +162,25 @@ int image_color_framerange = 0;
 int image_color_frameoffset;
 int image_color_frameendaction;
 
+// Define MaterialX to Hydra Dome Light texture mappings
+#ifdef HD_HAS_domeLightIrradiance
+#define u_envRadiance HdGetSampler_domeLightPrefilter()
+#define u_envIrradiance HdGetSampler_domeLightIrradiance()
+#else
+#define u_envRadiance HdGetSampler_domeLightFallback()
+#define u_envIrradiance HdGetSampler_domeLightFallback()
+#endif
 
+// Define MaterialX to Hydra Sampler mappings
+#define image_color_file HdGetSampler_image_color_file()
+#define image_roughness_file HdGetSampler_image_roughness_file()
+
+// Overload lookup function for dome light cubemaps
 vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, samplerCube envSampler)
 {
     vec3 envDir = normalize((transform * vec4(dir,0.0)).xyz);
     return textureLod(envSampler, envDir, lod).rgb;
 }
-#ifdef HD_HAS_domeLightIrradiance
-#define u_envRadiance HdGetSampler_domeLightPrefilter() 
-#define u_envIrradiance HdGetSampler_domeLightIrradiance() 
-#else
-#define u_envRadiance HdGetSampler_domeLightFallback()
-#define u_envIrradiance HdGetSampler_domeLightFallback()
-#endif
 
 struct LightData
 {
@@ -290,12 +292,8 @@ void mxInit(vec4 Peye, vec3 Neye)
     image_color_frameoffset = HdGet_image_color_frameoffset();
     image_color_frameendaction = HdGet_image_color_frameendaction();
 
-    // Initialize Indirect Light Textures and values
+    // Initialize Indirect Light Texture values
     u_envRadianceMips = textureQueryLevels(u_envRadiance);
-
-    // Initialize Material Textures
-    image_color_file = HdGetSampler_image_color_file();
-    image_roughness_file = HdGetSampler_image_roughness_file();
 
     mat4 hdTransformationMatrix = mat4(1.0);
 #if NUM_LIGHTS > 0

@@ -2682,6 +2682,20 @@ pxr_register_test(testHdStMaterialXShaderGen_texcoord
     DIFF_COMPARE shadergen_texcoord.out
     TESTENV testenv/testHdStMaterialXShaderGen
 )
+pxr_register_test(testHdStMaterialXShaderGen_udim
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdStMaterialXShaderGen --filename udim.mtlx --textureName image_file:UDIM --primvarMap st:vector2"
+    EXPECTED_RETURN_CODE 0
+    STDOUT_REDIRECT shadergen_udim.out
+    DIFF_COMPARE shadergen_udim.out
+    TESTENV testenv/testHdStMaterialXShaderGen
+)
+pxr_register_test(testHdStMaterialXShaderGen_udim_bindless
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdStMaterialXShaderGen --filename udim.mtlx --textureName image_file:UDIM --primvarMap st:vector2 --bindless"
+    EXPECTED_RETURN_CODE 0
+    STDOUT_REDIRECT shadergen_udim.out
+    DIFF_COMPARE shadergen_udim.out
+    TESTENV testenv/testHdStMaterialXShaderGen
+)
 endif()
 if (NOT APPLE)
 pxr_register_test(testHdStMeshTopology

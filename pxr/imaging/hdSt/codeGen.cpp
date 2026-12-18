@@ -4361,7 +4361,8 @@ static void _EmitTextureUdimArrayAccessors(
     const TfToken& name = acc.name;
 
     // a function returning sampler requires bindless_texture
-    if (isBindless && bindlessTextureEnabled) {
+    if (isBindless) {
+        if (bindlessTextureEnabled) {
         accessors
             << "sampler2DArray\n"
             << "HdGetSampler_" << name << "() {\n"
@@ -4369,6 +4370,23 @@ static void _EmitTextureUdimArrayAccessors(
             << "  return sampler2DArray(shaderData[shaderCoord]."
             << name << ");\n"
             << "}\n";
+        }
+    } else {
+        if (bindlessTextureEnabled) {
+            accessors
+                << "sampler2DArray\n"
+                << "HdGetSampler_" << name << "() {\n"
+                << "  return sampler2d_" << name
+                << ";\n"
+                << "}\n";
+        } else {
+            accessors
+                << "#define HdGetSampler_" << name << "() "
+                << "  HgiGetSampler_" << name << "()\n"
+                << "#define HdGetSize_" << name << "() "
+                << "  HgiGetSize_" << name << "()\n";
+        }
+
     }
 
     const TfToken& dataType = acc.dataType;
