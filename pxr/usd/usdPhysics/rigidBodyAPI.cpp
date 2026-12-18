@@ -240,6 +240,8 @@ PXR_NAMESPACE_CLOSE_SCOPE
 #include "pxr/usd/usdShade/materialBindingAPI.h"
 #include "pxr/usd/usdShade/material.h"
 
+#include <optional>
+
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DEFINE_PRIVATE_TOKENS(
@@ -257,7 +259,7 @@ struct _MassApiData
     bool        hasInertia = false;
     GfVec3f     diagonalInertia = { 1.0f, 1.0f, 1.0f };
     bool        hasPa = false;
-    GfQuatf     principalAxes;
+    GfQuatf     principalAxes = GfQuatf(1.0f);
 };
 
 // gather all the mass information for the gien prim, based on UsdPhysicsMassAPI
@@ -274,27 +276,28 @@ _MassApiData _ParseMassApi(const UsdPrim& usdPrim)
         const UsdAttribute diagonalInertia = massAPI.GetDiagonalInertiaAttr();
         const UsdAttribute principalAxes = massAPI.GetPrincipalAxesAttr();
 
+        // A failed Get, e.g. of a blocked attribute, leaves its output
+        // unchanged and means the value is not specified.
         densityAttribute.Get(&result.density);
 
-        float m;
-        massAttribute.Get(&m);
-        if (m > 0.0f)
+        float m = 0.0f;
+        if (massAttribute.Get(&m) && m > 0.0f)
         {
             result.mass = m;
         }
 
-        GfVec3f dg;
-        diagonalInertia.Get(&dg);        
-        if (!GfIsClose(dg, GfVec3f(0.0f), COMPARE_TOLERANCE))
+        // Only the (0, 0, 0) fallback means no inertia; small moments are valid.
+        GfVec3f dg(0.0f);
+        if (diagonalInertia.Get(&dg) && dg != GfVec3f(0.0f))
         {
             result.hasInertia = true;
             result.diagonalInertia = dg;
         }
         
         // 0 0 0 0 is the sentinel value
-        GfQuatf pa;
-        principalAxes.Get(&pa);
-        if (!GfIsClose(pa.GetImaginary(), GfVec3f(0.0f), COMPARE_TOLERANCE) || fabsf(pa.GetReal()) > COMPARE_TOLERANCE)
+        GfQuatf pa(0.0f);
+        if (principalAxes.Get(&pa) &&
+            (!GfIsClose(pa.GetImaginary(), GfVec3f(0.0f), COMPARE_TOLERANCE) || fabsf(pa.GetReal()) > COMPARE_TOLERANCE))
         {
             result.hasPa = true;
             result.principalAxes = pa;            
@@ -313,11 +316,10 @@ bool _GetCoM(const UsdPrim& usdPrim, GfVec3f* com, UsdGeomXformCache* xfCache)
         const UsdPhysicsMassAPI massAPI(usdPrim);
         const UsdAttribute comAttribute = massAPI.GetCenterOfMassAttr();
 
-        GfVec3f v;
-        comAttribute.Get(&v);        
+        GfVec3f v(0.0f);
 
         // -inf -inf -inf is the sentinel value, though any inf works
-        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]))
+        if (comAttribute.Get(&v) && isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]))
         {
             // need to extract scale as physics in general does not support scale, 
             //we need to scale the com
@@ -365,8 +367,9 @@ _MassApiData _GetCollisionShapeMassAPIData(const UsdPhysicsCollisionAPI& collisi
 }
 
 
-// gather mass information for given collision shape
-UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim, 
+// gather mass information for given collision shape, returns nothing if the
+// mass information callback rejected the prim
+std::optional<UsdPhysicsMassProperties> _ParseCollisionShapeForMass(const UsdPrim& prim, 
     const _MassApiData& inShapeMassInfo, float density, GfMatrix4f* transform, 
     UsdGeomXformCache* xformCache, const UsdPhysicsRigidBodyAPI::MassInformationFn& massInfoFn)
 {
@@ -380,7 +383,7 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
             "Provided mass information not valid for a prim %s.",
             prim.GetPrimPath().GetString().c_str());
 
-        return UsdPhysicsMassProperties();
+        return std::nullopt;
     }
 
     GfMatrix3f inertia = massInfo.inertia;
@@ -395,7 +398,6 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
     }
 
     GfVec3f centerOfMass(0.0f);
-    GfQuatf principalAxes(1.0f);
     const bool hasCoM = _GetCoM(prim, &centerOfMass, xformCache);
 
     // we have a collider mass override
@@ -403,7 +405,7 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
     {
         inertia = inertia * (shapeMassInfo.mass / massInfo.volume);
     }
-    else if (massInfo.volume >= 0.0f)
+    else
     {
         // we dont have mass compute it based on the collision volume
         shapeMassInfo.mass = massInfo.volume * density;
@@ -413,13 +415,8 @@ UsdPhysicsMassProperties _ParseCollisionShapeForMass(const UsdPrim& prim,
     // inertia was provided, update the inertia data
     if (shapeMassInfo.hasInertia)
     {        
-        const GfMatrix3f rotMatr(principalAxes);
-        GfMatrix3f inMatr(0.0f);
-        inMatr[0][0] = shapeMassInfo.diagonalInertia[0];
-        inMatr[1][1] = shapeMassInfo.diagonalInertia[1];
-        inMatr[2][2] = shapeMassInfo.diagonalInertia[2];
-
-        inertia = inMatr * rotMatr;
+        inertia = GfMatrix3f(0.0f);
+        inertia.SetDiagonal(shapeMassInfo.diagonalInertia);
     }
 
     if (shapeMassInfo.hasPa)
@@ -549,8 +546,12 @@ float UsdPhysicsRigidBodyAPI::ComputeMassProperties(GfVec3f* _diagonalInertia,
                 _GetCollisionShapeMassAPIData(collisionAPI, rigidBodyMassInfo.density, &shapeDensity, physicsMaterials[i]);
 
             GfMatrix4f matrix;
-            massProps.push_back(_ParseCollisionShapeForMass(collisionPrim, _MassApiData, shapeDensity, &matrix, &xfCache, massInfoFn));
-            massTransf.push_back(matrix);
+            if (std::optional<UsdPhysicsMassProperties> shapeMassProps = _ParseCollisionShapeForMass(
+                    collisionPrim, _MassApiData, shapeDensity, &matrix, &xfCache, massInfoFn))
+            {
+                massProps.push_back(*shapeMassProps);
+                massTransf.push_back(matrix);
+            }
         }
 
         if (!massProps.empty())
