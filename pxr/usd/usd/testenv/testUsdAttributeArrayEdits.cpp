@@ -13,7 +13,10 @@
 #include "pxr/usd/usd/prim.h"
 #include "pxr/usd/usd/stage.h"
 
+#include "pxr/usd/sdf/assetPath.h"
 #include "pxr/usd/sdf/path.h"
+#include "pxr/usd/sdf/pathExpression.h"
+#include "pxr/usd/sdf/types.h"
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/token.h"
@@ -358,10 +361,65 @@ TestInterpolation()
     TF_AXIOM((attr.Get(&fa, 4.0) && fa == VtFloatArray { 2.f, 8.f, 6.f, 8.f }));
 }
 
+// Check array edits of element types that are not Vt scalar value types, whose
+// compose-over functions are registered outside Vt.
+template <class T>
+static void
+TestNonVtElementType(SdfValueTypeName const &typeName,
+                     T const &a, T const &b, T const &c)
+{
+    using Array = VtArray<T>;
+    using Edit = VtArrayEdit<T>;
+
+    TfErrorMark m;
+
+    auto stage = UsdStage::CreateInMemory();
+    const UsdPrim prim =
+        stage->DefinePrim(SdfPath("/TestNonVtElementType"));
+    const UsdAttribute attr = prim.CreateAttribute(TfToken("attr"), typeName);
+
+    TF_AXIOM(attr.Set(Array { a }));
+    TF_AXIOM(attr.Set(Array { b }, 1.0));
+    {
+        const Edit appendC = VtArrayEditBuilder<T>()
+            .Append(c)
+            .FinalizeAndReset();
+        UsdEditContext toSessionLayer(stage, stage->GetSessionLayer());
+        TF_AXIOM(attr.Set(appendC));
+        TF_AXIOM(attr.Set(appendC, 1.0));
+    }
+
+    //          Time: <default>  |   1.0
+    // Session layer: append c   | append c
+    //    Root layer:   [a]      |   [b]
+
+    Array result;
+    TF_AXIOM(attr.Get(&result));
+    TF_AXIOM((result == Array { a, c }));
+    TF_AXIOM(attr.Get(&result, 1.0));
+    TF_AXIOM((result == Array { b, c }));
+
+    const UsdAttributeQuery attrQ { attr };
+    TF_AXIOM(attrQ.Get(&result));
+    TF_AXIOM((result == Array { a, c }));
+    TF_AXIOM(attrQ.Get(&result, 1.0));
+    TF_AXIOM((result == Array { b, c }));
+
+    TF_AXIOM(m.IsClean());
+}
+
 int main()
 {
     TestBasics();
     TestInterpolation();
+    TestNonVtElementType(SdfValueTypeNames->AssetArray,
+                         SdfAssetPath("a.usd"),
+                         SdfAssetPath("b.usd"),
+                         SdfAssetPath("c.usd"));
+    TestNonVtElementType(SdfValueTypeNames->PathExpressionArray,
+                         SdfPathExpression("/A"),
+                         SdfPathExpression("/B"),
+                         SdfPathExpression("/C"));
 
     printf("SUCCEEDED\n");
     return 0;

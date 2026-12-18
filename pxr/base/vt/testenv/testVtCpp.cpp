@@ -3191,6 +3191,111 @@ testVtValueComposeOver()
     }
 }
 
+namespace {
+template <int Tag>
+struct _ComposeElem {
+    int v = 0;
+    bool operator==(_ComposeElem const &o) const { return v == o.v; }
+    template <class HashState>
+    friend void TfHashAppend(HashState &h, _ComposeElem const &e) {
+        h.Append(e.v);
+    }
+};
+using _RegisteredElem = _ComposeElem<0>;
+using _UnregisteredElem = _ComposeElem<1>;
+using _UnrelatedElem = _ComposeElem<2>;
+
+size_t
+_NumErrors(TfErrorMark const &m)
+{
+    size_t n = 0;
+    for (TfError const &err: m) {
+        TF_UNUSED(err);
+        ++n;
+    }
+    return n;
+}
+}
+
+static void
+testVtArrayEditComposeOverRegistration()
+{
+    // A registered element type composes over arrays, array edits, and the
+    // background.
+    {
+        VtRegisterArrayEditComposeOver<_RegisteredElem>();
+
+        using Array = VtArray<_RegisteredElem>;
+        using Edit = VtArrayEdit<_RegisteredElem>;
+        const Edit appendOne = VtArrayEditBuilder<_RegisteredElem>()
+            .Append({1}).FinalizeAndReset();
+        const Array zero { {0} };
+
+        TF_AXIOM(VtValueTypeCanComposeOver(typeid(Edit)));
+        TF_AXIOM(VtValueCanComposeOver(appendOne, zero));
+
+        VtValue overArray = VtValueComposeOver(appendOne, zero);
+        TF_AXIOM(overArray.IsHolding<Array>());
+        TF_AXIOM((overArray.UncheckedGet<Array>() == Array { {0}, {1} }));
+
+        VtValue overEdit = VtValueComposeOver(appendOne, appendOne);
+        TF_AXIOM(overEdit.IsHolding<Edit>());
+        TF_AXIOM((VtValueComposeOver(overEdit, VtBackground)
+                  .Get<Array>() == Array { {1}, {1} }));
+
+        VtValue overBG = VtValueComposeOver(appendOne, VtBackground);
+        TF_AXIOM(overBG.IsHolding<Array>());
+        TF_AXIOM((overBG.UncheckedGet<Array>() == Array { {1} }));
+    }
+
+    // A missing registration returns the stronger value and issues a coding
+    // error, once per array edit type.
+    {
+        using Array = VtArray<_UnregisteredElem>;
+        using Edit = VtArrayEdit<_UnregisteredElem>;
+        const Edit appendOne = VtArrayEditBuilder<_UnregisteredElem>()
+            .Append({1}).FinalizeAndReset();
+        const Array zero { {0} };
+
+        TF_AXIOM(VtValueRef { appendOne }.CanComposeOver());
+        TF_AXIOM(!VtValueTypeCanComposeOver(typeid(Edit)));
+        TF_AXIOM(!VtValueCanComposeOver(appendOne, zero));
+
+        TfErrorMark m;
+        std::optional<VtValue> tried = VtValueTryComposeOver(appendOne, zero);
+        TF_AXIOM(!tried);
+        TF_AXIOM(_NumErrors(m) == 1);
+        m.Clear();
+
+        VtValue composed = VtValueComposeOver(appendOne, VtBackground);
+        TF_AXIOM(composed.IsHolding<Edit>());
+        TF_AXIOM(composed.UncheckedGet<Edit>() == appendOne);
+        TF_AXIOM(VtValueComposeOver(appendOne, appendOne).IsHolding<Edit>());
+        TF_AXIOM(m.IsClean());
+    }
+
+    // Unrelated weaker types are not diagnosed, and do not use up the one
+    // report for the array edit type.  Use a type not yet reported.
+    {
+        using Edit = VtArrayEdit<_UnrelatedElem>;
+        const Edit appendOne = VtArrayEditBuilder<_UnrelatedElem>()
+            .Append({1}).FinalizeAndReset();
+
+        TfErrorMark m;
+        TF_AXIOM(!VtValueTryComposeOver(appendOne, VtValue { 1 }));
+        TF_AXIOM(!VtValueTryComposeOver(
+                     appendOne, VtArray<_RegisteredElem> { {0} }));
+        TF_AXIOM(VtValueComposeOver(
+                     appendOne, VtArray<_RegisteredElem> { {0} })
+                 .IsHolding<Edit>());
+        TF_AXIOM(m.IsClean());
+
+        TF_AXIOM(!VtValueTryComposeOver(appendOne, VtBackground));
+        TF_AXIOM(_NumErrors(m) == 1);
+        m.Clear();
+    }
+}
+
 enum XFormTestSwitch
 {
     SwitchOff,
@@ -3410,6 +3515,7 @@ int main(int argc, char *argv[])
     testVtValueForwarding();
     testVtValueRef();
     testVtValueComposeOver();
+    testVtArrayEditComposeOverRegistration();
     testVtValueTransform();
 
     testGetHeldObjectPtrForDebugger();

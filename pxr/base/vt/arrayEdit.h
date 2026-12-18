@@ -16,6 +16,7 @@
 #include "pxr/base/vt/arrayEditOps.h"
 #include "pxr/base/vt/streamOut.h"
 #include "pxr/base/vt/traits.h"
+#include "pxr/base/vt/valueComposeOver.h"
 
 #include "pxr/base/arch/hints.h"
 #include "pxr/base/tf/diagnostic.h"
@@ -410,6 +411,30 @@ struct VtValueTypeCanTransform<VtArrayEdit<ELEM>> :
 // VtArrayEdit can compose over itself, VtArray, and the VtBackground.
 template <class T>
 struct VtValueTypeCanCompose<VtArrayEdit<T>> : std::true_type {};
+
+/// Register compose-over functionality for `VtArrayEdit<T>` over
+/// `VtArrayEdit<T>`, `VtArray<T>`, and `VtBackground`.  Vt calls this for the
+/// types in `VT_SCALAR_VALUE_TYPES`.  Libraries that define other element types
+/// for use in array edits must call it from a `TF_REGISTRY_FUNCTION(VtValue)`.
+/// Otherwise array edits of those types fail to compose, and
+/// VtValueComposeOver() and VtValueTryComposeOver() issue a coding error.
+template <class T>
+void
+VtRegisterArrayEditComposeOver()
+{
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtArrayEdit<T> const &weak) {
+            return strong.ComposeOver(weak);
+        });
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtArray<T> const &weak) {
+            return strong.ComposeOver(weak);
+        });
+    VtRegisterComposeOver(
+        +[](VtArrayEdit<T> const &strong, VtBackgroundType const &) {
+            return strong.ComposeOver(VtArray<T> {});
+        });
+}
 
 PXR_NAMESPACE_CLOSE_SCOPE
 
