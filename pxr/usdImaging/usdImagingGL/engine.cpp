@@ -1440,6 +1440,55 @@ UsdImagingGLEngine::SetRendererPlugin(TfToken const &id)
     return true;
 }
 
+/*
+The scene index graph created below looks like this:
+
+    UsdImagingSceneIndex         ExecStageSceneIndex *
+           │                              │
+           └──────────────┬───────────────┘
+                          │
+                          ▼
+             ╔═════════════════════════╗
+             ║   UsdImaging + Exec     ║
+             ║   HdMergingSceneIndex * ║
+             ╚═════════════════════════╝
+                          │
+                          ▼
+             Notice batching scene index *
+                          │
+                          ▼
+              Application scene indexes
+         (overrides, pruning, display style, etc.)
+                          |
+                          │                     HdxTaskControllerSceneIndex
+                          │                                 │
+                          └─────────────────────────────────┘
+                                  │
+                                  ▼
+                    ╔════════════════════════╗
+                    ║   Scene Assembly       ║
+                    ║   HdMergingSceneIndex  ║
+                    ╚════════════════════════╝
+                                │
+                                │
+                                ▼
+                       Plugin scene indexes
+                    (both callback-based and plugin-based)
+                                │
+                                ▼
+                            Renderer
+
+
+The scene asembly merging scene index and plugin scene indexes are created first
+followed by their inputs.
+
+The "Application scene indexes" are chained explicitly and don't leverage the
+HdSceneIndexPluginRegistry.
+
+Those marked with an asterisk (*) are guarded by the
+USDIMAGINGGL_ENGINE_ENABLE_EXEC_SCENE_INDEX flag.
+
+*/
 bool
 UsdImagingGLEngine::_CreateSceneIndicesAndRenderer(
     HdRendererPluginHandle const &plugin,
