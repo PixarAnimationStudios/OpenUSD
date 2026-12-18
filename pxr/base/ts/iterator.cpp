@@ -674,7 +674,8 @@ Ts_SegmentKnotIterator::StepForward()
                 return false;
             }
             --_timesIt;
-            if (_knotSection == PostInnerLooping &&
+            if (_hasInnerLoops &&
+                _knotSection == PostInnerLooping &&
                 *_timesIt < _loopedInterval.GetMax())
             {
                 // We have just entered the inner looping section.
