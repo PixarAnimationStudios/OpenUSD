@@ -504,6 +504,12 @@ evaluateLights(
     }
 #endif
 
+    // If opacityMode is "presence", opacity should apply to the emissive
+    // component as well.
+    if (opacityMode == 0) {
+        emissiveColor *= opacity;
+    }
+
     return (emissiveColor + directLight + indirectLight);
 }
 

@@ -99,6 +99,76 @@ def Scope "Looks"
         }
     }
 
+    def Material "Material_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture>
+    )
+    {
+        over "PreviewSurface"
+        {
+            color3f inputs:emissiveColor = (0, 0, 1)
+        }
+    }
+
+    def Material "Material_0_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 0)
+        }
+    }
+
+    def Material "Material_10_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 0.1)
+        }
+    }
+
+    def Material "Material_25_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 0.25)
+        }
+    }
+
+    def Material "Material_50_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 0.5)
+        }
+    }
+
+    def Material "Material_75_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 0.75)
+        }
+    }
+
+    def Material "Material_100_Opacity_Texture_Emissive" (
+        inherits = </Looks/Material_Opacity_Texture_Emissive>
+    )
+    {
+        over "Texture"
+        {
+            float4 inputs:scale = (1, 1, 1, 1)
+        }
+    }
+
     def Material "Material_Opacity"
     {
         token outputs:surface.connect = </Looks/Material_Opacity/PreviewSurface.outputs:surface>
@@ -167,6 +237,76 @@ def Scope "Looks"
 
     def Material "Material_100_Opacity" (
         inherits = </Looks/Material_Opacity>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 1
+        }
+    }
+
+    def Material "Material_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity>
+    )
+    {
+        over "PreviewSurface"
+        {
+            color3f inputs:emissiveColor = (0, 0, 1)
+        }
+    }
+
+    def Material "Material_0_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 0
+        }
+    }
+
+    def Material "Material_10_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 0.1
+        }
+    }
+
+    def Material "Material_25_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 0.25
+        }
+    }
+
+    def Material "Material_50_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 0.5
+        }
+    }
+
+    def Material "Material_75_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
+    )
+    {
+        over "PreviewSurface"
+        {
+            float inputs:opacity = 0.75
+        }
+    }
+
+    def Material "Material_100_Opacity_Emissive" (
+        inherits = </Looks/Material_Opacity_Emissive>
     )
     {
         over "PreviewSurface"
