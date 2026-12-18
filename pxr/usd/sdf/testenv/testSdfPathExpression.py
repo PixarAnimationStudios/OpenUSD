@@ -106,6 +106,13 @@ class TestSdfPathExpression(unittest.TestCase):
         self.assertEqual(Or(varyingTrue, constFalse), varyingTrue)
         self.assertEqual(Or(varyingTrue, constTrue), constTrue)
 
+    def test_PredicateMakeOp(self):
+        P = Sdf.PredicateExpression
+        a, b = P('a'), P('b')
+        self.assertEqual(P.MakeOp(P.Or, a, b), P('a or b'))
+        self.assertEqual(P.MakeOp(P.And, left=a, right=b), P('a and b'))
+        self.assertEqual(P.MakeOp(P.ImpliedAnd, a, b).GetText(), 'a b')
+
     def test_Matching(self):
 
         evl = MatchEval('/foo/bar/*') 
