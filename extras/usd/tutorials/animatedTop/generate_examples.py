@@ -48,19 +48,22 @@ def AddSpinSpline(top):
     spin = top.AddRotateZOp(opSuffix='spin')
     spinAttr = spin.GetAttr()
     typeName = str(spinAttr.GetTypeName())
-    spline = Ts.Spline(typeName)
-    spline.SetKnot(Ts.Knot(
+    knots = Ts.KnotMap()
+    knots[0] = Ts.Knot(
         typeName = typeName,
         time = 0,
         value = 0,
         nextInterp = Ts.InterpLinear,
-        ))
-    lp = Ts.LoopParams()
-    lp.protoStart = 0
-    lp.protoEnd = 48
-    lp.numPostLoops = 3
-    lp.valueOffset = 360
-    spline.SetInnerLoopParams(lp)
+        )
+    # Repeat the interval from 0 to 48 three more times, adding 360 each time.
+    knots.RepeatInterval(
+        repeatStart = 0,
+        repeatEnd = 48,
+        preCount = 0,
+        postCount = 3,
+        valueOffset = 360)
+    spline = Ts.Spline(typeName)
+    spline.SetKnots(knots)
     spinAttr.SetSpline(spline)
 def Step3A():
     stage = MakeInitialStage('Step3A.usda')

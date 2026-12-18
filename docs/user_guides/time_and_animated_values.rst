@@ -1157,26 +1157,24 @@ the curve shape near times 0, 10, and 20.
     :width: 50%
     :alt: Sampled Spline
 
-Splines also provide additional features, such as inner looping (automatic
-repeating of parts of the spline) and extrapolation modes including looping.
-You can also use :ref:`value blocks <time_using_value_blocks>` to indicate
-that a particular segment has no values.
+Splines also provide additional features, such as different extrapolation modes
+including modes that loop the spline.  You can also use :ref:`value blocks
+<time_using_value_blocks>` to indicate that a particular segment has no values.
 
-OpenUSD's spline interpolation features are compatible with the
-`AnimX Library <https://github.com/Autodesk/animx>`__, and Splines will be
-most interoperable with engines and DCC tools that use the same interpolation
+OpenUSD's spline interpolation features are compatible with the `AnimX Library
+<https://github.com/Autodesk/animx>`__, and Splines will be most interoperable
+with engines and DCC tools that use the same interpolation
 implementation. However, at the time OpenUSD Splines were implemented, some
 features were included that were not available in some DCC Tools at the time,
-such as dual-value knots, inner loops, and support for Value Clips. For
-scenarios where your engine or tool uses AnimX but does not support these
-additional features, OpenUSD provides ways to "bake out" spline data to an
-AnimX-compatible form. For scenarios where your engine or tool can't use
-AnimX or can't support splines, consider baking splines to
-:ref:`TimeSamples <time_using_timesamples>` when transferring data to your
-engine/tool. Splines are also only supported for floating-point scalar value
-types, and all knots in a spline must have the same value type. If you need
-to have animated values for non-floating-point value types, use
-:ref:`time_using_timesamples`.
+such as dual-value knots and support for Value Clips. For scenarios where your
+engine or tool uses AnimX but does not support these additional features,
+OpenUSD provides ways to "bake out" spline data to an AnimX-compatible form. For
+scenarios where your engine or tool can't use AnimX or can't support splines,
+consider baking splines to :ref:`TimeSamples <time_using_timesamples>` when
+transferring data to your engine/tool. Splines are also only supported for
+floating-point scalar value types, and all knots in a spline must have the same
+value type. If you need to have animated values for non-floating-point value
+types, use :ref:`time_using_timesamples`.
 
 In OpenUSD, a spline is primarily defined by its collection of knots. Each
 knot has a time and a value (and an optional pre-value) and information about
@@ -1200,9 +1198,9 @@ authored spline with 3 knots at times 0, 10, and 20.
 Working with Basic Spline Information
 =====================================
 
-The OpenUSD spline type, :usdcpp:`Ts.Spline <Ts::Spline>`, contains value type 
-and curve type information, along with a list of knots. Splines can also 
-optionally contain inner loop and outer extrapolation information, described in
+The OpenUSD spline type, :usdcpp:`Ts.Spline <Ts::Spline>`, contains value type
+and curve type information, along with a list of knots. Splines can also
+optionally contain extrapolation information, described in
 :ref:`time_looping_and_extrapolation` below.
 
 Splines can only use **scalar value types** (float, double, half). All knots
@@ -1582,11 +1580,11 @@ Add breakdowns after authoring all the knots for your spline. If you add new
 knots after adding breakdowns, the breakdown knots will not be automatically
 adjusted to account for the new knots.
 
-In some situations a breakdown knot cannot be added. If a knot already exists
-at the desired breakdown knot time, no new knot will be added. Similarly, if
-the desired breakdown time is in a region of the spline that is being
-affected by :ref:`inner looping <time_working_with_inner_looping>`, no knot
-will be added, as the knot would be shadowed by loop knots and curve segments.
+In some situations a breakdown knot cannot be added. If a knot already exists at
+the desired breakdown knot time, no new knot will be added. Similarly, if the
+desired breakdown time is in a region of the spline that is being affected by
+:ref:`extrapolation looping <time_looping_and_extrapolation>`, no knot will be
+added, as the knot would change the shape of the curve.
 
 For programmatic examples of adding breakdown knots, see
 :ref:`time_adding_breakdown_knots` in the Working with Splines
@@ -1657,94 +1655,65 @@ changing or disabling the anti-regression strategy OpenUSD uses.
 Looping and Extrapolation
 =========================
 
-OpenUSD Splines support looping, which allows for repeating / re-using
-portions of a spline. Splines support **inner looping**, where a portion of
-the existing spline is used as a "prototype region" and repeated a finite
-number of times before and/or after the prototype region. Splines also
-support different extrapolation modes, including **extrapolated looping**,
-where the entire spline is repeated an infinite number of times before and/or
-after the entire spline. Typically you'll use inner looping for finite
-repetition within a longer sequence, and extrapolation looping for indefinite
-repetition.
+OpenUSD Splines support different extrapolation modes, including **extrapolation
+looping**, where the entire set of knots is repeated an infinite number of times
+before the first and/or after the last knot. To repeat only a portion of a
+spline a finite number of times, see :ref:`time_repeating_spline_regions`.
 
-.. _time_working_with_inner_looping:
+.. _time_repeating_spline_regions:
 
-Working with Inner Looping
+Repeating Part of a Spline
 --------------------------
 
-Inner looping lets you take a portion of your spline (called the "prototype
-region") and duplicate it a finite number of times before and/or after the
-prototype region. This is useful for situations where you need to repeat a
-portion of your animation briefly, and then continue (or precede) with a
-different animation. For example, you might want to animate a character
-starting in a neutral pose, clapping their hands several times, and then
-returning to the neutral pose (or a different pose).
-
-To use inner loops, define inner loop parameters (**LoopParams**) for the
-spline. This information includes details on the start and end times for the
-prototype region, the number of times you want the region to loop before
-and/or after the region, and an optional value offset. Note that you can only
-define one prototype region per spline.
+You can repeat a portion of your spline a finite number of times before and/or
+after that portion by copying its knots. This is useful for situations where
+you need to repeat a portion of your animation briefly, and then continue (or
+precede) with a different animation. For example, you might want to animate a
+character starting in a neutral pose, clapping their hands several times, and
+then returning to the neutral pose (or a different pose).
 
 .. note::
 
-   Inner looping is a spline feature that may not be supported in some DCC
-   tools and engines. If you need maximum interoperability, consider seeing
-   if :ref:`extrapolation looping <time_working_with_extrapolation>`,
-   possibly in combination with
-   :ref:`value clips <time_using_value_clips>`, can be used instead of inner
-   looping.
+   Earlier versions of OpenUSD supported "inner looping", which stored loop
+   parameters on the spline and repeated a "prototype region" when the spline
+   was evaluated. Inner looping has been removed. OpenUSD can still read files
+   that contain splines with inner looping, (:usda:`loop:` in usda files, or the
+   equivalent in older binary files). The looping is baked into ordinary knots
+   when the spline is read, and the loop parameters discarded.
 
-The following example specifies a prototype region from time 15 to time 25,
-and then applies one pre-loop and one post-loop.
+To repeat a region of a spline, use :mono:`Ts.KnotMap.RepeatInterval()` on the
+spline's knots, and then set the modified knots back on the spline. The
+following parameters describe the repetition:
 
-.. code-block:: usda
-   :emphasize-lines: 6
+* :mono:`repeatStart` and :mono:`repeatEnd` specify the time range of the
+  region that will be copied. The region includes :mono:`repeatStart` but not
+  :mono:`repeatEnd`.
+* :mono:`preCount` and :mono:`postCount` specify the number of copies to
+  create before and after the region. Each must be a positive value or 0.
+* :mono:`valueOffset` adds a positive or negative offset to the knot values
+  for each copy. If the value at the end of the region is not the same as the
+  start value, this offset shifts the knot values of each copy relative to the
+  previous one, accumulating with each copy. Post copies step up by
+  :mono:`valueOffset` from the original region, while pre copies step down.
+  So, for example, if you specify a :mono:`valueOffset` of 5, and the first
+  knot of the region has a value of 10, the first knot of the first **post**
+  copy will have a value of 15, the first knot of the second post copy will
+  have a value of 20, and the first knot of the first **pre** copy will have a
+  value of 5.
 
-   def "Prim"
-   {
-       custom float attr
-       float attr.spline = {
-           bezier,
-           loop: (15, 25, 1, 1, 0),
-           0: 5; pre (0, 0); post held,
-           15: 5; post curve (2, 0),
-           20: 10; pre (2, 0); post curve (2, 0),
-           25: 5; pre (2, 0); post held,
-           40: 5; post held,
-       }
-   }
+At a minimum, the following must be true for the repetition to be applied.
+Otherwise, an error is issued and no changes are made.
 
-.. image:: time_innerlooping.png
-    :width: 50%
-    :alt: Inner looping
+* *There must be a knot at exactly* :mono:`repeatStart` *time*. Note that a
+  knot is not needed at :mono:`repeatEnd` time, as it will be 
+  overwritten by an offset copy of the first knot.
+* :mono:`repeatEnd` time must be greater than :mono:`repeatStart` time.
+* All of the parameters must be finite.
 
-See :ref:`time_working_with_splines_programmatically` for a Python example
-of setting LoopParams.
+If :mono:`preCount` and :mono:`postCount` are both 0, no changes are made.
 
-The prototype region start and end times (:mono:`LoopParams.protoStart`,
-:mono:`LoopParams.protoEnd`) specify the time range of the portion of the spline
-that will be copied.
-
-The number of loop copies specified to be created before and/or after the
-prototype region (:mono:`LoopParams.numPreLoops`, 
-:mono:`LoopParams.numPostLoops`) must be a positive value or 0.
-
-An optional value offset loop parameter (:mono:`LoopParams.valueOffset`) adds a
-positive or negative offset to the knot values for each loop. If the value at
-the end of the prototype region is not the same as the start value, this
-offset shifts the knot values of each copy relative to the previous
-iteration, accumulating with each copy. Post loop copies step up by
-:mono:`valueOffset` from the prototype, while pre loop copies step down. So, for
-example, if you specify a :mono:`valueOffset` of 5, and the first knot of the
-region has a value of 10, the first knot of the first **post** loop will have
-a value of 15, the first knot of the second post loop will have a value of
-20, and the first knot of the first **pre** loop will have a value of 5.
-
-The following example spline uses the same knot data and inner loop
-parameters as the previous example, but with a :mono:`valueOffset` of 2. Notice
-that we have a discontinuity at time 5 to account for the held value prior to
-the offset pre-loop.
+The following example spline has a region from time 15 to time 25 that we
+would like to repeat once before and once after itself.
 
 .. code-block:: usda
 
@@ -1753,7 +1722,6 @@ the offset pre-loop.
        custom float attr
        float attr.spline = {
            bezier,
-           loop: (15, 25, 1, 1, 2),
            0: 5; pre (0, 0); post held,
            15: 5; post curve (2, 0),
            20: 10; pre (2, 0); post curve (2, 0),
@@ -1762,78 +1730,57 @@ the offset pre-loop.
        }
    }
 
-.. image:: time_innerlooping_valueoffset.png
-    :width: 50%
-    :alt: Inner looping with value offset
+.. code-block:: python
 
-Inner looping is applied when the spline is evaluated. OpenUSD creates knots
-to represent the looping in memory, but does not copy these knots and
-segments back into the spline (if you want this, you will need to explicitly
-bake the looping on the spline, see
-:ref:`time_working_with_splines_programmatically`). At a minimum, the
-following must be true for OpenUSD to apply inner looping:
+   knots = spline.GetKnots()
+   knots.RepeatInterval(
+       repeatStart = 15,
+       repeatEnd = 25,
+       preCount = 1,
+       postCount = 1,
+       valueOffset = 0)
+   spline.SetKnots(knots)
 
-* :mono:`protoStart` time must be less than :mono:`protoEnd` time.
-* At least one of :mono:`numPreLoops` or :mono:`numPostLoops` must be greater 
-  than 0. Note that :mono:`numPreLoops` and :mono:`numPostLoops` cannot be 
-  negative.
-* *There must be a valid knot at* :mono:`protoStart` *time*. Note that this knot
-  can be authored before or after the inner looping parameters are set on the
-  spline; OpenUSD just needs a valid knot at :mono:`protoStartTime` when
-  evaluating the spline. Note that a knot is not needed at :mono:`protoEnd` time,
-  as it will get effectively overwritten by looping copies.
-
-If :mono:`protoStart`, :mono:`protoEnd`, :mono:`numPreLoops`, 
-:mono:`numPostLoops`, and :mono:`valueOffset` are all 0, this is treated as 
-clearing inner looping for the spline, and inner loop params will not be written 
-when the USD layer is serialized.
-
-When OpenUSD evaluates a spline with defined inner loop params, any knots
-that are authored in the pre or post loop regions are ignored for evaluation
-purposes. These knots are effectively "shadowed" by the knots and segments of
-the looped regions. Note that these knots still remain in the spline
-configuration, retrievable via Knot query APIs, and will still be present in
-any serialized attribute data. If you need to fully overwrite these knots
-with the loop region knots, the loops should be "baked" out (see
-:ref:`time_working_with_splines_programmatically` below). In the following
-example, the Knot at time 8 with value 7 is shadowed by the pre-loop that is
-applied from time 5 to time 15.
+After this, the spline contains the copied knots explicitly:
 
 .. code-block:: usda
+   :emphasize-lines: 7-13
 
    def "Prim"
    {
        custom float attr
        float attr.spline = {
            bezier,
-           loop: (15, 25, 1, 1, 0),
            0: 5; pre (0, 0); post held,
-           8: 7; post held,
-           15: 5; post curve (2, 0),
+           5: 5; post curve (2, 0),
+           10: 10; pre (2, 0); post curve (2, 0),
+           15: 5; pre (0, 0); post curve (2, 0),
            20: 10; pre (2, 0); post curve (2, 0),
-           25: 5; pre (2, 0); post held,
-           40: 5; post held,
+           25: 5; pre (0, 0); post curve (2, 0),
+           30: 10; pre (2, 0); post curve (2, 0),
+           35: 5; pre (0, 0); post curve (2, 0),
+           40: 5; pre (0, 0); post held,
        }
    }
 
-.. image:: time_innerlooping_shadowed.png
-    :width: 50%
-    :alt: Inner looping shadowed
+Any existing knots in the repeated regions are removed, so that each copy
+matches the shape of the original region. For example, a knot at time 8 would
+be removed because it falls within the pre copy, which covers time 5 to
+time 15.
 
-When OpenUSD applies the prototype region to the loop regions, *a copy of
-the starting knot* (of the prototype region) is always used at the end of
-the copied region. This is done to provide better continuity at the point
-where loop copies intersect. However, this will often change the shape of
-the prototype region (by potentially changing the curve shape of the end of
-the region). This will also effectively overwrite (shadow) any knot at the
-exact :usda:`protoEnd` time of the prototype region. Generally, when using inner
-looping you should inspect the looping results for any unwanted curve shape
-changes, and adjust your prototype region accordingly.
+If any changes are made, *a copy of the knot at* :mono:`repeatStart` *is always
+made at the end of the last copy*, even when the corresponding count is 0. This
+provides continuity at the point where the copies intersect. However, this will
+often change the shape of the end of the original region, and it will also
+overwrite any knot at the exact :mono:`repeatEnd` time. In the example above,
+the knot at time 25 is now a copy of the knot at time 15, whose pre-tangent has
+a width of 0, rather than the original knot at time 25, whose pre-tangent had a
+width of 2. You should inspect the results for any unwanted curve shape changes,
+and adjust your region accordingly.
 
-OpenUSD will apply any
-:ref:`layer offset <time_configuring_using_layer_offsets>` scaling and
-offsets to the generated inner loop knots after the loop knots have been
-created.
+As mentioned above, if *both* :mono:`preCount` and mono:`postCount` are 0, no
+changes are made. Specifically, there is no copy of the start knot at the end of
+the last copy.
 
 .. _time_working_with_extrapolation:
 
@@ -2011,7 +1958,8 @@ of the spline curve, effectively looping the spline infinitely. For each copy,
 an offset is applied that is automatically calculated as the difference
 between the last and first knot values. The offset accumulates as it gets
 applied successively to each copy (this behavior is similar to the
-accumulation of :mono:`valueOffset` for inner loops).
+accumulation of :mono:`valueOffset` when
+:ref:`repeating part of a spline <time_repeating_spline_regions>`).
 
 .. note::
 
@@ -2123,14 +2071,6 @@ tangent slopes of the first/last knots are 0. The following example uses
     :width: 50%
     :alt: Extrapolation looping with oscillate
 
-Note that while you can currently combine inner looping with extrapolation
-looping, this may result in overly complex splines that are harder to
-maintain. OpenUSD will apply inner loop information first, and then apply
-extrapolation looping to the result. You also cannot use extrapolation looping
-with a specific :mono:`loopBoundaryTime` (see
-:ref:`time_using_loopboundarytime` below) and inner looping — OpenUSD will
-treat this as an invalid spline.
-
 OpenUSD will apply any
 :ref:`layer offset <time_configuring_using_layer_offsets>` scaling and
 offsets to any generated extrapolation looping knots after the loop knots
@@ -2147,14 +2087,10 @@ any of the looping extrapolation modes
 :mono:`Ts.ExtrapLoopOscillate`).
 However, you may have circumstances where you only want to infinitely repeat a
 portion of the entire spline. Similar to
-:ref:`inner looping <time_working_with_inner_looping>`, you can specify a
-portion of the spline to copy, rather than the entire spline, by specifying a
-:mono:`loopBoundaryTime` for pre-extrapolation and/or post-extrapolation looping.
-
-.. important::
-
-   You cannot use :mono:`loopBoundaryTime` (and extrapolation looping) with a
-   spline that also uses inner looping.
+:ref:`repeating part of a spline <time_repeating_spline_regions>`, you can
+specify a portion of the spline to copy, rather than the entire spline, by
+specifying a :mono:`loopBoundaryTime` for pre-extrapolation and/or
+post-extrapolation looping.
 
 For pre-extrapolation with :mono:`loopBoundaryTime`, the portion of the spline 
 to use starts at the beginning of the spline and goes to the knot at the
@@ -2260,37 +2196,12 @@ Python example iterates over the list of knots for a spline.
 Baking Spline Knots
 -------------------
 
-Note that features like inner looping and extrapolation looping will not add
-knots and segments of the looped copies to the spline. If you need the actual
-knots that get created for looped copies, you should bake the looping results
-back into the spline. To bake out knots for inner loops only, use
-:mono:`BakeInnerLoops()` or :mono:`GetKnotsWithInnerLoopsBaked()`.
-:mono:`BakeInnerLoops()` modifies the spline, replacing the spline's knots with
-the baked results, so keep in mind that any authored knots that are shadowed
-by the loop copies will get overwritten by this operation.
-:mono:`BakeInnerLoops()` also removes inner loop params from the spline.
-:mono:`GetKnotsWithInnerLoopsBaked()` does not modify the spline, and returns 
-the baked knot results in a map that can be used to create a new spline, if
-needed.
-
-.. code-block:: python
-
-   # This doesn't modify the spline, but returns a set of
-   # the knots that would be baked to the spline.
-   newKnots = spline.GetKnotsWithInnerLoopsBaked()
-   for knot in newKnots.values():
-       # ... inspect and use baked knots as needed ...
-
-   # This modifies the spline
-   bakeResult = spline.BakeInnerLoops()
-   if not bakeResult:
-       # ... bake failed, resolve as needed ...
-
-Neither of the previous APIs will bake extrapolation loops. To bake out a
-subset of the knots that would be created for extrapolation looping, use
-:mono:`GetKnotsWithLoopsBaked()` with a specific time range. Note that
-:mono:`GetKnotsWithLoopsBaked()` will bake out knots for both extrapolation 
-loops and inner loops (if both are used within the specified time range).
+Note that extrapolation looping will not add knots and segments of the looped
+copies to the spline. If you need the actual knots that get created for looped
+copies, you should bake the looping results. To bake out a subset of the knots
+that would be created for extrapolation looping, use
+:mono:`GetKnotsWithLoopsBaked()` with a specific time range. This does not
+modify the spline, and returns the baked knots in a map.
 
 .. code-block:: python
 
@@ -2308,12 +2219,11 @@ discontinuity.
 Authoring Splines Programmatically
 ----------------------------------
 
-OpenUSD provides APIs to author spline data programmatically. Typically
-you'll create a :mono:`Ts.Spline`, set spline-level settings, knots, and inner
-looping or extrapolation parameters as needed, and set the spline on an
-attribute. The following Python example creates a Bezier spline with 5 knots,
-with inner looping (one loop before and one loop after the prototype region
-from time 15 to time 26) and extrapolation (using Reset extrapolation mode).
+OpenUSD provides APIs to author spline data programmatically. Typically you'll
+create a :mono:`Ts.Spline`, set spline-level settings, knots, and extrapolation
+parameters as needed, and set the spline on an attribute. The following Python
+example creates a Bezier spline with 5 knots and sets extrapolation (using Reset
+looping extrapolation mode).
 
 .. code-block:: python
 
@@ -2365,17 +2275,6 @@ from time 15 to time 26) and extrapolation (using Reset extrapolation mode).
        value = 5.0,
        nextInterp = Ts.InterpHeld
        ))
-
-   # Specify inner looping that uses a prototype region
-   # from time 15 to 26, and has one loop copy before the
-   # prototype region and one after (with no offset).
-   lp = Ts.LoopParams()
-   lp.protoStart = 15
-   lp.protoEnd = 26
-   lp.numPreLoops = 1
-   lp.numPostLoops = 1
-   lp.valueOffset = 0
-   spline.SetInnerLoopParams(lp)
 
    # Set extrapolation looping that loops the entire spline before
    # and after, with no offset
