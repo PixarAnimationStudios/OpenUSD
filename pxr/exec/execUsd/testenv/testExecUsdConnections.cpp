@@ -544,10 +544,7 @@ TestSingleConnectionFromArrayToScalar()
 
     const UsdAttribute attr =
         fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
-
-    // TODO: There is a bug where cacheView.Get() crashes when extracting an
-    // array whose computed value is empty.
-    //  TF_AXIOM(fixture.Compute(attr).IsEmpty());
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
 }
 
 // When an attribute owns a single connection to a valid prim, the connection

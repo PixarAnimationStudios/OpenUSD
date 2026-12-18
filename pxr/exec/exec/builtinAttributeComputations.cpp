@@ -276,7 +276,10 @@ Exec_ComputeEmptyValueComputationDefinition::GetExtractionType(
     const SdfValueTypeName valueTypeName =
         providerAttribute->GetValueTypeName(/* journal */ nullptr);
 
-    return valueTypeName.GetType();
+    // The extraction type is always a scalar type, even if the provider
+    // attribute is array-valued. This ensures we extract an empty VtValue,
+    // as opposed to a non-empty VtValue holding an empty VtArray<T>.
+    return valueTypeName.GetScalarType().GetType();
 }
 
 Exec_InputKeyVectorConstRefPtr
