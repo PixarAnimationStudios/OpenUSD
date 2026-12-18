@@ -879,8 +879,11 @@ HdPrmanRenderDelegate::SetRenderSetting(TfToken const &key,
             // param->SetRileyShutterIntervalFromCameraContextCameraPath
             // from HdPrmanCamera::Sync.
 
-            renderIndex->GetChangeTracker().MarkSprimDirty(
-                camPath, HdChangeTracker::DirtyParams);
+            if (renderIndex->GetSprim(
+                    HdPrimTypeTokens->camera, camPath)) {
+                renderIndex->GetChangeTracker().MarkSprimDirty(
+                    camPath, HdChangeTracker::DirtyParams);
+            }
         }
     }
 }
