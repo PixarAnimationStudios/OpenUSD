@@ -32,6 +32,9 @@ ARCH_PRAGMA_UNUSED_FUNCTION
 // stb we are currently using produces these warnings, though the particular
 // case in question appears to be benign.
 ARCH_PRAGMA_MAYBE_UNINITIALIZED
+// Suppress the "stringop-overflow" warning-as-error because GCC 11.5.0 on
+// Linux produces known false positives in optimized builds.
+ARCH_PRAGMA_STRINGOP_OVERFLOW
 
 #define STB_IMAGE_STATIC
 #ifdef ARCH_OS_WINDOWS
