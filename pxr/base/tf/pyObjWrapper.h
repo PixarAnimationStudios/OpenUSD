@@ -51,28 +51,28 @@ private:
 ///
 /// Boost Python object wrapper.
 ///
-/// Provides a wrapper around pxr_boost::python::object that works correctly for the
-/// following basic operations regardless of the GIL state: default construction,
-/// copy construction, assignment, (in)equality comparison, hash_value(), and
-/// destruction.
+/// Provides a wrapper around pxr_boost::python::object that works correctly for
+/// the following basic operations regardless of the GIL state: default
+/// construction, copy construction, assignment, (in)equality comparison,
+/// hash_value(), and destruction.
 ///
 /// None of those work correctly in the presence of an unlocked GIL for
-/// pxr_boost::python::object.  This class only actually acquires the GIL for default
-/// construction, destruction and for some (in)equality comparisons.  The other
-/// operations do not require taking the GIL.
+/// pxr_boost::python::object.  This class only actually acquires the GIL for
+/// destruction and for some (in)equality comparisons.  The other operations do
+/// not require taking the GIL.
 ///
 /// This is primarily useful in cases where a pxr_boost::python::object might be
 /// destroyed without a locked GIL by a client blind to that fact.  This occurs
-/// when a registry, for example, holds type-erased objects.  If one
-/// of the type-erased objects in the registry happens to hold a
-/// pxr_boost::python::object, that type-erased object must be destroyed while the
-/// GIL is held but it's unreasonable to require that the registry know that.
-/// This class helps solve that problem.
+/// when a registry, for example, holds type-erased objects.  If one of the
+/// type-erased objects in the registry happens to hold a
+/// pxr_boost::python::object, that type-erased object must be destroyed while
+/// the GIL is held but it's unreasonable to require that the registry know
+/// that.  This class helps solve that problem.
 ///
-/// This class also provides many of the operators that pxr_boost::python::object
-/// provides, by virtue of deriving from pxr_boost::python::api::object_operators<T>.
-/// However it is important to note that callers must ensure the GIL is held
-/// before using these operators!
+/// This class also provides many of the operators that
+/// pxr_boost::python::object provides, by virtue of deriving from
+/// pxr_boost::python::api::object_operators<T>.  However it is important to
+/// note that callers must ensure the GIL is held before using these operators!
 #ifdef PXR_PYTHON_SUPPORT_ENABLED
 class TfPyObjWrapper
     : public pxr_boost::python::api::object_operators<TfPyObjWrapper>
@@ -82,7 +82,8 @@ class TfPyObjWrapper
 public:
 
     /// Default construct a TfPyObjWrapper holding a reference to python None.
-    /// The GIL need not be held by the caller.
+    /// The GIL need not be held by the caller.  A moved-from TfPyObjWrapper
+    /// also refers to None.
     TF_API TfPyObjWrapper();
 
     /// Construct a TfPyObjectWrapper wrapping \a obj.
@@ -94,18 +95,19 @@ public:
     /// This method returns a reference, so technically, the GIL need not be
     /// held to call this.  However, the caller is strongly advised to ensure
     /// the GIL is held, since assigning this object to another or otherwise
-    /// operating on the returned object requires it.
-    object const &Get() const {
-        return *_objectPtr;
-    }
+    /// operating on the returned object requires it.  The returned object is
+    /// always valid; it is None for a default-constructed or moved-from
+    /// TfPyObjWrapper.
+    TF_API object const &Get() const;
 
     /// Underlying PyObject* access.
-    /// This method returns a pointer, so technically, the GIL need not be
-    /// held to call this. However, the caller is strongly advised to ensure
-    /// the GIL is held, since assigning this object to another or otherwise
-    /// operating on the returned object requires it.  The returned PyObject *
-    /// is a "borrowed reference", meaning that the underlying object's
-    /// reference count has not been incremented on behalf of the caller.
+    /// This method returns a pointer, so technically, the GIL need not be held
+    /// to call this. However, the caller is strongly advised to ensure the GIL
+    /// is held, since assigning this object to another or otherwise operating
+    /// on the returned object requires it.  The returned PyObject * is a
+    /// "borrowed reference", meaning that the underlying object's reference
+    /// count has not been incremented on behalf of the caller.  This function
+    /// never returns a null pointer.
     TF_API PyObject *ptr() const;
 
     /// Produce a hash code for this object.
@@ -133,7 +135,10 @@ private:
         return Get();
     }
 
-    // Store a shared_ptr to a python object.
+    // Store a shared_ptr to a python object.  It is a shared_ptr so that we can
+    // share a reference to a Python object in C++ without taking the GIL.  A
+    // null _objectPtr refers to None, so default construction and moves need
+    // neither the GIL nor an allocation.
     std::shared_ptr<object> _objectPtr;
 };
 

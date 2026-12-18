@@ -591,6 +591,8 @@ class TestPython(unittest.TestCase):
         self.assertEqual('b', Tf._RoundTripWrapperIndexTest(['a','b'], 1))
         self.assertEqual(4, Tf._RoundTripWrapperIndexTest([1,2,3,4], -1))
 
+        self.assertEqual([], Tf._TestPyObjWrapper())
+
     def test_TfMakePyConstructorWithVarArgs(self):
         with self.assertRaisesRegex(TypeError, "__init__\(bool, \.\.\.\)"):
             Tf._ClassWithVarArgInit()
