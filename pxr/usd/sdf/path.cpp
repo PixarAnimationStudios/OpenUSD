@@ -580,6 +580,28 @@ SdfPath::HasPrefix(const SdfPath &prefix) const
 }
 
 SdfPath
+SdfPath::GetAncestor(size_t n) const
+{
+    if (n == 0) {
+        return *this;
+    }
+    if (n > GetPathElementCount()) {
+        return SdfPath();
+    }
+    // Walk the property part first, then the prim part, as GetPrefixes() does.
+    // No need to check 'prim' in the loop since we range-checked above.
+    Sdf_PathNode const *prim = _primPart.get();
+    Sdf_PathNode const *prop = _propPart.get();
+    for (; prop && n; --n) {
+        prop = prop->GetParentNode();
+    }
+    for (; n; --n) {
+        prim = prim->GetParentNode();
+    }
+    return SdfPath(prim, prop);
+}
+
+SdfPath
 SdfPath::GetParentPath() const {
     if (IsEmpty()) {
         return *this;
