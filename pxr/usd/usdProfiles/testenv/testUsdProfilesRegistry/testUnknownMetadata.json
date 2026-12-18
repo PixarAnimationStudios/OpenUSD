@@ -1,0 +1,26 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD",
+                            "unknownCapabilityKey": true
+                        }
+                    },
+                    "UnknownGroups": {
+                        "Foundation": {"label": "Foundation", "order": 1}
+                    },
+                    "UnknownSection": {
+                        "anything": "goes"
+                    }
+                },
+                "UnknownInfoKey": [1, 2, 3]
+            },
+            "Name": "TestUnknownMetadata",
+            "Type": "resource"
+        }
+    ]
+}

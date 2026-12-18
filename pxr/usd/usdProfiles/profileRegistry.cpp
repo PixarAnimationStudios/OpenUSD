@@ -23,8 +23,10 @@
 #include "pxr/base/trace/trace.h"
 #include "pxr/base/vt/value.h"
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -202,10 +204,10 @@ bool UsdProfileRegistry::_CapabilityGraph::ValidateAcyclic(
         if (incomingDegree.find(id) == incomingDegree.end()) {
             incomingDegree[id] = 0;
         }
-        
+
         // record the predecessor count for this node
         incomingDegree[id] = static_cast<int>(edges.size());
-        
+
         for (const auto& edge : edges) {
             dependents[edge.name].push_back(id);
             // Ensure the predecessor is also tracked in incomingDegree
@@ -251,6 +253,7 @@ bool UsdProfileRegistry::_CapabilityGraph::ValidateAcyclic(
                     cycleNodes.push_back(id.GetString());
                 }
             }
+            std::sort(cycleNodes.begin(), cycleNodes.end());
             errors->push_back(TfStringPrintf(
                 "Graph contains a cycle involving nodes: %s",
                 TfStringJoin(cycleNodes, ", ").c_str()));
@@ -302,8 +305,10 @@ bool UsdProfileRegistry::_CapabilityGraph::ValidateVersionSuffixes(
     return valid;
 }
 
-/// Validate that the graph has exactly one root (a node with no predecessors)
-/// and that it is named "usd". Skipped for empty graphs.
+/// Validate that the graph contains a root node named "usd". Other, disjunct
+/// roots are allowed. A repeated root name never reaches the graph:
+/// AddCapability keeps the first definition and warns about the rest, as for
+/// any duplicate capability. Skipped for empty graphs.
 /// Returns true if valid (or empty), false otherwise.
 bool UsdProfileRegistry::_CapabilityGraph::ValidateRoot(
                     std::vector<std::string>* errors) const
@@ -312,36 +317,27 @@ bool UsdProfileRegistry::_CapabilityGraph::ValidateRoot(
         return true;
     }
 
-    std::vector<TfToken> roots;
+    // Sorted, so the error message is deterministic.
+    std::set<TfToken> roots;
     for (const auto& [id, edges] : incomingEdgeMap) {
         if (edges.empty()) {
-            roots.push_back(id);
+            roots.insert(id);
         }
     }
 
     static const TfToken usdRoot("usd");
-
-    if (roots.size() != 1) {
+    if (roots.count(usdRoot) != 1) {
         if (errors) {
             std::vector<std::string> rootNames;
             for (const TfToken& r : roots) {
                 rootNames.push_back(r.GetString());
             }
             errors->push_back(TfStringPrintf(
-                "Graph must have exactly one root node named 'usd', "
+                "Graph must contain a root node named 'usd', "
                 "but found %zu root(s): %s",
                 roots.size(),
                 roots.empty() ? "(none)" :
                     TfStringJoin(rootNames, ", ").c_str()));
-        }
-        return false;
-    }
-
-    if (roots[0] != usdRoot) {
-        if (errors) {
-            errors->push_back(TfStringPrintf(
-                "Graph root must be named 'usd', but found '%s'",
-                roots[0].GetText()));
         }
         return false;
     }
@@ -429,15 +425,27 @@ UsdProfileRegistry::_CapabilityGraph::DepthFirstSearch(
 
 std::set<UsdProfileRegistry::CapabilityResult>
 UsdProfileRegistry::_CapabilityGraph::GetPredecessors(const TfToken& cap) const {
-    std::set<UsdProfileRegistry::CapabilityResult> result;
+    // Collapse duplicate edges for the same predecessor. A valid and a
+    // deprecated edge to the same node are a DeprecationConflict, matching
+    // HasPredecessor's path semantics.
+    std::map<TfToken, UsdProfileRegistry::QueryStatus> statuses;
     auto it = incomingEdgeMap.find(cap);
     if (it != incomingEdgeMap.end()) {
         for (const auto& edge : it->second) {
             UsdProfileRegistry::QueryStatus status = edge.deprecated
                 ? UsdProfileRegistry::QueryStatus::Deprecated
                 : UsdProfileRegistry::QueryStatus::ValidPath;
-            result.insert({edge.name, status});
+            auto [sit, inserted] = statuses.emplace(edge.name, status);
+            if (!inserted && sit->second != status) {
+                sit->second =
+                    UsdProfileRegistry::QueryStatus::DeprecationConflict;
+            }
         }
+    }
+
+    std::set<UsdProfileRegistry::CapabilityResult> result;
+    for (const auto& [name, status] : statuses) {
+        result.insert({name, status});
     }
     return result;
 }
@@ -892,18 +900,6 @@ UsdProfileRegistry::GetAllProfiles()
     return instance._capabilityGraph->GetAllProfiles();
 }
 
-// Helper function to make reading from dictionaries easier
-static bool
-_GetKey(const JsObject &dict, const std::string &key, JsObject *value)
-{
-    JsObject::const_iterator i = dict.find(key);
-    if (i != dict.end() && i->second.IsObject()) {
-        *value = i->second.GetJsObject();
-        return true;
-    }
-    return false;
-}
-
 // Helper function to read a string from a dictionary
 static std::string
 _GetStringFromDict(const JsObject &dict, const std::string &key, 
@@ -916,94 +912,198 @@ _GetStringFromDict(const JsObject &dict, const std::string &key,
     return defaultValue;
 }
 
+// Read the presentation string \p key from capability \p capId's object.
+// A missing key returns \p defaultValue; a wrong-typed one warns and returns
+// \p defaultValue.
+static std::string
+_ReadPresentationString(const JsObject& capObj, const TfToken& capId,
+                        const TfToken& key, const std::string& defaultValue)
+{
+    auto it = capObj.find(key);
+    if (it == capObj.end()) {
+        return defaultValue;
+    }
+    if (!it->second.IsString()) {
+        TF_WARN("Expected string for %s on capability '%s' - using default",
+                key.GetText(), capId.GetText());
+        return defaultValue;
+    }
+    return it->second.GetString();
+}
+
 bool
-UsdProfileRegistry::_LoadCapabilitiesFromProfileData(
+UsdProfileRegistry::_MergeProfileData(
     const JsObject& profileData)
 {
-    // --- Merge styles ---
+    bool valid = true;
 
-    JsObject stylesData;
-    if (_GetKey(profileData, _tokens->CapabilityStylesKey, &stylesData)) {
-        for (const auto& stylePair : stylesData) {
-            _capabilityStyles[TfToken(stylePair.first)] = stylePair.second.GetString();
+    // --- Styles ---
+
+    auto stylesIt = profileData.find(_tokens->CapabilityStylesKey);
+    if (stylesIt != profileData.end()) {
+        if (!stylesIt->second.IsObject()) {
+            TF_RUNTIME_ERROR("Expected object for 'CapabilityStyles'");
+            valid = false;
+        } else {
+            const JsObject& stylesData = stylesIt->second.GetJsObject();
+            for (const auto& stylePair : stylesData) {
+                const TfToken style(stylePair.first);
+                if (!stylePair.second.IsString()) {
+                    TF_WARN("Expected string for capability style '%s' - "
+                            "ignoring", style.GetText());
+                    continue;
+                }
+                const std::string value = stylePair.second.GetString();
+                const auto [it, inserted] =
+                    _capabilityStyles.emplace(style, value);
+                if (!inserted && it->second != value) {
+                    TF_WARN("Duplicate capability style '%s' - keeping the "
+                            "first definition", style.GetText());
+                }
+            }
         }
     }
 
     // --- Build capability graph ---
 
-    JsObject capsData;
-    if (!_GetKey(profileData, _tokens->CapabilitiesKey, &capsData)) {
+    auto capsIt = profileData.find(_tokens->CapabilitiesKey);
+    if (capsIt == profileData.end()) {
         // No Capabilities section is valid (e.g., plugin only has styles)
-        return true;
+        return valid;
+    }
+    if (!capsIt->second.IsObject()) {
+        TF_RUNTIME_ERROR("Expected object for 'Capabilities'");
+        return false;
     }
 
+    const JsObject& capsData = capsIt->second.GetJsObject();
     for (const auto& capPair : capsData) {
-        TfToken capId(capPair.first);
+        const TfToken capId(capPair.first);
 
         if (!capPair.second.IsObject()) {
-            TF_WARN("Expected object for capability '%s'",
+            TF_RUNTIME_ERROR("Expected object for capability '%s'",
                      capId.GetText());
+            valid = false;
             continue;
         }
 
         const JsObject& capObj = capPair.second.GetJsObject();
+        bool capValid = true;
 
         // Extract predecessors (incoming edges)
         // Supports hybrid format: string or object with deprecation
         std::vector<_CapabilityGraph::Edge> incomingEdges;
         auto predIt = capObj.find(_tokens->PredecessorsKey);
-        if (predIt != capObj.end() && predIt->second.IsArray()) {
-            const JsArray& predArray = predIt->second.GetJsArray();
-            for (const JsValue& predValue : predArray) {
-                _CapabilityGraph::Edge edge;
-                edge.deprecated = false;
+        if (predIt != capObj.end()) {
+            if (!predIt->second.IsArray()) {
+                TF_RUNTIME_ERROR(
+                    "Expected array for 'predecessors' on capability '%s'",
+                    capId.GetText());
+                capValid = false;
+            } else {
+                const JsArray& predArray = predIt->second.GetJsArray();
+                for (const JsValue& predValue : predArray) {
+                    _CapabilityGraph::Edge edge;
+                    edge.deprecated = false;
 
-                if (predValue.IsString()) {
-                    edge.name = TfToken(predValue.GetString());
-                }
-                else if (predValue.IsObject()) {
-                    const JsObject& predObj =
-                        predValue.GetJsObject();
+                    if (predValue.IsString()) {
+                        edge.name = TfToken(predValue.GetString());
+                    }
+                    else if (predValue.IsObject()) {
+                        const JsObject& predObj =
+                            predValue.GetJsObject();
 
-                    auto nameIt = predObj.find("name");
-                    if (nameIt != predObj.end()
-                            && nameIt->second.IsString()) {
-                        edge.name =
-                            TfToken(nameIt->second.GetString());
-                    } else {
-                        TF_WARN("Predecessor object missing 'name'"
-                                 " for capability '%s'",
-                                 capPair.first.c_str());
-                        continue;
+                        auto nameIt = predObj.find("name");
+                        if (nameIt == predObj.end()
+                                || !nameIt->second.IsString()) {
+                            TF_RUNTIME_ERROR(
+                                "Predecessor object missing string 'name' "
+                                "for capability '%s'", capId.GetText());
+                            capValid = false;
+                            break;
+                        }
+                        edge.name = TfToken(nameIt->second.GetString());
+
+                        auto deprecatedIt = predObj.find("deprecated");
+                        if (deprecatedIt != predObj.end()) {
+                            if (!deprecatedIt->second.IsBool()) {
+                                TF_RUNTIME_ERROR(
+                                    "Expected bool for 'deprecated' on "
+                                    "predecessor of capability '%s'",
+                                    capId.GetText());
+                                capValid = false;
+                                break;
+                            }
+                            edge.deprecated =
+                                deprecatedIt->second.GetBool();
+                        }
+                    }
+                    else {
+                        TF_RUNTIME_ERROR(
+                            "Invalid predecessor format for capability '%s'",
+                            capId.GetText());
+                        capValid = false;
+                        break;
                     }
 
-                    auto deprecatedIt = predObj.find("deprecated");
-                    if (deprecatedIt != predObj.end() && deprecatedIt->second.IsBool()) {
-                        edge.deprecated = deprecatedIt->second.GetBool();
+                    // Canonicalize duplicate predecessor entries.
+                    bool duplicate = false;
+                    for (const auto& existing : incomingEdges) {
+                        if (existing.name != edge.name) {
+                            continue;
+                        }
+                        if (existing.deprecated != edge.deprecated) {
+                            TF_WARN("Conflicting duplicate predecessor '%s' "
+                                    "on capability '%s' - reporting "
+                                    "DeprecationConflict",
+                                    edge.name.GetText(), capId.GetText());
+                            // Keep both so queries can report the conflict.
+                        } else {
+                            TF_WARN("Duplicate predecessor '%s' on capability "
+                                    "'%s' - ignoring duplicate",
+                                    edge.name.GetText(), capId.GetText());
+                            duplicate = true;
+                        }
+                        break;
+                    }
+                    if (!duplicate) {
+                        incomingEdges.push_back(std::move(edge));
                     }
                 }
-                else {
-                    TF_WARN("Invalid predecessor format for "
-                             "capability '%s'",
-                             capPair.first.c_str());
-                    continue;
-                }
-
-                incomingEdges.push_back(std::move(edge));
             }
         }
 
-        // Extract metadata fields
-        std::string docstring = _GetStringFromDict(capObj, _tokens->DocstringKey);
-        std::string displayName = _GetStringFromDict(capObj, _tokens->NameKey, 
-                                                     capId.GetString());
-        TfToken style(_GetStringFromDict(capObj, _tokens->StyleKey));
-        TfToken subgraph(_GetStringFromDict(capObj, _tokens->SubgraphKey));
+        if (!capValid) {
+            valid = false;
+            continue;
+        }
+
+        // Presentation metadata: a wrong type degrades to the default.
+        const std::string docstring = _ReadPresentationString(
+            capObj, capId, _tokens->DocstringKey, "");
+        const std::string displayName = _ReadPresentationString(
+            capObj, capId, _tokens->NameKey, capId.GetString());
+        const TfToken style(_ReadPresentationString(
+            capObj, capId, _tokens->StyleKey, ""));
+        const TfToken subgraph(_ReadPresentationString(
+            capObj, capId, _tokens->SubgraphKey, ""));
 
         bool isProfile = false;
         auto isProfileIt = capObj.find(_tokens->IsProfileKey);
-        if (isProfileIt != capObj.end() && isProfileIt->second.IsBool()) {
-            isProfile = isProfileIt->second.GetBool();
+        if (isProfileIt != capObj.end()) {
+            if (!isProfileIt->second.IsBool()) {
+                TF_RUNTIME_ERROR(
+                    "Expected bool for 'isProfile' on capability '%s'",
+                    capId.GetText());
+                capValid = false;
+            } else {
+                isProfile = isProfileIt->second.GetBool();
+            }
+        }
+
+        if (!capValid) {
+            valid = false;
+            continue;
         }
 
         Capability cap(capId, TfToken(displayName), docstring,
@@ -1014,56 +1114,106 @@ UsdProfileRegistry::_LoadCapabilitiesFromProfileData(
         _capabilityGraph->AddCapability(capId, incomingEdges, cap);
     }
 
+    return valid;
+}
+
+struct UsdProfileRegistry::_ProfilesSource {
+    std::string pluginName;
+    std::string pluginPath;
+    JsValue profiles;
+};
+
+bool
+UsdProfileRegistry::_LoadProfiles(
+    std::vector<_ProfilesSource>* sources,
+    std::vector<std::string>* errors)
+{
+    // Merge in plugin-name order, so duplicate capability/style precedence
+    // does not depend on discovery order. The path only breaks ties between
+    // same-name plugins; the stable sort keeps the given order after that.
+    std::stable_sort(sources->begin(), sources->end(),
+                     [](const _ProfilesSource& a, const _ProfilesSource& b) {
+                         if (a.pluginName != b.pluginName) {
+                             return a.pluginName < b.pluginName;
+                         }
+                         return a.pluginPath < b.pluginPath;
+                     });
+
+    // Merge every plugin and validate the result even after an error, so
+    // one load reports as many problems as possible.
+    for (const _ProfilesSource& source : *sources) {
+        if (!source.profiles.IsObject()) {
+            errors->push_back(TfStringPrintf(
+                "Expected object for 'Profiles' in plugin '%s' (%s)",
+                source.pluginName.c_str(), source.pluginPath.c_str()));
+            continue;
+        }
+
+        TfDiagnosticTrap trap;
+        const bool merged = _MergeProfileData(source.profiles.GetJsObject());
+        const bool hasErrors = !merged || trap.HasErrors();
+        if (trap.IsClean() && !hasErrors) {
+            continue;
+        }
+
+        std::vector<std::string> msgs;
+        trap.ForEach([&](TfDiagnosticBase const& d) {
+            msgs.push_back(d.GetCommentary());
+        });
+        trap.Clear();
+        const std::string msg = TfStringPrintf(
+            "Problems loading Profiles data from plugin '%s' (%s): %s",
+            source.pluginName.c_str(), source.pluginPath.c_str(),
+            TfStringJoin(msgs, "; ").c_str());
+        if (hasErrors) {
+            errors->push_back(msg);
+        } else {
+            TF_WARN("%s", msg.c_str());
+        }
+    }
+
+    // Validate the graph.
+    std::vector<std::string> validationErrors;
+    _capabilityGraph->ValidateEdges(&validationErrors);
+    _capabilityGraph->ValidateAcyclic(&validationErrors);
+    _capabilityGraph->ValidateRoot(&validationErrors);
+    _capabilityGraph->ValidateVersionSuffixes(&validationErrors);
+    std::sort(validationErrors.begin(), validationErrors.end());
+    errors->insert(errors->end(),
+                   validationErrors.begin(), validationErrors.end());
+
+    // Any error leaves the registry empty.
+    if (!errors->empty()) {
+        _capabilityGraph->Clear();
+        _capabilityStyles.clear();
+        return false;
+    }
     return true;
 }
 
 void
 UsdProfileRegistry::_RegisterFromPlugins()
 {
-    // Following the KindRegistry pattern: iterate all plugins,
-    // performing three logical passes:
-    //   Pass 1+2 - Collect styles/groups and build graph (via shared helper)
-    //   Pass 3   - Validate the graph (acyclic, edges resolve)
+    TRACE_SCOPE("UsdProfileRegistry::_RegisterFromPlugins");
 
-    const PlugPluginPtrVector& plugins =
-        PlugRegistry::GetInstance().GetAllPlugins();
-
-    for (auto plug : plugins) {
-        const JsObject& plug_metadata = plug->GetMetadata();
-
-        JsObject profileData;
-        if (!_GetKey(plug_metadata, _tokens->PluginProfilesKey, &profileData)) {
-            continue;
-        }
-
-        TfDiagnosticTrap trap;
-        _LoadCapabilitiesFromProfileData(profileData);
-
-        if (!trap.IsClean()) {
-            std::vector<std::string> msgs;
-            trap.ForEach([&](TfDiagnosticBase const& d) {
-                msgs.push_back(d.GetCommentary());
-            });
-            trap.Clear();
-            TF_WARN("Problems loading Profiles data from plugin '%s' "
-                    "(%s): %s",
-                    plug->GetName().c_str(),
-                    plug->GetPath().c_str(),
-                    TfStringJoin(msgs, "; ").c_str());
+    std::vector<_ProfilesSource> sources;
+    for (const PlugPluginPtr& plug :
+             PlugRegistry::GetInstance().GetAllPlugins()) {
+        const JsObject& metadata = plug->GetMetadata();
+        auto profilesIt = metadata.find(_tokens->PluginProfilesKey);
+        if (profilesIt != metadata.end()) {
+            sources.push_back(
+                {plug->GetName(), plug->GetPath(), profilesIt->second});
         }
     }
 
-    // --- Pass 3: Validate the graph ---
-
     std::vector<std::string> errors;
-
-    _capabilityGraph->ValidateEdges(&errors);
-    _capabilityGraph->ValidateAcyclic(&errors);
-    _capabilityGraph->ValidateRoot(&errors);
-    _capabilityGraph->ValidateVersionSuffixes(&errors);
-
-    for (const std::string& err : errors) {
-        TF_WARN("%s", err.c_str());
+    if (!_LoadProfiles(&sources, &errors)) {
+        for (const std::string& err : errors) {
+            TF_RUNTIME_ERROR("%s", err.c_str());
+        }
+        TF_RUNTIME_ERROR("Profiles metadata has errors; the capability "
+                         "registry is empty");
     }
 }
 
@@ -1077,105 +1227,98 @@ public:
 
     static bool LoadFromFile(const std::string& filePath,
                              std::vector<std::string>* errors) {
-    // Open and parse the JSON file
-    std::ifstream ifs(filePath);
-    if (!ifs.is_open()) {
-        if (errors) {
-            errors->push_back(
-                TfStringPrintf("Failed to open file: %s", filePath.c_str()));
-        }
-        return false;
-    }
+        // Clear existing state. Every failure below, including an unreadable
+        // file, leaves the registry empty.
+        Clear();
 
-    JsParseError parseError;
-    JsValue root = JsParseStream(ifs, &parseError);
-    if (root.IsNull()) {
-        if (errors) {
-            errors->push_back(
-                TfStringPrintf("JSON parse error in '%s' at line %d col %d: %s",
-                    filePath.c_str(),
-                    parseError.line, parseError.column,
-                    parseError.reason.c_str()));
+        // Open and parse the JSON file
+        std::ifstream ifs(filePath);
+        if (!ifs.is_open()) {
+            if (errors) {
+                errors->push_back(
+                    TfStringPrintf("Failed to open file: %s", filePath.c_str()));
+            }
+            return false;
         }
-        return false;
-    }
 
-    if (!root.IsObject()) {
-        if (errors) {
-            errors->push_back(
-                TfStringPrintf("Expected JSON object at root of '%s'",
+        JsParseError parseError;
+        JsValue root = JsParseStream(ifs, &parseError);
+        if (root.IsNull()) {
+            if (errors) {
+                errors->push_back(
+                    TfStringPrintf("JSON parse error in '%s' at line %d col %d: %s",
+                        filePath.c_str(),
+                        parseError.line, parseError.column,
+                        parseError.reason.c_str()));
+            }
+            return false;
+        }
+
+        if (!root.IsObject()) {
+            if (errors) {
+                errors->push_back(
+                    TfStringPrintf("Expected JSON object at root of '%s'",
+                        filePath.c_str()));
+            }
+            return false;
+        }
+
+        const JsObject& rootObj = root.GetJsObject();
+
+        // Unwrap canonical plugInfo.json format:
+        //   { "Plugins": [{ "Info": { "Profiles": {...} }, ... }, ...] }
+        // Iterate each plugin entry, extract its Info dict, and look for Profiles.
+        UsdProfileRegistry& instance = UsdProfileRegistry::GetInstance();
+
+        auto pluginsIt = rootObj.find("Plugins");
+        if (pluginsIt == rootObj.end() || !pluginsIt->second.IsArray()) {
+            if (errors) {
+                errors->push_back(TfStringPrintf(
+                    "Expected 'Plugins' array at root of '%s'",
                     filePath.c_str()));
+            }
+            return false;
         }
-        return false;
-    }
 
-    const JsObject& rootObj = root.GetJsObject();
+        // Each plugin entry stands in for one plugin found by Plug. The file
+        // is the path of every plugin it lists; _LoadProfiles keeps their
+        // array order after sorting by name.
+        std::vector<std::string> loadErrors;
+        std::vector<UsdProfileRegistry::_ProfilesSource> sources;
+        for (const JsValue& pluginValue : pluginsIt->second.GetJsArray()) {
+            if (!pluginValue.IsObject()) {
+                loadErrors.push_back("Expected object for a Plugins entry");
+                continue;
+            }
+            const JsObject& pluginObj = pluginValue.GetJsObject();
+            const std::string pluginName =
+                _GetStringFromDict(pluginObj, "Name");
 
-    // Clear existing state
-    Clear();
+            auto infoIt = pluginObj.find("Info");
+            if (infoIt == pluginObj.end()) {
+                continue;
+            }
+            if (!infoIt->second.IsObject()) {
+                loadErrors.push_back(TfStringPrintf(
+                    "Expected object for 'Info' in plugin '%s'",
+                    pluginName.c_str()));
+                continue;
+            }
+            const JsObject& infoDict = infoIt->second.GetJsObject();
 
-    // Unwrap canonical plugInfo.json format:
-    //   { "Plugins": [{ "Info": { "Profiles": {...} }, ... }, ...] }
-    // Iterate each plugin entry, extract its Info dict, and look for Profiles.
-    UsdProfileRegistry& instance = UsdProfileRegistry::GetInstance();
+            auto profilesIt = infoDict.find(_tokens->PluginProfilesKey);
+            if (profilesIt != infoDict.end()) {
+                sources.push_back({pluginName, filePath, profilesIt->second});
+            }
+        }
 
-    auto pluginsIt = rootObj.find("Plugins");
-    if (pluginsIt == rootObj.end() || !pluginsIt->second.IsArray()) {
+        const bool valid = instance._LoadProfiles(&sources, &loadErrors);
         if (errors) {
-            errors->push_back(TfStringPrintf(
-                "Expected 'Plugins' array at root of '%s'",
-                filePath.c_str()));
+            errors->insert(errors->end(),
+                           loadErrors.begin(), loadErrors.end());
         }
-        return false;
+        return valid;
     }
-
-    const JsArray& plugins = pluginsIt->second.GetJsArray();
-    for (const JsValue& pluginValue : plugins) {
-        if (!pluginValue.IsObject()) {
-            continue;
-        }
-        const JsObject& pluginObj = pluginValue.GetJsObject();
-
-        // Extract "Info" dict (same level as GetMetadata() returns)
-        JsObject infoDict;
-        if (!_GetKey(pluginObj, "Info", &infoDict)) {
-            continue;
-        }
-
-        // Look for "Profiles" inside Info
-        JsObject profileData;
-        if (!_GetKey(infoDict, _tokens->PluginProfilesKey, &profileData)) {
-            continue;
-        }
-
-        instance._LoadCapabilitiesFromProfileData(profileData);
-    }
-
-    // Validate the graph
-    bool valid = true;
-
-    std::vector<std::string> validationErrors;
-    if (!instance._capabilityGraph->ValidateEdges(&validationErrors)) {
-        valid = false;
-    }
-    if (!instance._capabilityGraph->ValidateAcyclic(&validationErrors)) {
-        valid = false;
-    }
-    if (!instance._capabilityGraph->ValidateRoot(&validationErrors)) {
-        valid = false;
-    }
-    if (!instance._capabilityGraph->ValidateVersionSuffixes(
-            &validationErrors)) {
-        valid = false;
-    }
-
-    if (errors) {
-        errors->insert(errors->end(),
-            validationErrors.begin(), validationErrors.end());
-    }
-
-    return valid;
-}
 };
 
 USDPROFILES_API void

@@ -1,0 +1,70 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "dup.cap": {
+                            "predecessors": ["usd"],
+                            "docstring": "Duplicate capability from lowerPlugin",
+                            "name": "Dup From lower",
+                            "style": "shared"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "shared": "lower"
+                    }
+                }
+            },
+            "Name": "lowerPlugin",
+            "Type": "resource"
+        },
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "dup.cap": {
+                            "predecessors": ["usd"],
+                            "docstring": "Duplicate capability from plugin Z",
+                            "name": "Dup From Z",
+                            "style": "zstyle"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "same": "fill:#ffffff,stroke:#000000",
+                        "shared": "z",
+                        "zstyle": "fill:#eeeeee,stroke:#111111"
+                    }
+                }
+            },
+            "Name": "TestPluginZ",
+            "Type": "resource"
+        },
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD",
+                            "style": "astyle"
+                        },
+                        "dup.cap": {
+                            "predecessors": ["usd"],
+                            "docstring": "Duplicate capability from plugin A",
+                            "name": "Dup From A",
+                            "style": "astyle"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "astyle": "fill:#cccccc,stroke:#222222",
+                        "same": "fill:#ffffff,stroke:#000000",
+                        "shared": "a"
+                    }
+                }
+            },
+            "Name": "TestPluginA",
+            "Type": "resource"
+        }
+    ]
+}

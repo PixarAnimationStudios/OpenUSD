@@ -11,8 +11,10 @@
 #include "pxr/usd/usd/stage.h"
 #include "pxr/usd/sdf/path.h"
 #include "pxr/base/tf/diagnostic.h"
+#include "pxr/base/tf/diagnosticTrap.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/vt/array.h"
+#include "pxr/base/vt/dictionary.h"
 
 #include <cstdio>
 #include <string>
@@ -29,6 +31,17 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 using CR = UsdProfileRegistry::CapabilityResult;
 using QS = UsdProfileRegistry::QueryStatus;
+
+// Load a test fixture, dismissing any diagnostics the loader posts. Tests
+// check the returned errors instead. Output will show only failing TF_AXIOMS.
+static bool
+_LoadFixture(const std::string& filePath, std::vector<std::string>* errors)
+{
+    TfDiagnosticTrap trap;
+    const bool ok = Usd_ProfilesRegistryTestLoadFromFile(filePath, errors);
+    trap.Clear();
+    return ok;
+}
 
 static bool
 _ResultContains(const std::set<CR>& v, const TfToken& t)
@@ -60,7 +73,7 @@ static void
 TestIsProfile()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testIsProfile.json", &errors);
+    bool ok = _LoadFixture("testIsProfile.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -101,8 +114,7 @@ static void
 TestCoversCapabilities()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testProfileVersions.json", &errors);
+    bool ok = _LoadFixture("testProfileVersions.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -209,8 +221,7 @@ static void
 TestDeprecationPerspective()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testProfileVersions.json", &errors);
+    bool ok = _LoadFixture("testProfileVersions.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -240,8 +251,7 @@ static void
 TestIsCompatibleWith()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testProfileVersions.json", &errors);
+    bool ok = _LoadFixture("testProfileVersions.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -294,6 +304,143 @@ TestIsCompatibleWith()
 }
 
 //----------------------------------------------------------------------------
+// TestValidationSeverity
+//
+// Structural/type errors fail the loader; presentation metadata degrades to
+// defaults with warnings; unknown metadata is ignored.
+//----------------------------------------------------------------------------
+
+static bool
+_LoadWithDiagnostics(const char* file,
+                     std::vector<std::string>* errors,
+                     std::vector<std::string>* warnings)
+{
+    TfDiagnosticTrap trap;
+    const bool ok = Usd_ProfilesRegistryTestLoadFromFile(file, errors);
+    if (warnings) {
+        trap.ForEach([&](TfDiagnosticBase const& d) {
+            warnings->push_back(d.GetCommentary());
+        });
+    }
+    trap.Clear();
+    return ok;
+}
+
+static bool
+_DiagnosticsContain(const std::vector<std::string>& diags,
+                    const std::string& needle)
+{
+    for (const std::string& d : diags) {
+        if (d.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+TestValidationSeverity()
+{
+    const auto expectFail = [](const char* file, const char* expected) {
+        std::vector<std::string> errors;
+        std::vector<std::string> warnings;
+        const bool ok = _LoadWithDiagnostics(file, &errors, &warnings);
+        TF_AXIOM(!ok);
+        TF_AXIOM(!errors.empty());
+        TF_AXIOM(_DiagnosticsContain(errors, expected));
+        // A failed load produces no graph.
+        TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
+        TF_AXIOM(UsdProfileRegistry::GetCapabilityStyles().empty());
+    };
+
+    // Match the specific messages: every per-plugin error starts with
+    // "Problems loading Profiles data", so "Profiles" alone matches anything.
+    expectFail("testInvalidProfilesType.json",
+               "Expected object for 'Profiles'");
+    expectFail("testInvalidCapabilitiesType.json",
+               "Expected object for 'Capabilities'");
+    expectFail("testInvalidStylesType.json",
+               "Expected object for 'CapabilityStyles'");
+    expectFail("testInvalidCapabilityEntry.json",
+               "Expected object for capability");
+    expectFail("testInvalidPredecessorsType.json",
+               "Expected array for 'predecessors'");
+    expectFail("testInvalidPredecessorEntry.json",
+               "Invalid predecessor format");
+    expectFail("testInvalidPredecessorEntry.json",
+               "Predecessor object missing string 'name'");
+    expectFail("testInvalidFlagTypes.json", "Expected bool for 'isProfile'");
+    expectFail("testInvalidFlagTypes.json", "Expected bool for 'deprecated'");
+
+    // Presentation fields and non-string style values warn and use defaults.
+    {
+        std::vector<std::string> errors;
+        std::vector<std::string> warnings;
+        const bool ok =
+            _LoadWithDiagnostics("testPresentationWarnings.json",
+                                 &errors, &warnings);
+        TF_AXIOM(ok);
+        TF_AXIOM(errors.empty());
+        TF_AXIOM(!warnings.empty());
+        TF_AXIOM(_DiagnosticsContain(warnings, "Expected string for"));
+
+        VtDictionary md =
+            UsdProfileRegistry::GetCapabilityMetadata(TfToken("warn.cap"));
+        TF_AXIOM(md.count("name"));
+        TF_AXIOM(md["name"].Get<std::string>() == "warn.cap");
+        TF_AXIOM(UsdProfileRegistry::GetStyleForCapability(TfToken("warn.cap"))
+                 .IsEmpty());
+        TF_AXIOM(
+            UsdProfileRegistry::GetCapabilityStyles().count(
+                TfToken("badstyle")) == 0);
+    }
+
+    // Unknown keys are ignored without warnings.
+    {
+        std::vector<std::string> errors;
+        std::vector<std::string> warnings;
+        const bool ok =
+            _LoadWithDiagnostics("testUnknownMetadata.json",
+                                 &errors, &warnings);
+        TF_AXIOM(ok);
+        TF_AXIOM(errors.empty());
+        TF_AXIOM(warnings.empty());
+    }
+
+    // Duplicate capability/style/edge conflicts warn but load deterministically.
+    {
+        std::vector<std::string> errors;
+        std::vector<std::string> warnings;
+        const bool ok =
+            _LoadWithDiagnostics("testDuplicateWarnings.json",
+                                 &errors, &warnings);
+        TF_AXIOM(ok);
+        TF_AXIOM(errors.empty());
+        TF_AXIOM(_DiagnosticsContain(warnings, "Duplicate capability"));
+        TF_AXIOM(_DiagnosticsContain(warnings, "Duplicate capability style"));
+        TF_AXIOM(_DiagnosticsContain(
+            warnings, "Conflicting duplicate predecessor"));
+
+        VtDictionary md =
+            UsdProfileRegistry::GetCapabilityMetadata(TfToken("dup.cap"));
+        TF_AXIOM(md.count("name"));
+        TF_AXIOM(md["name"].Get<std::string>() == "Dup A");
+
+        const auto styles = UsdProfileRegistry::GetCapabilityStyles();
+        TF_AXIOM(styles.count(TfToken("shared")));
+        TF_AXIOM(styles.at(TfToken("shared")) == "a");
+
+        const auto preds =
+            UsdProfileRegistry::GetPredecessors(TfToken("dup.cap"));
+        TF_AXIOM(preds.size() == 1);
+        TF_AXIOM(preds.begin()->capability == TfToken("usd"));
+        TF_AXIOM(preds.begin()->status == QS::DeprecationConflict);
+    }
+
+    printf("  TestValidationSeverity passed\n");
+}
+
+//----------------------------------------------------------------------------
 // main
 //----------------------------------------------------------------------------
 
@@ -313,6 +460,9 @@ main(int argc, char* argv[])
 
     Usd_ProfilesRegistryTestClear();
     TestIsCompatibleWith();
+
+    Usd_ProfilesRegistryTestClear();
+    TestValidationSeverity();
 
     Usd_ProfilesRegistryTestClear();
     printf("All tests passed\n");

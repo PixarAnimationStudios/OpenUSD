@@ -64,6 +64,50 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// Every query in this class follows these rules. To see which version the
 /// registry will use for a capability, call \c ResolveCapability.
 ///
+/// \section profile_loading Loading and Errors
+///
+/// The registry reads the \c Profiles metadata of every plugin the first
+/// time it is used, in plugin-name order. It reports each of these problems
+/// with \c TF_RUNTIME_ERROR:
+///
+/// - A plugin's \c Profiles value is not an object.
+/// - A plugin's \c Profiles data is malformed. All of one plugin's problems
+///   are reported in a single error that names the plugin and its path:
+///   - \c CapabilityStyles is not an object. None of its styles are loaded.
+///   - \c Capabilities is not an object. None of its capabilities are
+///     loaded.
+///   - A capability entry is not an object. That entry is skipped.
+///   - A capability's \c predecessors is not an array, or one of its
+///     entries is neither a string nor an object with a string \c name.
+///     That capability is rejected.
+///   - A predecessor's \c deprecated or a capability's \c isProfile is not
+///     a bool. That capability is rejected.
+/// - The merged graph is invalid: a predecessor names an unregistered
+///   capability, the graph has a cycle, no root is named \c usd, or a
+///   capability is registered with a \c _v0 suffix. Each problem is a
+///   separate error.
+///
+/// Loading continues after an error, so that one load reports every problem.
+/// If there was any error, a final error says that the registry is empty,
+/// and the registry is left with no capabilities and no styles.
+///
+/// Problems that leave the data usable are reported with \c TF_WARN
+/// instead, one warning per plugin, and don't empty the registry:
+///
+/// - A capability id is defined more than once. The first definition in
+///   plugin-name order (then path) is kept whole, and the others are ignored.
+/// - A \c CapabilityStyles key is defined again with a different value. Styles
+///   from all plugins merge into one map key by key; the first value is kept.
+///   A repeat with the same value is accepted silently.
+/// - A predecessor entry is repeated on one capability. An identical repeat
+///   is dropped. One that differs only in \c deprecated is kept, so queries
+///   report \c DeprecationConflict.
+/// - A capability's \c name, \c docstring, \c style or \c subgraph is not
+///   a string. The default is used.
+/// - A \c CapabilityStyles value is not a string. That style is ignored.
+///
+/// Unknown keys are ignored.
+///
 /// \section profile_threadsafety UsdProfileRegistry Threadsafety
 ///
 /// UsdProfileRegistry serves performance-critical clients that operate under the
@@ -133,8 +177,10 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     /// For example, \c usd.physics returns the predecessors of its latest
     /// registered version; use \c usd.physics_v0 for the predecessors of the
     /// original \c usd.physics.
-    /// Each entry carries the predecessor capability and \c ValidPath or
-    /// \c Deprecated reflecting whether that edge is deprecated.
+    /// Each entry carries the predecessor capability and a \c QueryStatus:
+    /// \c ValidPath or \c Deprecated for a single edge. If duplicate edges
+    /// name the same predecessor with conflicting deprecation, the entry is
+    /// reported as \c DeprecationConflict, matching \c HasPredecessor.
     /// Returns an empty set if \p capability is unknown or has no predecessors.
     /// \sa \ref profile_versioning
     USDPROFILES_API static
@@ -299,11 +345,30 @@ private:
 
     void _RegisterFromPlugins();
 
-    /// Shared helper: parse Capabilities, CapabilityStyles, and
-    /// Subgraphs from a "Profiles" JsObject into the graph.
-    /// Called by both _RegisterFromPlugins and _TestLoadFromFile.
-    bool _LoadCapabilitiesFromProfileData(const JsObject& profileData);
-    
+    /// Merge the \c Capabilities and \c CapabilityStyles of one plugin's
+    /// \c Profiles object into the registry. The errors and warnings it
+    /// posts, and how each problem is resolved, are listed in
+    /// \ref profile_loading. Returns false after any error; everything valid
+    /// in \p profileData is still merged. This doesn't validate the merged
+    /// graph or clear it after an error; \c _LoadProfiles does both.
+    ///
+    /// Not thread safe: it mutates the singleton. Only \c _LoadProfiles and
+    /// friends call it.
+    bool _MergeProfileData(const JsObject& profileData);
+
+    /// One plugin's \c Profiles value, with the plugin's name and path.
+    struct _ProfilesSource;
+
+    /// Load \p sources into the registry as described in
+    /// \ref profile_loading: merge them in plugin-name order (path breaks
+    /// ties, then the order given), then validate the graph. Each error is
+    /// appended to \p errors; warnings are posted, one per plugin. If
+    /// \p errors is non-empty at the end, including errors the caller added
+    /// beforehand, the registry is cleared and this returns false.
+    /// Used by both plugin loading and the test loader.
+    bool _LoadProfiles(std::vector<_ProfilesSource>* sources,
+                       std::vector<std::string>* errors);
+
     class _CapabilityGraph;
     std::unique_ptr<_CapabilityGraph> _capabilityGraph;
 

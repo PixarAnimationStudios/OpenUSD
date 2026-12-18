@@ -1,0 +1,27 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "bad.isProfile": {
+                            "predecessors": ["usd"],
+                            "isProfile": "yes"
+                        },
+                        "bad.deprecated": {
+                            "predecessors": [
+                                { "name": "usd", "deprecated": "yes" }
+                            ]
+                        }
+                    }
+                }
+            },
+            "Name": "TestInvalidFlagTypes",
+            "Type": "resource"
+        }
+    ]
+}

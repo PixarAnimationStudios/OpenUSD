@@ -53,6 +53,13 @@ discovers and merges all registered capability data at startup:
                         "docstring": "Polygonal mesh geometry",
                         "style": "core"
                     },
+                    "studio.vfx.25.11": {
+                        "predecessors": ["usd.geom.mesh"],
+                        "name": "VFX Profile 25.11",
+                        "docstring": "November 2025 VFX pipeline profile",
+                        "style": "profile",
+                        "isProfile": true
+                    },
                     "studio.vfx.26.08": {
                         "predecessors": [
                             "usd.geom.mesh",
@@ -76,7 +83,70 @@ discovers and merges all registered capability data at startup:
 }
 ```
 
-Every capability graph must have exactly one root node named `usd`.
+A capability declared without predecessors is a root. USD capabilities must be
+connected to capability graph whose root node is `usd`. Other, disjunct roots 
+are allowed; for example, a vendor may root its own taxonomy at `yoyodyne` 
+alongside `usd`. If the vendor capabilities are associated with USD, they must
+connect directly, or transitively to the `usd` root. A root name, like any 
+capability id, must be unique. If a root is declared again, the registry warns,
+keeps the first definition and ignores the rest; declarations will not be
+deduplicated or merged.
+
+#### Merge order and duplicate definitions
+
+Plugins are merged in ascending order of plugin name; the plugin path is only
+a tiebreak for same-name plugins. Names and paths are compared byte by byte as
+UTF-8, ith no locale or case folding. For example, `TestPlugin` sorts before 
+`lowerPlugin`, because every uppercase ASCII letters sorts before lowercase. 
+When the same entry is defined more than once, the plugin that sorts first wins.
+
+Within one `Profiles` block, capability ids and style keys are visited in the
+same byte order. Ids and keys within one block are always distinct, so this
+order affects only the order of diagnostics.
+
+Merging works as follows:
+
+- **Capabilities** merge by id. A capability's definition is taken whole from
+  the first plugin that defines it; fields from later definitions are never
+  combined into it. Every repeated definition is ignored with a warning, even
+  when it is identical.
+- **Styles** merge by key. Every plugin's `CapabilityStyles` entries are added
+  to one registry-wide style map, so plugins can each contribute styles, and 
+  capability style become available across plugins. If a key is defined
+  again with the same value, it is not reported; with a different value,
+  the first value is kept and the registry warns.
+- **Predecessor entries** are per capability. An identical repeat is dropped
+  with a warning. A valid and a deprecated edge to the same predecessor are
+  both kept, and queries report `DeprecationConflict`.
+
+Plugin names and paths must be unique. The Plug module itself resolves duplicate
+plugin identity conflicts, and only the first registration wins. Accordingly
+dupicate names or paths within plguins should be considered a configuration
+error outside of deterministic merge guarantees.
+
+#### Validation and diagnostics
+
+`Info.Profiles` is validated when the registry loads:
+
+| Condition | Severity | Effect |
+|---|---|---|
+| wrong-typed `Profiles` / `Capabilities` / `CapabilityStyles` | error | reject the block |
+| capability entry not an object | error | skip the entry |
+| `predecessors` not an array, or a malformed predecessor entry | error | reject the capability |
+| non-bool `deprecated` / `isProfile` | error | reject the capability |
+| cycle, predecessor that names an unregistered capability, no `usd` root | error | graph invalid |
+| capability registered with a `_v0` suffix | error | graph invalid |
+| non-string `name` / `docstring` / `style` / `subgraph` | warning | use the default |
+| non-string style-map value | warning | ignore the style |
+| repeated capability, style key with a different value, or repeated predecessor | warning | deterministic first-wins or conflict |
+| unknown keys | ignored | forward-compatible |
+
+After an error, loading continues so that one load reports as many errors as
+possible; the Effect column describes how. The load still fails: any error
+leaves the registry empty, with no capabilities or styles. This applies both
+to production plugin loading and to the test loader. Warnings load with a
+deterministic interpretation. Unknown keys are ignored so plugin metadata can
+evolve.
 
 ### Profiles
 
@@ -86,7 +156,8 @@ pipeline target, such as a versioned studio release target or a platform
 conformance level.
 
 Profiles participate in the DAG the same way as any other capability. Expressing
-profile supersession uses a deprecated edge from the new profile to the old one:
+profile supersession uses a deprecated edge from the new profile to the old one.
+Assuming `studio.vfx.25.11` is declared in the same `Capabilities` block:
 
 ```{code-block} json
 "studio.vfx.26.08": {
@@ -223,29 +294,37 @@ the DAG it owns by including a `Profiles.Capabilities` block alongside the
 `Types` block in its `plugInfo.json`:
 
 ```{code-block} json
-"Profiles": {
-    "Capabilities": {
-        "usd": {
-            "name": "USD",
-            "docstring": "Root capability for the USD taxonomy.",
-            "style": "core",
-            "subgraph": "Foundation"
+{
+    "Plugins": [{
+        "Info": {
+            "Profiles": {
+                "Capabilities": {
+                    "usd": {
+                        "name": "USD",
+                        "docstring": "Root capability for the USD taxonomy.",
+                        "style": "core",
+                        "subgraph": "Foundation"
+                    },
+                    "usd.core": {
+                        "predecessors": ["usd"],
+                        "name": "usd core library",
+                        "docstring": "Capabilities introduced by the pxr/usd/usd library.",
+                        "style": "core",
+                        "subgraph": "Foundation"
+                    },
+                    "usd.core.colorspace": {
+                        "predecessors": ["usd.core"],
+                        "name": "Color Space",
+                        "docstring": "Color space authoring via UsdColorSpaceAPI / UsdColorSpaceDefinitionAPI.",
+                        "style": "core",
+                        "subgraph": "Foundation"
+                    }
+                }
+            }
         },
-        "usd.core": {
-            "predecessors": ["usd"],
-            "name": "usd core library",
-            "docstring": "Capabilities introduced by the pxr/usd/usd library.",
-            "style": "core",
-            "subgraph": "Foundation"
-        },
-        "usd.core.colorspace": {
-            "predecessors": ["usd.core"],
-            "name": "Color Space",
-            "docstring": "Color space authoring via UsdColorSpaceAPI / UsdColorSpaceDefinitionAPI.",
-            "style": "core",
-            "subgraph": "Foundation"
-        }
-    }
+        "Name": "usd",
+        "Type": "resource"
+    }]
 }
 ```
 
@@ -262,39 +341,43 @@ plugins that are not USD API schemas and therefore have no `schema.usda` to
 annotate.
 
 For example, `usdMtlx` declares that referencing a `.mtlx` layer requires the
-`usd.mtlx.fileformat` capability:
+`usd.mtlx.fileformat` capability. A standalone `plugInfo.json` document can
+carry both the type declaration and its capability seeds:
 
 ```{code-block} json
-"UsdMtlxFileFormat": {
-    "bases": ["SdfFileFormat"],
-    "extensions": ["mtlx"],
-    "formatId": "mtlx",
-    "impliesCapabilities": ["usd.mtlx.fileformat"],
-    ...
-}
-```
-
-The corresponding `Profiles.Capabilities` block (in the same `plugInfo.json`)
-seeds the part of the DAG that `usdMtlx` owns:
-
-```{code-block} json
-"Profiles": {
-    "Capabilities": {
-        "usd.mtlx": {
-            "predecessors": ["usd.core"],
-            "name": "usdMtlx library",
-            "docstring": "Capabilities introduced by the pxr/usd/usdMtlx library.",
-            "style": "core",
-            "subgraph": "Foundation"
+{
+    "Plugins": [{
+        "Info": {
+            "Profiles": {
+                "Capabilities": {
+                    "usd.mtlx": {
+                        "predecessors": ["usd.core"],
+                        "name": "usdMtlx library",
+                        "docstring": "Capabilities introduced by the pxr/usd/usdMtlx library.",
+                        "style": "core",
+                        "subgraph": "Foundation"
+                    },
+                    "usd.mtlx.fileformat": {
+                        "predecessors": ["usd.mtlx"],
+                        "name": "MaterialX File Format",
+                        "docstring": "Support for referencing .mtlx files as USD layers via UsdMtlxFileFormat.",
+                        "style": "core",
+                        "subgraph": "Foundation"
+                    }
+                }
+            },
+            "Types": {
+                "UsdMtlxFileFormat": {
+                    "bases": ["SdfFileFormat"],
+                    "extensions": ["mtlx"],
+                    "formatId": "mtlx",
+                    "impliesCapabilities": ["usd.mtlx.fileformat"]
+                }
+            }
         },
-        "usd.mtlx.fileformat": {
-            "predecessors": ["usd.mtlx"],
-            "name": "MaterialX File Format",
-            "docstring": "Support for referencing .mtlx files as USD layers via UsdMtlxFileFormat.",
-            "style": "core",
-            "subgraph": "Foundation"
-        }
-    }
+        "Name": "usdMtlx",
+        "Type": "resource"
+    }]
 }
 ```
 

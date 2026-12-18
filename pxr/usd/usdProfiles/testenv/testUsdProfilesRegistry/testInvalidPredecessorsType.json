@@ -1,0 +1,22 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "bad.predecessors": {
+                            "predecessors": "usd",
+                            "name": "Bad Predecessors"
+                        }
+                    }
+                }
+            },
+            "Name": "TestInvalidPredecessorsType",
+            "Type": "resource"
+        }
+    ]
+}

@@ -1,0 +1,19 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        }
+                    },
+                    "CapabilityStyles": "not-an-object"
+                }
+            },
+            "Name": "TestInvalidStylesType",
+            "Type": "resource"
+        }
+    ]
+}

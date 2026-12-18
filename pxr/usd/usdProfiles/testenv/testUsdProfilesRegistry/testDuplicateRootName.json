@@ -1,0 +1,36 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root from the first plugin",
+                            "name": "USD First",
+                            "style": "core",
+                            "subgraph": "Foundation"
+                        }
+                    }
+                }
+            },
+            "Name": "TestDuplicateRootA",
+            "Type": "resource"
+        },
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root from the second plugin",
+                            "name": "USD Second",
+                            "style": "core",
+                            "subgraph": "Foundation"
+                        }
+                    }
+                }
+            },
+            "Name": "TestDuplicateRootB",
+            "Type": "resource"
+        }
+    ]
+}

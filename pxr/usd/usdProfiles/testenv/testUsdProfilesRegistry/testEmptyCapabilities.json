@@ -1,0 +1,13 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {}
+                }
+            },
+            "Name": "TestEmptyCapabilities",
+            "Type": "resource"
+        }
+    ]
+}
