@@ -866,27 +866,31 @@ UsdCollectionAPI::_ComputeMembershipQueryImpl(
 
             UsdCollectionAPI includedCollection(includedPrim, collectionName);
 
-            // Recursively compute the included collection's membership map with
-            // an updated set of seen/included collection paths.
-            // 
-            // Create a copy so we can add this collection to the list 
-            // before calling ComputeMembershipQuery.
-            SdfPathSet seenCollectionPaths = chainedCollectionPaths;
-            seenCollectionPaths.insert(includedPath);
+            // An expression-mode collection's relationship-based properties are
+            // ignored, so it contributes no rules.  It is still an included
+            // collection, since changing its mode would change these rules.
+            TfToken includedMode;
+            includedCollection.GetModeAttr().Get(&includedMode);
             UsdCollectionMembershipQuery includedQuery;
-            includedCollection._ComputeMembershipQueryImpl(&includedQuery,
-                    seenCollectionPaths, foundCircularDependency,
-                    warnOnIgnoredExpressions);
+            if (includedMode != UsdTokens->expression) {
+                // Recursively compute the included collection's membership map
+                // with an updated set of seen/included collection paths.
+                //
+                // Create a copy so we can add this collection to the list
+                // before calling ComputeMembershipQuery.
+                SdfPathSet seenCollectionPaths = chainedCollectionPaths;
+                seenCollectionPaths.insert(includedPath);
+                includedCollection._ComputeMembershipQueryImpl(&includedQuery,
+                        seenCollectionPaths, foundCircularDependency,
+                        warnOnIgnoredExpressions);
+            }
 
             // An expression-mode collection's membershipExpression cannot be
             // merged into these rules, so warn if including it drops one.
             if (warnOnIgnoredExpressions) {
-                TfToken includedMode;
-                includedCollection.GetModeAttr().Get(&includedMode);
                 SdfPathExpression includedExpr;
                 if (includedMode != UsdTokens->relationship &&
-                    (includedMode == UsdTokens->expression ||
-                     !includedQuery.UsesPathExpansionRuleMap()) &&
+                    !includedQuery.UsesPathExpansionRuleMap() &&
                     includedCollection.GetMembershipExpressionAttr().Get(
                         &includedExpr) &&
                     !includedExpr.IsEmpty()) {
