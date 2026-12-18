@@ -191,7 +191,7 @@ class TestUsdValueClips(unittest.TestCase):
         # Check that evaluating the spline at time t is equivalent to
         # UsdAttribute::Get(t). Note that `spline` is expected to have
         # layer offsets baked in.
-        span = spline.GetKnotsWithInnerLoopsBaked().GetTimeSpan()
+        span = spline.GetKnots().GetTimeSpan()
         if extrap:
             begin = int(span.min - 1)
             end = int(span.max + 2)
