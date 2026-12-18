@@ -70,7 +70,7 @@ public:
     // are ambiguous: more than one connection targets a valid object, or the
     // sole valid target is not an attribute of the same type.
     //
-    const TfToken computeEmptyValue;
+    const TfToken computeAmbiguousConnectedValue;
 
 private:
     Exec_PrivateBuiltinComputationTokens(

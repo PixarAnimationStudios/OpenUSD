@@ -12,6 +12,7 @@
 #include "pxr/exec/exec/privateBuiltinComputations.h"
 #include "pxr/exec/exec/program.h"
 #include "pxr/exec/exec/providerResolution.h"
+#include "pxr/exec/exec/validationError.h"
 
 #include "pxr/base/tf/type.h"
 #include "pxr/exec/ef/time.h"
@@ -234,23 +235,23 @@ Exec_ComputeConnectedValueComputationDefinition::CompileNode(
 }
 
 //
-// computeEmptyValue
+// computeAmbiguousConnectedValue
 //
 
-Exec_ComputeEmptyValueComputationDefinition
-::Exec_ComputeEmptyValueComputationDefinition()
+Exec_ComputeAmbiguousConnectedValueComputationDefinition
+::Exec_ComputeAmbiguousConnectedValueComputationDefinition()
     : Exec_ComputationDefinition(
         TfType::GetUnknownType(),
-        Exec_PrivateBuiltinComputations->computeEmptyValue)
+        Exec_PrivateBuiltinComputations->computeAmbiguousConnectedValue)
 {
 }
 
-Exec_ComputeEmptyValueComputationDefinition
-::~Exec_ComputeEmptyValueComputationDefinition()
+Exec_ComputeAmbiguousConnectedValueComputationDefinition
+::~Exec_ComputeAmbiguousConnectedValueComputationDefinition()
     = default;
 
 TfType
-Exec_ComputeEmptyValueComputationDefinition::GetResultType(
+Exec_ComputeAmbiguousConnectedValueComputationDefinition::GetResultType(
     const EsfObjectInterface &providerObject,
     const TfToken &,
     EsfJournal *const journal) const
@@ -266,7 +267,7 @@ Exec_ComputeEmptyValueComputationDefinition::GetResultType(
 }
 
 TfType
-Exec_ComputeEmptyValueComputationDefinition::GetExtractionType(
+Exec_ComputeAmbiguousConnectedValueComputationDefinition::GetExtractionType(
     const EsfObjectInterface &providerObject) const
 {
     if (!TF_VERIFY(providerObject.IsAttribute())) {
@@ -283,7 +284,7 @@ Exec_ComputeEmptyValueComputationDefinition::GetExtractionType(
 }
 
 Exec_InputKeyVectorConstRefPtr
-Exec_ComputeEmptyValueComputationDefinition::GetInputKeys(
+Exec_ComputeAmbiguousConnectedValueComputationDefinition::GetInputKeys(
     const EsfObjectInterface &,
     EsfJournal *) const
 {
@@ -291,7 +292,7 @@ Exec_ComputeEmptyValueComputationDefinition::GetInputKeys(
 }
 
 VdfNode *
-Exec_ComputeEmptyValueComputationDefinition::CompileNode(
+Exec_ComputeAmbiguousConnectedValueComputationDefinition::CompileNode(
     const EsfObjectInterface &providerObject,
     const TfToken &,
     EsfJournal *const journal,
@@ -307,10 +308,18 @@ Exec_ComputeEmptyValueComputationDefinition::CompileNode(
         return nullptr;
     }
 
+    const EsfAttribute providerAttribute = providerObject.AsAttribute();
+
+    TF_ERROR(
+        ExecValidationErrorType::AmbiguousAttributeConnections,
+        "The computed value of attribute <%s> is ambiguous due to its authored "
+        "connections. Resolve the ambiguity by defining an expression for the "
+        "attribute, or by changing its connections.",
+        providerAttribute->GetPath(nullptr).GetText());
+
     // Even though the node always computes an empty VdfVector, the VdfOutput of
     // the node must have the correct value type, or else it cannot be connected
     // to VdfInputs for that value type.
-    const EsfAttribute providerAttribute = providerObject.AsAttribute();
     const TfType attrType =
         providerAttribute->GetValueTypeName(journal).GetScalarType().GetType();
 

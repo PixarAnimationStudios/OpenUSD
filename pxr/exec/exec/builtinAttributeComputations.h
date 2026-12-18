@@ -92,13 +92,13 @@ public:
 /// This is used for attributes with ambiguous connections, e.g. more than one
 /// connection that targets a valid object.
 ///
-class Exec_ComputeEmptyValueComputationDefinition final
+class Exec_ComputeAmbiguousConnectedValueComputationDefinition final
     : public Exec_ComputationDefinition
 {
 public:
-    Exec_ComputeEmptyValueComputationDefinition();
+    Exec_ComputeAmbiguousConnectedValueComputationDefinition();
 
-    ~Exec_ComputeEmptyValueComputationDefinition() override;
+    ~Exec_ComputeAmbiguousConnectedValueComputationDefinition() override;
 
     TfType GetResultType(
         const EsfObjectInterface &providerObject,

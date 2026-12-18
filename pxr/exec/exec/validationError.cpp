@@ -14,7 +14,12 @@ PXR_NAMESPACE_OPEN_SCOPE
 TF_REGISTRY_FUNCTION(TfEnum)
 {
     TF_ADD_ENUM_NAME(
-        ExecValidationErrorType::DataDependencyCycle, "Data Dependency Cycle");
+        ExecValidationErrorType::DataDependencyCycle,
+        "Data Dependency Cycle");
+    TF_ADD_ENUM_NAME(
+        ExecValidationErrorType::AmbiguousAttributeConnections,
+        "Ambiguous Attribute Connections"
+    );
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

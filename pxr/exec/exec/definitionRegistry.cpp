@@ -392,10 +392,10 @@ Exec_DefinitionRegistry::_GetComputeValueDefinition(
 
     // If the attribute owns any connections and single-connection dataflow
     // does not apply, then it is ambiguous how to combine the values from those
-    // connections. In this case, computeEmptyValue is the definition of
-    // computeValue.
+    // connections. In this case, computeAmbiguousConnectedValue is the
+    // definition of computeValue.
     if (numValidConnections > 0) {
-        return _computeEmptyValueDefinition;
+        return _computeAmbiguousConnectedValueDefinition;
     }
 
     // Otherwise, the attribute has no built-in expression and no valid
@@ -802,8 +802,9 @@ Exec_DefinitionRegistry::_RegisterBuiltinComputations()
         std::make_unique<Exec_ComputeConnectedValueComputationDefinition>());
 
     _RegisterBuiltinAttributeComputation(
-        Exec_PrivateBuiltinComputations->computeEmptyValue,
-        std::make_unique<Exec_ComputeEmptyValueComputationDefinition>());
+        Exec_PrivateBuiltinComputations->computeAmbiguousConnectedValue,
+        std::make_unique<
+            Exec_ComputeAmbiguousConnectedValueComputationDefinition>());
 
     // Object computations
     //
@@ -852,9 +853,9 @@ Exec_DefinitionRegistry::_RegisterBuiltinComputations()
     }
 
     if (auto it = _builtinAttributeComputationDefinitions.find(
-        Exec_PrivateBuiltinComputations->computeEmptyValue);
+        Exec_PrivateBuiltinComputations->computeAmbiguousConnectedValue);
         TF_VERIFY(it != _builtinAttributeComputationDefinitions.end())) {
-        _computeEmptyValueDefinition = it->second.get();
+        _computeAmbiguousConnectedValueDefinition = it->second.get();
     }
 }
 

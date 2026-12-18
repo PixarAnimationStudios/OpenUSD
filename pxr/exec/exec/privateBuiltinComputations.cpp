@@ -30,8 +30,8 @@ Exec_PrivateBuiltinComputationTokens::Exec_PrivateBuiltinComputationTokens(
             .SetIsInputConsumable(false)))
     , computeConnectedValue(registry._RegisterBuiltinComputation(
         "computeConnectedValue"))
-    , computeEmptyValue(registry._RegisterBuiltinComputation(
-        "computeEmptyValue"))
+    , computeAmbiguousConnectedValue(registry._RegisterBuiltinComputation(
+        "computeAmbiguousConnectedValue"))
 {}
 
 PXR_NAMESPACE_CLOSE_SCOPE

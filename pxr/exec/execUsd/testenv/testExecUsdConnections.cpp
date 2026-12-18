@@ -17,12 +17,14 @@
 #include "pxr/exec/execUsd/valueKey.h"
 
 #include "pxr/base/tf/diagnosticLite.h"
+#include "pxr/base/tf/diagnosticTrap.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/staticTokens.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/exec/exec/builtinComputations.h"
 #include "pxr/exec/exec/registerSchema.h"
+#include "pxr/exec/exec/validationError.h"
 #include "pxr/exec/vdf/context.h"
 #include "pxr/exec/vdf/readIterator.h"
 #include "pxr/exec/vdf/readIteratorRange.h"
@@ -616,6 +618,38 @@ TestMultipleConnectionsToDifferentTypes()
     TF_AXIOM(fixture.Compute(attr).IsEmpty());
 }
 
+// When an attribute's computed value is ambiguous due to its authored
+// connections, then exec emits a validation error for
+// `AmbiguousAttributeConnections` when that attribute's computed value is
+// first compiled.
+//
+static void
+TestAmbiguousConnectionsCauseValidationError()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+            double target1 = 1.0
+
+            string attr.connect = </Prim.target1>
+        }
+        )usd");
+
+    const TfDiagnosticTrap diagnosticTrap;
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+    TF_AXIOM(fixture.Compute(attr).IsEmpty());
+    
+    // The compilation of attr's computeValue should have emitted a validation
+    // error because its computed value is ambiguous due to its connections.
+    const size_t numMatchingErrors = diagnosticTrap.CountMatching(
+        [](const TfError &error) {
+            return error.GetErrorCode() ==
+                ExecValidationErrorType::AmbiguousAttributeConnections;
+        });
+    ASSERT_EQ(numMatchingErrors, 1);
+}
+
 // When an attribute with no built-in expression gains its first connection,
 // then its computed value is invalidated as it changes from the attribute's
 // resolved value to the target's value.
@@ -915,6 +949,7 @@ int main()
     TestSingleConnectionToValidPrim();
     TestMultipleConnectionsToSameType();
     TestMultipleConnectionsToDifferentTypes();
+    TestAmbiguousConnectionsCauseValidationError();
     TestAddingFirstConnectionInvalidatesComputedValue();
     TestAddingSecondConnectionInvalidatesComputedValue();
     TestConnectionsComputationNotFound();

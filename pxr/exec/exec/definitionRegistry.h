@@ -220,8 +220,8 @@ private:
     //      one.
     //   2. The definition of computeConnectedValue, if the attribute owns a
     //      single valid connection to an attribute of the same type.
-    //   3. The definition of computeEmptyValue, if the attribute owns any
-    //      other connections.
+    //   3. The definition of computeAmbiguousConnectedValue, if the attribute
+    //      owns any other connections.
     //   4. The definition of computeResolvedValue.
     //
     const Exec_ComputationDefinition *_GetComputeValueDefinition(
@@ -412,7 +412,8 @@ private:
     // be looked up by name every time.
     const Exec_ComputationDefinition *_computeResolvedValueDefinition{nullptr};
     const Exec_ComputationDefinition *_computeConnectedValueDefinition{nullptr};
-    const Exec_ComputationDefinition *_computeEmptyValueDefinition{nullptr};
+    const Exec_ComputationDefinition *
+        _computeAmbiguousConnectedValueDefinition{nullptr};
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE
