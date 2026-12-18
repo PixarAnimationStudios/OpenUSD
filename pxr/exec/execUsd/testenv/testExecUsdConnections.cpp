@@ -454,16 +454,8 @@ TestChangingConnectionOwnerTypeInvalidatesComputedValue()
         // the new computed value should be empty.
 
         attr.SetTypeName(SdfValueTypeNames->Double);
-
-        // TODO: Changing the typeName of 'attr' causes a resync, and there is
-        // a bug where we fail to invalidate leaf nodes when their provider is
-        // resynced.
-        //
-        // Expected:
-        // ASSERT_EQ(request.invalidIndices.size(), 1);
-        // TF_AXIOM(request.invalidIndices.contains(0));
-        // Actual:
-        TF_AXIOM(request.invalidIndices.empty());
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
 
         const ExecUsdCacheView cacheView = request.Compute();
         const VtValue value = cacheView.Get(0);
@@ -476,15 +468,8 @@ TestChangingConnectionOwnerTypeInvalidatesComputedValue()
 
         request.ClearInvalidation();
         attr.SetTypeName(SdfValueTypeNames->String);
-
-        // TODO: Changing the typeName of 'attr' does not invalidate the value
-        // key. (See TODO immediately above).
-        //
-        // Expected:
-        // ASSERT_EQ(request.invalidIndices.size(), 1);
-        // TF_AXIOM(request.invalidIndices.contains(0));
-        // Actual:
-        TF_AXIOM(request.invalidIndices.empty());
+        ASSERT_EQ(request.invalidIndices.size(), 1);
+        TF_AXIOM(request.invalidIndices.contains(0));
 
         const ExecUsdCacheView cacheView = request.Compute();
         const VtValue value = cacheView.Get(0);

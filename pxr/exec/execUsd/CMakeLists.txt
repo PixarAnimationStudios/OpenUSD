@@ -485,13 +485,16 @@ pxr_build_test(testExecUsdRequestInvalidation
         vdf
     CPPFILES
         testenv/testExecUsdRequestInvalidation.cpp
+        testenv/TestExecUsdSchemas/tokens.cpp
 )
 
-pxr_register_test(testExecUsdRequestInvalidation
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testExecUsdRequestInvalidation"
-    TESTENV testenv/testExecUsdRequestInvalidation
-    EXPECTED_RETURN_CODE 0
-)
+if (BUILD_SHARED_LIBS)
+    pxr_register_test(testExecUsdRequestInvalidation
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testExecUsdRequestInvalidation"
+        TESTENV testenv/testExecUsdRequestInvalidation
+        EXPECTED_RETURN_CODE 0
+    )
+endif()
 
 pxr_build_test(testExecUsdUncompilation
     LIBRARIES

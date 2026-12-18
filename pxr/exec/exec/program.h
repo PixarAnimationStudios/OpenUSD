@@ -438,6 +438,9 @@ private:
     // Inputs that were disconnected during uncompilation.
     std::unordered_set<VdfInput *> _inputsRequiringRecompilation;
 
+    // Ids of leaf nodes deleted during uncompilation.
+    std::vector<VdfId> _deletedLeafNodes;
+
     // Stores recompilation info for every node.
     Exec_NodeRecompilationInfoTable _nodeRecompilationInfoTable;
 

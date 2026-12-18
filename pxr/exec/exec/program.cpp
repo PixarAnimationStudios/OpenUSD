@@ -181,6 +181,15 @@ Exec_Program::InvalidateDisconnectedInputs()
     VdfMaskedOutputVector invalidationRequest;
     invalidationRequest.reserve(_inputsRequiringRecompilation.size());
 
+    // TODO: The inputs in _inputsRequiringRecompilation only need to be
+    // invalidated once while processing the scene change that disconnected
+    // those inputs. However, _inputsRequiringRecompilation needs to persist
+    // until the next round of compilation, so that those inputs can be
+    // recompiled. This means for a given scene change, we not only invalidate
+    // inputs disconnected by that scene change, but we also re-invalidate
+    // inputs disconnected by previous scene changes that occurred since the
+    // last round of compilation. This can be optimized in the future.
+
     for (VdfInput *const input : _inputsRequiringRecompilation) {
         VdfNode &node = input->GetNode();
 
@@ -224,9 +233,16 @@ Exec_Program::InvalidateDisconnectedInputs()
     const std::vector<const VdfNode *> &leafNodes = _leafNodeCache.FindNodes(
         invalidationRequest, /* updateIncrementally = */ false);
 
+    // Deleted leaf nodes only need to be invalidated once while processing the
+    // scene change that deleted those leaf nodes. Therefore, _deletedLeafNodes
+    // can be moved into the invalidation result.
+    std::vector<VdfId> deletedLeafNodes = std::move(_deletedLeafNodes);
+    _deletedLeafNodes.clear();
+
     return Exec_DisconnectedInputsInvalidationResult{
         { std::move(invalidationRequest), leafNodes },
-        std::move(disconnectedLeafNodes)};
+        std::move(disconnectedLeafNodes),
+        std::move(deletedLeafNodes)};
 }
 
 Exec_AttributeValueInvalidationResult
@@ -489,6 +505,11 @@ Exec_Program::DisconnectAndDeleteNode(VdfNode *const node)
     for (const auto &[name, input] : node->GetInputsIterator()) {
         TF_UNUSED(name);
         _inputsRequiringRecompilation.erase(input);
+    }
+
+    // Deleted leaf nodes must be tracked separately for invalidation.
+    if (EfLeafNode::IsALeafNode(*node)) {
+        _deletedLeafNodes.push_back(node->GetId());
     }
 
     // Finally, delete the affected connections and the node.

@@ -13,6 +13,7 @@
 #include "pxr/base/tf/span.h"
 #include "pxr/exec/ef/timeInterval.h"
 #include "pxr/exec/vdf/maskedOutputVector.h"
+#include "pxr/exec/vdf/types.h"
 
 #include <vector>
 
@@ -68,6 +69,12 @@ struct Exec_DisconnectedInputsInvalidationResult final
     /// Additional leaf nodes that are now disconnected as a result of the
     /// invalidation.
     std::vector<const VdfNode *> disconnectedLeafNodes;
+
+    /// Ids of leaf nodes that were deleted as a result of the invalidation.
+    ///
+    /// These nodes no longer exist, so they can only be safely identified by
+    /// VdfIds, not raw pointers.
+    std::vector<VdfId> deletedLeafNodes;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

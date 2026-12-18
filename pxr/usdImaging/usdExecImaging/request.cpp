@@ -311,6 +311,12 @@ UsdExecImaging_Request::_InvalidateRequestIndices(
         const UsdExecImaging_ValueKeyMap::ValueKeyInfo &valueKeyInfo =
             _valueKeyMap.indexToValueKeyInfo[valueKeyIndex];
 
+        TF_DEBUG_MSG(USDEXECIMAGING_REQUEST,
+            "[%s] %s %s\n",
+            TF_FUNC_NAME().c_str(),
+            valueKeyInfo.valueKey.providerPath.GetText(),
+            valueKeyInfo.valueKey.computationName.GetText());
+
         // Get or create the set of invalid data source locators for the adapted
         // prim that added the value key at this index.
         HdDataSourceLocatorSet &dirtyDataSourceLocators =
@@ -369,13 +375,6 @@ UsdExecImaging_Request::_ObjectsChangedCallback(
             // Get the new prim adapter.
             const UsdExecImagingPrimAdapterInterface *const newPrimAdapter =
                 UsdExecImaging_AdapterRegistry::GetPrimAdapter(prim);
-
-            // If an adapted prim has been resynced, then the leaf nodes for the
-            // prim's value keys have likely been uncompiled. The request should
-            // be recompiled.
-            if (oldPrimAdapter) {
-                _requiresRecompute = true;
-            }
 
             // If the adapter has changed, then the request must be rebuilt, and
             // there is no need to continue traversing the scene.
