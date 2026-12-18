@@ -595,9 +595,8 @@ UsdComputePathExpressionFromCollectionMembershipQueryRuleMap(
     // in arbitrary relative order.  So the deepest rule wins, matching the rule
     // map.
     //
-    // Appending to the left-deep chain with MakeOp() does copy the chain's
-    // operations, but those are small and this is far cheaper than composing
-    // nested subexpressions.
+    // MakeOp() reuses the chain's storage and appends each term, so building
+    // the chain takes time linear in the number of terms.
     auto makeTerm = [](SdfPath const &path, Rule rule) {
         Expr::PathPattern pattern(path);
         pattern.AppendChild({}); // tack on '//'

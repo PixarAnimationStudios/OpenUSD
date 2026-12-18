@@ -108,8 +108,9 @@ void wrapPathExpression()
     // For testing.
     def("_MakeBasicMatchEval", _MakeBasicMatchEval);
     
-    // For ResolveReferences.
+    // For ResolveReferences and TransformAtoms.
     TfPyFunctionFromPython<PathExpr (ExpressionReference const &)> {};
+    TfPyFunctionFromPython<PathExpr (PathPattern const &)> {};
         
     // For Walk.
     TfPyFunctionFromPython<void (PathExpr::Op, int)> {};
@@ -184,6 +185,13 @@ void wrapPathExpression()
                  PathExpr (ExpressionReference const &)> resolve) {
                  return self.ResolveReferences(resolve);
              }, (arg("resolve")))
+
+        .def("TransformAtoms",
+             +[](PathExpr const &self,
+                 std::function<PathExpr (ExpressionReference const &)> ref,
+                 std::function<PathExpr (PathPattern const &)> pattern) {
+                 return self.TransformAtoms(ref, pattern);
+             }, (arg("ref"), arg("pattern")))
 
         .def("ComposeOver",
              +[](PathExpr const &self, SdfPathExpression const &weaker) {

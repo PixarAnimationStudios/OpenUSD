@@ -25,15 +25,30 @@ std::string
 Sdf_EvalQuotedString(const char* x, size_t n,
                      size_t trimBothSides, unsigned int* numLines=NULL);
 
+// Builds an expression in postfix order directly into the result's storage:
+// calls append as they are parsed, and operations append as they are reduced.
 struct SdfPredicateExprBuilder
 {
+    using Op = SdfPredicateExpression::Op;
+
     SdfPredicateExprBuilder() { OpenGroup(); }
     
-    void PushOp(SdfPredicateExpression::Op op) { _stacks.back().PushOp(op); }
+    void PushOp(Op op) {
+        auto higherPrec = [](Op left, Op right) {
+            return (left < right) || (left == right && left != Op::Not);
+        };
+        // Reduce while prior ops in this group have higher precedence.
+        std::vector<Op> &opStack = _opStacks.back();
+        while (!opStack.empty() && higherPrec(opStack.back(), op)) {
+            _Reduce();
+        }
+        opStack.push_back(op);
+    }
 
     void PushCall(SdfPredicateExpression::FnCall::Kind kind) {
-        _stacks.back().PushCall(
-            kind, std::move(_funcName), std::move(_funcArgs));
+        _expr._ops.push_back(SdfPredicateExpression::Call);
+        _expr._calls.push_back({
+                kind, std::move(_funcName), std::move(_funcArgs) });
         _funcName.clear();
         _funcArgs.clear();
     }
@@ -51,87 +66,45 @@ struct SdfPredicateExprBuilder
         _funcKwArgName = kw;
     }
 
-    void OpenGroup() { _stacks.emplace_back(); }
+    // A group's operands are the top operands of the expression being built,
+    // so a group only needs its own operator stack.
+    void OpenGroup() { _opStacks.emplace_back(); }
 
     void CloseGroup() {
-        SdfPredicateExpression innerExpr = _stacks.back().Finish();
-        _stacks.pop_back();
-        _stacks.back().PushExpr(std::move(innerExpr));
+        _ReduceGroup();
+        _opStacks.pop_back();
     }
 
+    // The number of open groups, maintained by the grammar's group rules;
+    // see AddGroupDepth.
+    size_t groupDepth = 0;
+
     SdfPredicateExpression Finish() {
-        SdfPredicateExpression result = _stacks.back().Finish();
-        _stacks.clear();
+        _ReduceGroup();
+        _opStacks.clear();
         _funcArgs.clear();
         _funcName.clear();
+        SdfPredicateExpression result = std::move(_expr);
+        _expr = SdfPredicateExpression();
         return result;
     }
 
 private:
-    struct _Stack {
+    // Not is the only unary op, and all ops apply to the top operands, so
+    // reducing any op appends it.
+    void _Reduce() {
+        _expr._ops.push_back(_opStacks.back().back());
+        _opStacks.back().pop_back();
+    }
 
-        void PushOp(SdfPredicateExpression::Op op) {
-            using Op = SdfPredicateExpression::Op;
-            auto higherPrec = [](Op left, Op right) {
-                return (left < right) || (left == right && left != Op::Not);
-            };            
-            // Reduce while prior ops have higher precedence.
-            while (!opStack.empty() && higherPrec(opStack.back(), op)) {
-                _Reduce();
-            }
-            opStack.push_back(op);
+    void _ReduceGroup() {
+        while (!_opStacks.back().empty()) {
+            _Reduce();
         }
+    }
 
-        void PushCall(SdfPredicateExpression::FnCall::Kind kind,
-                      std::string &&name,
-                      std::vector<SdfPredicateExpression::FnArg> &&args) {
-            exprStack.push_back(
-                SdfPredicateExpression::MakeCall({
-                        kind, std::move(name), std::move(args) }));
-        }
-
-        void PushExpr(SdfPredicateExpression &&expr) {
-            exprStack.push_back(std::move(expr));
-        }
-
-        SdfPredicateExpression Finish() {
-            while (!opStack.empty()) {
-                _Reduce();
-            }
-            SdfPredicateExpression ret = std::move(exprStack.back());
-            exprStack.clear();
-            return ret;
-        }
-
-    private:
-        void _Reduce() {
-            SdfPredicateExpression::Op op = opStack.back();
-            opStack.pop_back();
-            SdfPredicateExpression right = std::move(exprStack.back());
-            exprStack.pop_back();
-
-            if (op == SdfPredicateExpression::Not) {
-                // Not is the only unary op.
-                exprStack.push_back(
-                    SdfPredicateExpression::MakeNot(std::move(right)));
-            }
-            else {
-                // All other ops are binary.
-                SdfPredicateExpression left = std::move(exprStack.back());
-                exprStack.pop_back();
-                exprStack.push_back(
-                    SdfPredicateExpression::MakeOp(
-                        op, std::move(left), std::move(right))
-                    );
-            }
-        }                
-        
-        // Working space.
-        std::vector<SdfPredicateExpression::Op> opStack;
-        std::vector<SdfPredicateExpression> exprStack;
-    };
-
-    std::vector<_Stack> _stacks;
+    SdfPredicateExpression _expr;
+    std::vector<std::vector<Op>> _opStacks;
 
     std::string _funcName;
     std::string _funcKwArgName;
@@ -150,6 +123,71 @@ using namespace PXR_PEGTL_NAMESPACE;
 template <class Rule> using OptSpaced = pad<Rule, blank>;
 
 using OptSpacedComma = OptSpaced<one<','>>;
+
+////////////////////////////////////////////////////////////////////////
+// Flat groups.
+//
+// The grammars in this family parse groups as flat '(' and ')' tokens around
+// factors rather than as nested rules, so parsing uses constant stack depth
+// however deeply groups nest.  These zero-width rules track the depth in the
+// parser state Builder's groupDepth member.  They do so in match() rather than
+// in actions because lookahead in enclosing grammars runs the group rules
+// without actions, and the input a grammar accepts must not depend on whether
+// actions run.  Lookahead does not restore the depth, so no lookahead may span
+// group tokens of its own Builder.  Embedded expressions are unaffected, since
+// each one gets a new Builder.
+//
+// A group's ')' follows its last factor, as in '(a b)', so factors do not
+// pair ')' with '('.  GroupClose fails when no group is open, which leaves an
+// unmatched ')' for the end-of-input rule to reject.
+
+// Match nothing and add Delta to the group depth.
+template <class Builder, int Delta>
+struct AddGroupDepth
+{
+    using rule_t = AddGroupDepth;
+    using subs_t = empty_list;
+
+    template <apply_mode, rewind_mode, template <class...> class Action,
+              template <class...> class Control, class ParseInput,
+              class... States>
+    static bool match(ParseInput &, Builder &builder, States &&...) {
+        builder.groupDepth += Delta;
+        return true;
+    }
+};
+
+// Match nothing if a group is open, else fail.
+template <class Builder>
+struct InGroup
+{
+    using rule_t = InGroup;
+    using subs_t = empty_list;
+
+    template <apply_mode, rewind_mode, template <class...> class Action,
+              template <class...> class Control, class ParseInput,
+              class... States>
+    static bool match(ParseInput &, Builder &builder, States &&...) {
+        return builder.groupDepth != 0;
+    }
+};
+
+// '(' and any following blanks.
+template <class Builder>
+struct GroupOpen
+    : seq<one<'('>, AddGroupDepth<Builder, 1>, star<blank>> {};
+
+// Blanks and ')' if a group is open.
+template <class Builder>
+struct GroupClose
+    : seq<InGroup<Builder>, star<blank>, one<')'>,
+          AddGroupDepth<Builder, -1>> {};
+
+// Nothing if no group is open, else raise MissingClose's error after any
+// blanks.
+template <class Builder, class MissingClose>
+struct GroupsClosed
+    : opt<if_must<InGroup<Builder>, star<blank>, MissingClose>> {};
 
 ////////////////////////////////////////////////////////////////////////
 // Predicate expression grammar.
@@ -241,36 +279,41 @@ struct PredParenCall : seq<
 
 struct PredBareCall : PredFuncName {};
 
-struct PredExpr;
+struct PredCall : sor<PredColonCall, PredParenCall, PredBareCall> {};
 
-struct PredOpenGroup  : one<'('> {};
-struct PredCloseGroup : one<')'> {};
+struct PredNots : OptSpaced<list<NotKW, plus<blank>>> {};
 
-// Named wrapper so the group's inner expression gets a targeted error message.
-struct GroupedPredExpr : OptSpaced<PredExpr> {};
+// Groups are flat tokens around calls; see AddGroupDepth.
+struct PredOpenGroup  : GroupOpen<SdfPredicateExprBuilder> {};
+struct PredCloseGroup : GroupClose<SdfPredicateExprBuilder> {};
 
-struct PredAtom
-    : sor<
-    PredColonCall,
-    PredParenCall,
-    PredBareCall,
-    if_must<PredOpenGroup, GroupedPredExpr, PredCloseGroup>
-    >
-{};
+// Named so a group's first call gets a targeted error message.  Further 'not's
+// and '('s may precede it.
+struct GroupedPredExpr : seq<star<sor<PredNots, PredOpenGroup>>, PredCall> {};
 
-struct PredFactor : seq<opt<OptSpaced<list<NotKW, plus<blank>>>>, PredAtom> {};
+struct PredFactor : seq<
+    opt<PredNots>,
+    if_then_else<PredOpenGroup, must<GroupedPredExpr>, PredCall>,
+    star<PredCloseGroup>> {};
 
 // 'and'/'or' are unambiguous operators -- commit to requiring another factor.
 // Implied and (whitespace) needs a lookahead because trailing whitespace is
-// valid and must not commit to requiring another factor.
-// Note: the lookahead parses ImpliedAnd+PredFactor twice; acceptable given
-// the bounded syntax involved.
+// valid and must not commit to requiring another factor.  A factor that
+// begins with '(' or a call either matches or raises an error, so the
+// lookahead checks only that, which keeps it from spanning group tokens.
 struct PredExplicitOp : sor<OptSpaced<AndKW>, OptSpaced<OrKW>> {};
 struct PredExprStep : if_must<PredExplicitOp, PredFactor> {};
 struct ImpliedAndStep : seq<
-    at<seq<ImpliedAnd, PredFactor>>, ImpliedAnd, PredFactor> {};
+    at<ImpliedAnd, opt<PredNots>, sor<one<'('>, PredCall>>,
+    ImpliedAnd, PredFactor> {};
 
-struct PredExpr : seq<PredFactor, star<sor<PredExprStep, ImpliedAndStep>>> {};
+// Named for the error message when a group is not closed.
+struct PredMissingCloseGroup : one<')'> {};
+
+struct PredExpr : seq<
+    PredFactor,
+    star<sor<PredExprStep, ImpliedAndStep>>,
+    GroupsClosed<SdfPredicateExprBuilder, PredMissingCloseGroup>> {};
 
 // Wrap eolf so we can attach a targeted error message without specializing
 // the PEGTL built-in directly.
@@ -319,8 +362,8 @@ PARSE_ERROR(PredKWArg,          "expected keyword argument after ','");
 PARSE_ERROR(PredKWArgs,         "expected keyword argument after ','");
 PARSE_ERROR(PredParenClose,     "expected ')' to close function call");
 PARSE_ERROR(GroupedPredExpr,    "expected predicate expression after '('");
-PARSE_ERROR(PredCloseGroup,     "expected ')' to close predicate expression "
-                                "group");
+PARSE_ERROR(PredMissingCloseGroup,
+            "expected ')' to close predicate expression group");
 PARSE_ERROR(PredFactor,         "expected predicate expression after operator");
 
 #undef PARSE_ERROR

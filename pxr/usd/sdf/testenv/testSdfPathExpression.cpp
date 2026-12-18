@@ -7,6 +7,7 @@
 #include "pxr/pxr.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/ostreamMethods.h"
+#include "pxr/base/tf/stringUtils.h"
 #include "pxr/usd/sdf/path.h"
 #include "pxr/usd/sdf/pathExpression.h"
 #include "pxr/usd/sdf/pathExpressionEval.h"
@@ -396,6 +397,43 @@ TestBasics()
         // ResolveReferences() with the empty expression should produce the
         // empty expression.
         TF_AXIOM(SdfPathExpression().ResolveReferences(resolveRefs).IsEmpty());
+    }
+
+    {
+        // TransformAtoms
+        using ExprRef = SdfPathExpression::ExpressionReference;
+        using PathPattern = SdfPathExpression::PathPattern;
+
+        SdfPathExpression e("/a %:r - /b// & /c");
+        auto ident = [](auto const &atom) {
+            return SdfPathExpression::MakeAtom(atom);
+        };
+        TF_AXIOM(e.TransformAtoms(ident, ident) == e);
+
+        auto refFn = [](ExprRef const &) {
+            return SdfPathExpression("/r1 /r2");
+        };
+        auto patFn = [](PathPattern const &pat) {
+            if (pat.GetText() == "/a") {
+                return SdfPathExpression("/x + /y");
+            }
+            if (pat.GetText() == "/b//") {
+                return SdfPathExpression::Nothing();
+            }
+            return SdfPathExpression::MakeAtom(pat);
+        };
+        // (/a %:r) - (/b// & /c) -> ((/x + /y) (/r1 /r2)) - Nothing
+        TF_AXIOM(e.TransformAtoms(refFn, patFn) ==
+                 SdfPathExpression("(/x + /y) (/r1 /r2)"));
+
+        auto everything = [](PathPattern const &) {
+            return SdfPathExpression::Everything();
+        };
+        TF_AXIOM(SdfPathExpression("/a + /b").TransformAtoms(
+                     ident, everything) == SdfPathExpression::Everything());
+        TF_AXIOM(SdfPathExpression("/a - /b").TransformAtoms(
+                     ident, everything).IsEmpty());
+        TF_AXIOM(SdfPathExpression().TransformAtoms(ident, ident).IsEmpty());
     }
 
     {
@@ -1075,6 +1113,87 @@ TestErrors()
 }
 
 static void
+TestDeepNesting()
+{
+    // Parsing must not recurse per group, and implied unions and implied ands
+    // must not re-parse nested groups.  'open(i)' returns the text that opens
+    // group i.
+    auto nested = [](auto const &open, std::string const &atom,
+                     size_t depth) {
+        std::string s;
+        for (size_t i = 0; i != depth; ++i) {
+            s += open(i);
+        }
+        return s + atom + std::string(depth, ')');
+    };
+    auto paren = [](size_t) { return std::string("("); };
+    auto complement = [](size_t) { return std::string("~("); };
+    auto impliedUnion = [](size_t i) { return TfStringPrintf("/a%zu (", i); };
+    auto impliedAnd = [](size_t i) { return TfStringPrintf("a%zu not (", i); };
+
+    const size_t deep = 100000;
+    TF_AXIOM(SdfPathExpression(nested(paren, "/a", deep)) ==
+             SdfPathExpression("/a"));
+    TF_AXIOM(SdfPathExpression(nested(complement, "/a", deep)) ==
+             SdfPathExpression("/a"));
+    // Depth 40 took exponential time before implied union and implied and
+    // stopped re-parsing nested groups.
+    SdfPathExpression unions = SdfPathExpression::MakeAtom(SdfPath("/z"));
+    for (size_t i = 40; i-- != 0; ) {
+        unions = SdfPathExpression::MakeOp(
+            SdfPathExpression::ImpliedUnion,
+            SdfPathExpression::MakeAtom(SdfPath(TfStringPrintf("/a%zu", i))),
+            std::move(unions));
+    }
+    TF_AXIOM(SdfPathExpression(nested(impliedUnion, "/z", 40)) == unions);
+    TF_AXIOM(SdfPathExpression("//{" + nested(paren, "a", deep) + "}") ==
+             SdfPathExpression("//{a}"));
+    using FnCall = SdfPredicateExpression::FnCall;
+    auto call = [](std::string const &name) {
+        return SdfPredicateExpression::MakeCall(
+            FnCall { FnCall::BareCall, name, {} });
+    };
+    SdfPredicateExpression ands = call("z");
+    for (size_t i = 40; i-- != 0; ) {
+        ands = SdfPredicateExpression::MakeOp(
+            SdfPredicateExpression::ImpliedAnd,
+            call(TfStringPrintf("a%zu", i)),
+            SdfPredicateExpression::MakeNot(std::move(ands)));
+    }
+    TF_AXIOM(SdfPredicateExpression(nested(impliedAnd, "z", 40)) == ands);
+    TF_AXIOM(SdfPathExpression("//{" + nested(impliedAnd, "z", 40) + "}") ==
+             SdfPathExpression("//{" + ands.GetText() + "}"));
+
+    // A left-deep chain alternating '-' and '+' prints with nested groups,
+    // and must parse back.
+    SdfPathExpression chain("/W");
+    for (int i = 0; i != 20000; ++i) {
+        chain = SdfPathExpression::MakeOp(
+            i % 2 ? SdfPathExpression::Union : SdfPathExpression::Difference,
+            std::move(chain),
+            SdfPathExpression::MakeAtom(SdfPath(TfStringPrintf("/W/c%d", i))));
+    }
+    TF_AXIOM(SdfPathExpression(chain.GetText()) == chain);
+
+    // Unclosed groups are still errors at depth.
+    fprintf(stderr, "=== Expected errors =======\n");
+    std::string unclosed = nested(paren, "/a", 1000);
+    unclosed.pop_back();
+    TF_AXIOM(SdfPathExpression(unclosed).GetParseError().find(
+                 "expected ')' to close expression group") !=
+             std::string::npos);
+
+    // So are unmatched closes.
+    for (char const *bad: { "/a)", "(/a))", "(/a) /b)" }) {
+        TF_AXIOM(!SdfPathExpression(bad).GetParseError().empty());
+    }
+    for (char const *bad: { "a)", "(a))", "(a) b)" }) {
+        TF_AXIOM(!SdfPredicateExpression(bad).GetParseError().empty());
+    }
+    fprintf(stderr, "=== End expected errors ===\n");
+}
+
+static void
 TestErrorMessages()
 {
     auto expectError = [](std::string const &exprTxt,
@@ -1131,6 +1250,7 @@ main(int argc, char **argv)
     TestPathPattern();
     TestErrors();
     TestErrorMessages();
+    TestDeepNesting();
 
     printf(">>> Test SUCCEEDED\n");
     return 0;

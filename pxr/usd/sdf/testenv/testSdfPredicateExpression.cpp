@@ -36,6 +36,19 @@ TestSimple()
                      "a or (b and c)").GetText() == "a or b and c");
     }
 
+    {
+        // An implied-and's left operand that ends with a name-only call is
+        // grouped before a parenthesized right operand, since "a (b c)" is a
+        // paren call.
+        for (char const *text: { "(a) (b c)", "(not a) (b and c)",
+                                 "(x a) (b or c)", "(not a a) (b c) or d",
+                                 "f:1 (b c)", "g(1) (b c)", "(a and b) c" }) {
+            SdfPredicateExpression expr(text);
+            TF_AXIOM(expr && expr.GetText() == text);
+            TF_AXIOM(SdfPredicateExpression(expr.GetText()) == expr);
+        }
+    }
+
     auto predLib = SdfPredicateLibrary<std::string const &>()
         .Define("allVowels", [](std::string const &str) {
             return str.find_first_not_of("aeiouAEIOU") == str.npos;
