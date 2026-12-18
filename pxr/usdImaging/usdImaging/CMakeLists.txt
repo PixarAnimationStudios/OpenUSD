@@ -150,7 +150,6 @@ pxr_library(usdImaging
         sphereAdapter
         sphereLightAdapter
         tetMeshAdapter
-        textureUtils
         volumeAdapter
 
     PRIVATE_CLASSES
