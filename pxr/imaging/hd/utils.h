@@ -147,6 +147,20 @@ HD_API
 CameraUtilConformWindowPolicy
 ToConformWindowPolicy(const TfToken &token);
 
+/// Options controlling the behaviour of PrintSceneIndex.
+struct PrintSceneIndexOptions
+{
+    /// When true, pointer addresses (0x... and @ ...) in the output are
+    /// replaced with a fixed-width 'X' sequence so the result is stable
+    /// across runs and suitable for baseline-comparison tests.
+    bool sanitizeForDiff = false;
+
+    /// When true, VtArray-valued sampled data sources print "N values"
+    /// instead of the full array contents. This helps reduce the size of the
+    /// printed output.
+    bool suppressArrayValues = false;
+};
+
 /// Lexicographically sorts the scene index prims in the subtree rooted at
 /// \p rootPath and writes them out.
 ///
@@ -155,7 +169,8 @@ void
 PrintSceneIndex(
     std::ostream &out,
     const HdSceneIndexBaseRefPtr &si,
-    const SdfPath &rootPath = SdfPath::AbsoluteRootPath());
+    const SdfPath &rootPath = SdfPath::AbsoluteRootPath(),
+    const PrintSceneIndexOptions &options = {});
 
 /// Convert the supplied HdMaterialNetworkMap to an HdMaterialNetworkSchema 
 /// container data source.

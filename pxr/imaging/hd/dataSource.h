@@ -393,6 +393,22 @@ HdGetMergedContributingSampleTimesForInterval(
     HdSampledDataSource::Time endTime,
     std::vector<HdSampledDataSource::Time> * outSampleTimes);
 
+/// Options controlling the behaviour of HdDebugPrintDataSource.
+struct HdDebugPrintDataSourceOptions
+{
+    /// When true, VtArray-valued sampled data sources with more than 10
+    /// elements print "N values" instead of the full array contents.
+    /// VtArray<SdfPath> is always printed in full regardless of size.
+    bool suppressArrayValues = false;
+
+    /// When true, SdfAssetPath-valued sampled data sources are sanitized for
+    /// stable output: openvdb-stream:// paths (which embed a memory address)
+    /// are replaced with "openvdb-stream://<MEMORY_ADDRESS>", and all other
+    /// asset paths have their resolved path replaced with their asset path so
+    /// that machine-specific resolutions don't appear in the output.
+    bool sanitizeAssetPaths = false;
+};
+
 /// Print a datasource to a stream, for debugging/testing.
 HD_API
 void
@@ -400,6 +416,15 @@ HdDebugPrintDataSource(
     std::ostream &,
     HdDataSourceBaseHandle,
     int indentLevel = 0);
+
+/// Print a datasource to a stream with the given options.
+HD_API
+void
+HdDebugPrintDataSource(
+    std::ostream &,
+    HdDataSourceBaseHandle,
+    int indentLevel,
+    const HdDebugPrintDataSourceOptions &options);
 
 /// Print a datasource to stdout, for debugging/testing
 HD_API

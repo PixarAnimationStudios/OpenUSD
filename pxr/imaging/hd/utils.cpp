@@ -19,8 +19,62 @@
 #include "pxr/imaging/hd/sceneIndex.h"
 #include "pxr/imaging/hd/sceneIndexPrimView.h"
 #include "pxr/imaging/hd/tokens.h"
+#include "pxr/base/work/loops.h"
+
+#include <sstream>
 
 PXR_NAMESPACE_OPEN_SCOPE
+
+namespace {
+
+// Scrub pointer-address literals so the output is stable across runs.
+// Recognises "0x[0-9a-fA-F]+" and "@ [0-9a-fA-F]+" patterns and replaces
+// the hex digits with 'X' padded to 16 characters.
+static std::string
+_SanitizeForDiff(const std::string &input)
+{
+    enum _Mode { DEFAULT, FOUND_0, FOUND_AT, PTR };
+
+    std::string output;
+    output.reserve(input.size());
+    size_t numPtrDigits = 0;
+    _Mode mode = DEFAULT;
+
+    for (char ch : input) {
+        switch (mode) {
+        case DEFAULT:
+            if (ch == '0')      { mode = FOUND_0; }
+            else if (ch == '@') { mode = FOUND_AT; }
+            output += ch;
+            break;
+        case FOUND_0:
+            mode = (ch == 'x') ? PTR : DEFAULT;
+            output += ch;
+            break;
+        case FOUND_AT:
+            mode = (ch == ' ') ? PTR : DEFAULT;
+            output += ch;
+            break;
+        case PTR:
+            if ((ch >= '0' && ch <= '9')
+                    || (ch >= 'a' && ch <= 'f')
+                    || (ch >= 'A' && ch <= 'F')
+                    || ch == 'x') {
+                output += 'X';
+                numPtrDigits++;
+            } else {
+                output.append(16 - numPtrDigits, 'X');
+                output += ch;
+                numPtrDigits = 0;
+                mode = DEFAULT;
+            }
+            break;
+        }
+    }
+    return output;
+}
+
+} // anonymous namespace
 
 namespace HdUtils {
 
@@ -137,26 +191,43 @@ void
 PrintSceneIndex(
     std::ostream &out,
     const HdSceneIndexBaseRefPtr &si,
-    const SdfPath &rootPath /* = SdfPath::AbsoluteRootPath()*/)
+    const SdfPath &rootPath /* = SdfPath::AbsoluteRootPath()*/,
+    const PrintSceneIndexOptions &options /* = {} */)
 {
-    // Traverse the scene index to populate a lexicographically 
-    // ordered path set.
-    SdfPathSet primPathSet;
+    // Traverse the scene index to populate a lexicographically ordered path
+    // vector.
+    std::vector<SdfPath> primPaths;
     HdSceneIndexPrimView view(si, rootPath);
     for (auto it = view.begin(); it != view.end(); ++it) {
-        const SdfPath &primPath = *it;
-        primPathSet.insert(primPath);
+        primPaths.push_back(*it);
     }
+    std::sort(primPaths.begin(), primPaths.end());
 
-    // Write out each prim without indenting it based on its depth in the 
-    // hierarchy for ease of readability,
-    for (const SdfPath &primPath : primPathSet) {
-        HdSceneIndexPrim prim = si->GetPrim(primPath);
-        if (prim.dataSource) {
-            out << "<" << primPath << "> type = " << prim.primType << std::endl;
-            
-            HdDebugPrintDataSource(out, prim.dataSource, /* indent = */1);
+    const HdDebugPrintDataSourceOptions dsOptions {
+        options.suppressArrayValues,
+        options.sanitizeForDiff
+    };
+
+    // Query each prim in parallel, rendering it into a per-prim string buffer.
+    std::vector<std::string> primStrings(primPaths.size());
+    WorkParallelForN(primPaths.size(), [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i) {
+            HdSceneIndexPrim prim = si->GetPrim(primPaths[i]);
+            if (!prim.dataSource) {
+                continue;
+            }
+            std::ostringstream ss;
+            ss << "<" << primPaths[i] << "> type = " << prim.primType << "\n";
+            HdDebugPrintDataSource(ss, prim.dataSource, /* indent = */1, dsOptions);
+            primStrings[i] = options.sanitizeForDiff
+                ? _SanitizeForDiff(ss.str())
+                : ss.str();
         }
+    });
+
+    // Write results to the output stream in lexicographic order.
+    for (const std::string &s : primStrings) {
+        out << s;
     }
 }
 

@@ -18,6 +18,7 @@
 
 #include "pxr/base/arch/fileSystem.h"
 #include "pxr/base/tf/envSetting.h"
+#include "pxr/base/tf/scopeDescription.h"
 #include "pxr/base/tf/stringUtils.h"
 
 #include <QHBoxLayout>
@@ -285,12 +286,19 @@ HduiSceneIndexDebuggerWidget::HduiSceneIndexDebuggerWidget(
                     return;
                 }
 
+                TF_DESCRIBE_SCOPE("Writing scene index to file");
                 // XXX May be useful to allow a subtree to be dumped.
                 //     For now, use the absolute root.
                 const SdfPath &rootPath = SdfPath::AbsoluteRootPath();
 
                 std::fstream output(filePath, std::ios::out);
-                HdUtils::PrintSceneIndex(output, si, rootPath);
+
+                // XXX May be useful to expose the below options to the user.
+                HdUtils::PrintSceneIndex(
+                    output, si, rootPath,
+                    HdUtils::PrintSceneIndexOptions{
+                        /* sanitizeForDiff = */ true,
+                        /* suppressArrayValues = */ true});
                 output.close();
 
                 std::cerr << "Wrote scene index contents to "
