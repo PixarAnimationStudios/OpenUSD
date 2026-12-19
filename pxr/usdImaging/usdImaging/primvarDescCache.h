@@ -27,6 +27,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 ///
 /// A cache for primvar descriptors.
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 class UsdImagingPrimvarDescCache 
 {
 public:

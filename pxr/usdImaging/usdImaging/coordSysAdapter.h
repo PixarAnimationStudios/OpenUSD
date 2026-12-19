@@ -20,6 +20,9 @@ class UsdPrim;
 
 /// \class UsdImagingCoordSysAdapter
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.  See UsdImagingCoordSysAPIAdapter.  This class will be
+/// removed in the future.
 class UsdImagingCoordSysAdapter : public UsdImagingPrimAdapter {
 public:
     typedef UsdImagingPrimAdapter BaseAdapter;
@@ -31,11 +34,15 @@ public:
     USDIMAGING_API
     virtual ~UsdImagingCoordSysAdapter();
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual SdfPath Populate(UsdPrim const& prim,
                      UsdImagingIndexProxy* index,
                      UsdImagingInstancerContext const* instancerContext = NULL);
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual bool IsSupported(UsdImagingIndexProxy const* index) const;
 
@@ -44,6 +51,9 @@ public:
     // ---------------------------------------------------------------------- //
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void TrackVariability(UsdPrim const& prim,
                                   SdfPath const& cachePath,
@@ -51,11 +61,16 @@ public:
                                   UsdImagingInstancerContext const* 
                                       instancerContext = NULL) const;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void ProcessPrimResync(SdfPath const& primPath,
                                    UsdImagingIndexProxy* index);
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void UpdateForTime(UsdPrim const& prim,
                                SdfPath const& cachePath, 
@@ -70,23 +85,32 @@ public:
 
     /// Returns a bit mask of attributes to be udpated, or
     /// HdChangeTracker::AllDirty if the entire prim must be resynchronized.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                               SdfPath const& cachePath,
                                               TfToken const& propertyName);
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void MarkDirty(UsdPrim const& prim,
                            SdfPath const& cachePath,
                            HdDirtyBits dirty,
                            UsdImagingIndexProxy* index);
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void MarkTransformDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index);
 
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual void _RemovePrim(SdfPath const& cachePath,
                              UsdImagingIndexProxy* index);

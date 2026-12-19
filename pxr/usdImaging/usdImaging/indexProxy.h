@@ -27,6 +27,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// This proxy class exposes a subset of the private Delegate API to
 /// PrimAdapters.
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 class UsdImagingIndexProxy {
 public:
     /// A note on paths/prims: the core function of UsdImagingIndexProxy and

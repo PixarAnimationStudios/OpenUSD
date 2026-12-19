@@ -49,6 +49,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// thread-safe. The fallback type for ImplData is bool, when it's not specified
 /// by a cache.
 /// 
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 template<typename Strategy, typename ImplData=bool>
 class UsdImaging_ResolvedAttributeCache
 {

@@ -76,11 +76,15 @@ public:
     /// \name Initialization
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(UsdPrim const& prim,
                      UsdImagingIndexProxy* index,
                      UsdImagingInstancerContext const* instancerContext = NULL) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsSupported(UsdImagingIndexProxy const* index) const override;
 
@@ -89,6 +93,9 @@ public:
     // ---------------------------------------------------------------------- //
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(UsdPrim const& prim,
                           SdfPath const& cachePath,
@@ -98,6 +105,9 @@ public:
 
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(UsdPrim const& prim,
                        SdfPath const& cachePath, 
@@ -112,22 +122,31 @@ public:
 
     /// Returns a bit mask of attributes to be updated, or
     /// HdChangeTracker::AllDirty if the entire prim must be resynchronized.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                       SdfPath const& cachePath,
                                       TfToken const& propertyName) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkDirty(UsdPrim const& prim,
                    SdfPath const& cachePath,
                    HdDirtyBits dirty,
                    UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkMaterialDirty(UsdPrim const& prim,
                            SdfPath const& cachePath,
                            UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void ProcessPrimResync(SdfPath const& cachePath,
                            UsdImagingIndexProxy* index) override;
@@ -136,12 +155,16 @@ public:
     /// \name Utilities 
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue GetMaterialResource(UsdPrim const &prim,
                                 SdfPath const& cachePath, 
                                 UsdTimeCode time) const override;
 
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                      UsdImagingIndexProxy* index) final;

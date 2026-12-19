@@ -62,12 +62,16 @@ public:
     /// \name Initialization
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(
         UsdPrim const& prim,
         UsdImagingIndexProxy* index,
         UsdImagingInstancerContext const* instancerContext = nullptr) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsSupported(UsdImagingIndexProxy const* index) const override;
 
@@ -76,6 +80,9 @@ public:
     // ---------------------------------------------------------------------- //
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(
         UsdPrim const& prim,
@@ -85,6 +92,9 @@ public:
             const override;
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(
         UsdPrim const& prim,
@@ -94,6 +104,8 @@ public:
         UsdImagingInstancerContext const* 
             instancerContext = nullptr) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                       SdfPath const& cachePath,
@@ -103,11 +115,15 @@ public:
     /// \name Data access
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue GetTopology(UsdPrim const& prim,
                         SdfPath const& cachePath,
                         UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue Get(UsdPrim const& prim,
                 SdfPath const& cachePath,
@@ -116,6 +132,8 @@ public:
                 VtIntArray *outIndices) const override;
 
 protected: 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool _IsBuiltinPrimvar(TfToken const& primvarName) const override;
 

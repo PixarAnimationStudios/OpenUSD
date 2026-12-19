@@ -73,6 +73,8 @@ private:
 /// no images are produced.  It just tests interaction between Hydra and
 /// UsdImaging during Hydra's Sync phase. of Hydra
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 class UsdImaging_TestDriver final {
 public:
     UsdImaging_TestDriver(std::string const& usdFilePath)

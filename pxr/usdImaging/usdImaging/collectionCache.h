@@ -38,6 +38,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// As an optimization, the query that includes everything is
 /// treated as a special case and given the empty id, TfToken().
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 class UsdImaging_CollectionCache {
 public:
     UsdImaging_CollectionCache() = default;

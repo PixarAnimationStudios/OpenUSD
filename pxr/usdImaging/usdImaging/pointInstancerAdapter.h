@@ -30,15 +30,21 @@ class UsdImagingPointInstancerAdapter : public UsdImagingInstanceablePrimAdapter
 public:
     using BaseAdapter = UsdImagingInstanceablePrimAdapter;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(
         UsdPrim const& prim,
         UsdImagingIndexProxy* index,
         UsdImagingInstancerContext const* instancerContext = nullptr) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool ShouldCullChildren() const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsInstancerAdapter() const override;
 
@@ -71,6 +77,8 @@ public:
     /// \name Parallel Setup and Resolve
     // ---------------------------------------------------------------------- //
     
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(UsdPrim const& prim,
                                   SdfPath const& cachePath,
@@ -78,6 +86,8 @@ public:
                                   UsdImagingInstancerContext const* 
                                       instancerContext = NULL) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(UsdPrim const& prim,
                                SdfPath const& cachePath, 
@@ -90,62 +100,86 @@ public:
     /// \name Change Processing 
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                               SdfPath const& cachePath,
                                               TfToken const& propertyName) 
                                                 override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void ProcessPrimResync(SdfPath const& cachePath,
                                    UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void ProcessPrimRemoval(SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkDirty(UsdPrim const& prim,
                            SdfPath const& cachePath,
                            HdDirtyBits dirty,
                            UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkRefineLevelDirty(UsdPrim const& prim,
                                       SdfPath const& cachePath,
                                       UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkReprDirty(UsdPrim const& prim,
                                SdfPath const& cachePath,
                                UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkCullStyleDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkRenderTagDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkTransformDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkVisibilityDirty(UsdPrim const& prim,
                                      SdfPath const& cachePath,
                                      UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkLightParamsDirty(
         const UsdPrim& prim,
         const SdfPath& cachePath,
         UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkCollectionsDirty(
         const UsdPrim& prim,
@@ -156,11 +190,15 @@ public:
     /// \name Instancing
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     GfMatrix4d GetInstancerTransform(UsdPrim const& instancerPrim,
                                      SdfPath const& instancerPath,
                                      UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     size_t SampleInstancerTransform(UsdPrim const& instancerPrim,
                                     SdfPath const& instancerPath,
@@ -169,22 +207,30 @@ public:
                                     float *sampleTimes,
                                     GfMatrix4d *sampleValues) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath GetInstancerId(
         UsdPrim const& usdPrim,
         SdfPath const& cachePath) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPathVector GetInstancerPrototypes(
         UsdPrim const& usdPrim,
         SdfPath const& cachePath) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     GfMatrix4d GetTransform(UsdPrim const& prim, 
                             SdfPath const& cachePath,
                             UsdTimeCode time,
                             bool ignoreRootTransform = false) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     size_t SampleTransform(UsdPrim const& prim, 
                            SdfPath const& cachePath,
@@ -193,6 +239,8 @@ public:
                            float  *sampleTimes,
                            GfMatrix4d *sampleValues) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     size_t SamplePrimvar(UsdPrim const& usdPrim,
                          SdfPath const& cachePath,
@@ -203,50 +251,70 @@ public:
                          VtValue *sampleValues,
                          VtIntArray *sampleIndices) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     PxOsdSubdivTags GetSubdivTags(UsdPrim const& usdPrim,
                                   SdfPath const& cachePath,
                                   UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsChildPath(const SdfPath& path) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     bool GetVisible(UsdPrim const& prim, 
                     SdfPath const& cachePath,
                     UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     TfToken GetPurpose(
         UsdPrim const& usdPrim, 
         SdfPath const& cachePath,
         TfToken const& instanceInheritablePurpose) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue GetTopology(UsdPrim const& prim,
                         SdfPath const& cachePath,
                         UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdCullStyle GetCullStyle(UsdPrim const& prim,
                              SdfPath const& cachePath,
                              UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     GfRange3d GetExtent(UsdPrim const& usdPrim, 
                         SdfPath const& cachePath, 
                         UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool GetDoubleSided(UsdPrim const& usdPrim, 
                    SdfPath const& cachePath, 
                    UsdTimeCode time) const override;
 
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath GetMaterialId(UsdPrim const& prim, 
                           SdfPath const& cachePath, 
                           UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue GetLightParamValue(
         const UsdPrim& prim,
@@ -254,12 +322,16 @@ public:
         const TfToken& paramName,
         UsdTimeCode time) const override;
     
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue GetMaterialResource(
         const UsdPrim& prim,
         const SdfPath& cachePath,
         UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdExtComputationInputDescriptorVector
     GetExtComputationInputs(UsdPrim const& prim,
@@ -267,6 +339,8 @@ public:
                             const UsdImagingInstancerContext* instancerContext)
                                     const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdExtComputationOutputDescriptorVector
     GetExtComputationOutputs(UsdPrim const& prim,
@@ -274,6 +348,8 @@ public:
                              const UsdImagingInstancerContext* instancerContext)
                                     const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdExtComputationPrimvarDescriptorVector
     GetExtComputationPrimvars(
@@ -282,6 +358,8 @@ public:
             HdInterpolation interpolation,
             const UsdImagingInstancerContext* instancerContext) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue 
     GetExtComputationInput(
@@ -291,6 +369,8 @@ public:
             UsdTimeCode time,
             const UsdImagingInstancerContext* instancerContext) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     std::string 
     GetExtComputationKernel(
@@ -298,6 +378,8 @@ public:
             SdfPath const& cachePath,
             const UsdImagingInstancerContext* instancerContext) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue
     GetInstanceIndices(UsdPrim const& instancerPrim,
@@ -305,6 +387,8 @@ public:
                        SdfPath const& prototypeCachePath,
                        UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue Get(UsdPrim const& prim,
                 SdfPath const& cachePath,
@@ -316,6 +400,8 @@ public:
     /// \name Nested instancing support
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     GfMatrix4d GetRelativeInstancerTransform(
         SdfPath const &instancerPath,
@@ -326,18 +412,24 @@ public:
     /// \name Picking & selection
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath GetScenePrimPath(
         SdfPath const& cachePath,
         int instanceIndex,
         HdInstancerContext *instancerContext) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPathVector GetScenePrimPaths(
         SdfPath const& cachePath,
         std::vector<int> const& instanceIndices,
         std::vector<HdInstancerContext> *instancerCtxs) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool PopulateSelection(
         HdSelection::HighlightMode const& highlightMode,
@@ -351,6 +443,8 @@ public:
     /// \name Volume field information
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdVolumeFieldDescriptorVector
     GetVolumeFieldDescriptors(UsdPrim const& usdPrim, SdfPath const &id,
@@ -370,12 +464,16 @@ protected:
     // This method is marked const, but it is not const! If called with the
     // path of a populated point instancer, it will modify the instancer data
     // cache and return a new path. 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath
     ResolveCachePath(
         const SdfPath& usdPath,
         const UsdImagingInstancerContext* ctx = nullptr) const override;
         
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                              UsdImagingIndexProxy* index) override final;

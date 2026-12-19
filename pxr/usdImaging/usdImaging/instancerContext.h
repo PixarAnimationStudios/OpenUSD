@@ -24,6 +24,8 @@ using UsdImagingPrimAdapterSharedPtr =
 /// Object used by instancer prim adapters to pass along context
 /// about the instancer and instance prim to prototype prim adapters.
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.
 class UsdImagingInstancerContext
 {
 public:

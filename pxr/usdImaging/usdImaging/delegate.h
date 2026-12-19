@@ -64,6 +64,8 @@ using UsdImagingPrimAdapterSharedPtr = std::shared_ptr<UsdImagingPrimAdapter>;
 /// The primary translation layer between the Hydra (Hd) core and the Usd
 /// scene graph.
 ///
+/// \deprecated Hydra 1.0 scene delegate API; use the scene index API
+/// instead.  See UsdImagingStageSceneIndex.
 class UsdImagingDelegate : public HdSceneDelegate, public TfWeakBase {
     typedef UsdImagingDelegate This;
 public:
