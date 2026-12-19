@@ -63,6 +63,7 @@ function::function(
     )
     : m_fn(implementation)
     , m_nkeyword_values(0)
+    , m_bypass_call_hook(false)
 {
     if (names_and_defaults != 0)
     {
@@ -452,6 +453,42 @@ object const& function::add_doc(object const& attribute, char const* doc)
     return attribute;
 }
 
+void function::set_name_in_namespace(object const& name_space, object const& name)
+{
+    // A function is named the first time it is added to a namespace.
+    if (m_name.is_none())
+        m_name = name;
+
+    assert(!PyErr_Occurred());
+    handle<> name_space_name(
+        allow_null(::PyObject_GetAttrString(name_space.ptr(), const_cast<char*>(
+#if PY_VERSION_HEX < 0x03030000
+            "__name__"
+#else
+            "__qualname__"
+#endif
+        ))));
+    PyErr_Clear();
+    
+    if (name_space_name)
+        m_namespace = object(name_space_name);
+
+    object module_name(
+      PyObject_IsInstance(name_space.ptr(), upcast<PyObject>(&PyModule_Type))
+      ? object(name_space.attr("__name__"))
+      : api::getattr(name_space, "__module__", str())
+    );
+    m_module = module_name;
+}
+
+void function::name_in_namespace(
+    object const& name_space, char const* name, object const& attribute)
+{
+    if (attribute.ptr()->ob_type == &function_type)
+        downcast<function>(attribute.ptr())->set_name_in_namespace(
+            name_space, str(name));
+}
+
 void function::add_to_namespace(
     object const& name_space, char const* name_, object const& attribute, char const* doc)
 {
@@ -516,30 +553,7 @@ void function::add_to_namespace(
             new_func->add_overload(not_implemented_function());
         }
 
-        // A function is named the first time it is added to a namespace.
-        if (new_func->name().is_none())
-            new_func->m_name = name;
-
-        assert(!PyErr_Occurred());
-        handle<> name_space_name(
-            allow_null(::PyObject_GetAttrString(name_space.ptr(), const_cast<char*>(
-#if PY_VERSION_HEX < 0x03030000
-                "__name__"
-#else
-                "__qualname__"
-#endif
-            ))));
-        PyErr_Clear();
-        
-        if (name_space_name)
-            new_func->m_namespace = object(name_space_name);
-
-        object module_name(
-          PyObject_IsInstance(name_space.ptr(), upcast<PyObject>(&PyModule_Type))
-          ? object(name_space.attr("__name__"))
-          : api::getattr(name_space, "__module__", str())
-        );
-        new_func->m_module = module_name;
+        new_func->set_name_in_namespace(name_space, name);
     }
 
     if (PyObject_SetAttr(ns, name.ptr(), attribute.ptr()) < 0)
@@ -628,6 +642,20 @@ namespace
       PyObject* m_args;
       PyObject* m_keywords;
   };
+
+  function_call_hook g_function_call_hook = 0;
+
+  PyObject* call_function(function const* f, PyObject* args, PyObject* kw)
+  {
+      PyObject* result = 0;
+      handle_exception(bind_return(result, f, args, kw));
+      return result;
+  }
+}
+
+void set_function_call_hook(function_call_hook hook)
+{
+    g_function_call_hook = hook;
 }
 
 extern "C"
@@ -659,9 +687,10 @@ extern "C"
     static PyObject *
     function_call(PyObject *func, PyObject *args, PyObject *kw)
     {
-        PyObject* result = 0;
-        handle_exception(bind_return(result, static_cast<function*>(func), args, kw));
-        return result;
+        function const* f = static_cast<function*>(func);
+        if (g_function_call_hook && !f->bypass_call_hook())
+            return g_function_call_hook(f, args, kw, call_function);
+        return call_function(f, args, kw);
     }
 
     //

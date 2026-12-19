@@ -478,6 +478,7 @@ pxr_test_scripts(
 
 boost_python_test("injected")
 boost_python_test("properties")
+boost_python_test("function_call_hook")
 boost_python_test("return_arg")
 boost_python_test("staticmethod")
 

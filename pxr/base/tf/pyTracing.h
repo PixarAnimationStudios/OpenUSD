@@ -43,6 +43,10 @@ TF_API TfPyTraceFnId TfPyRegisterTraceFn(TfPyTraceFn const &f);
 // For internal use only.  Do not use.
 void Tf_PyFabricateTraceEvent(TfPyTraceInfo const &info);
 
+// For internal use only.  Do not use.  Return true if any python trace
+// functions are installed.  Assumes the python lock is held.
+bool Tf_PyIsTraceFnInstalled();
+
 // For internal use only.  Do not use.
 void Tf_PyTracingPythonInitialized();
 #else

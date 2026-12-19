@@ -191,21 +191,17 @@ class TestPython(unittest.TestCase):
             with self.assertRaises(Tf.ErrorException):
                 obj.property_2 = "Set value"
 
-            # XXX: 
-            # Methods wrapped as static properties currently do not
-            # translate Tf errors to Python exceptions as expected.
+            with self.assertRaises(Tf.ErrorException):
+                value = obj.static_property
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     value = obj.static_property
+            with self.assertRaises(Tf.ErrorException):
+                obj.static_property = "Set value"
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     obj.static_property = "Set value"
+            with self.assertRaises(Tf.ErrorException):
+                value = obj.static_property_2
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     value = obj.static_property_2
-
-            # with self.assertRaises(Tf.ErrorException):
-            #     obj.static_property_2 = "Set value"
+            with self.assertRaises(Tf.ErrorException):
+                obj.static_property_2 = "Set value"
 
         testClass(Tf._TestErrorClass1)
         testClass(Tf._TestErrorClass1._TestErrorClass2)
