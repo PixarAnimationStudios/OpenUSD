@@ -307,7 +307,19 @@ if (PXR_ENABLE_MATERIALX_SUPPORT)
 endif()
 
 if(PXR_ENABLE_OSL_SUPPORT)
-    find_package(OSL REQUIRED)
+    # Resolve OSL using the CMake package config it installs. OSL_LOCATION
+    # (CMake variable or environment variable) is still honored as an
+    # install prefix hint; OSL_ROOT and OSL_DIR work as for any package.
+    set(osl_hints)
+    if (OSL_LOCATION)
+        list(APPEND osl_hints "${OSL_LOCATION}")
+    endif()
+    if (DEFINED ENV{OSL_LOCATION})
+        list(APPEND osl_hints "$ENV{OSL_LOCATION}")
+    endif()
+    # The OSL package config also locates OpenImageIO, which the OSL targets
+    # link transitively, so this works regardless of PXR_BUILD_IMAGING.
+    find_package(OSL REQUIRED CONFIG HINTS ${osl_hints})
     set(REQUIRES_Imath TRUE)
     add_definitions(-DPXR_OSL_SUPPORT_ENABLED)
 endif()

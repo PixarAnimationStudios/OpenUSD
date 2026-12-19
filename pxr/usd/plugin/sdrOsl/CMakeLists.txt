@@ -12,11 +12,7 @@ pxr_plugin(sdrOsl
         vt
         ar
         sdr
-        ${OSL_QUERY_LIBRARY}
-        OpenImageIO::OpenImageIO
-
-    INCLUDE_DIRS
-        ${OSL_INCLUDE_DIR}
+        OSL::oslquery
 
     PRIVATE_CLASSES
         oslParser
