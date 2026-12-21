@@ -820,25 +820,24 @@ BOOST_VERSION_FILES = [
 ]
 
 def InstallBoost_Helper(context, force, buildArgs):
-    # In general we use boost 1.80.0 to adhere to VFX Reference Platform CY2023.
+    # In general we use boost 1.85.0 to adhere to VFX Reference Platform CY2025.
     # However, there are some cases where a newer version is required.
+    # - Building with Visual Studio 2026 requires boost 1.91.0 or newer. We
+    #   choose 1.92.0 since it's the newest version available at this time.
+    #   1.86.0 or newer, we choose it for all Visual Studio 2022 versions for
+    #   simplicity.
     # - Building with Visual Studio 2022 with the 14.4x toolchain requires boost
     #   1.86.0 or newer, we choose it for all Visual Studio 2022 versions for
     #   simplicity.
-    # - Building on MacOS requires v1.82.0 or later for C++17 support starting
-    #   with Xcode 15.
     if IsVisualStudio2026OrGreater():
         BOOST_VERSION = (1, 92, 0)
         BOOST_SHA256 = "c46baee75ed4b558cf6553630d0615a147ed582812917b57e6f0839d1954549f"
     elif IsVisualStudio2022OrGreater():
         BOOST_VERSION = (1, 86, 0)
         BOOST_SHA256 = "cd20a5694e753683e1dc2ee10e2d1bb11704e65893ebcc6ced234ba68e5d8646"
-    elif MacOS():
-        BOOST_VERSION = (1, 82, 0)
-        BOOST_SHA256 = "f7c9e28d242abcd7a2c1b962039fcdd463ca149d1883c3a950bbcc0ce6f7c6d9"
     else:
-        BOOST_VERSION = (1, 80, 0)
-        BOOST_SHA256 = "e34756f63abe8ac34b35352743f17d061fcc825969a2dd8458264edb38781782"
+        BOOST_VERSION = (1, 85, 0)
+        BOOST_SHA256 = "e712fe7eb1b9ec37ac25102525412fb4d74e638996443944025791f48f29408a"
 
     # Documentation files in the boost archive can have exceptionally
     # long paths. This can lead to errors when extracting boost on Windows,
