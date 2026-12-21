@@ -1,18 +1,26 @@
 # - Configuration file for the pxr project
 # Defines the following variables:
-# PXR_MAJOR_VERSION - Major version number.
-# PXR_MINOR_VERSION - Minor version number.
-# PXR_PATCH_VERSION - Patch version number.
-# PXR_VERSION       - Complete pxr version string.
+# PXR_VERSION_YEAR  - Year component of version number.
+# PXR_VERSION_MONTH - Month component of version number.
+# PXR_VERSION_PATCH - Patch component of version number.
+# PXR_VERSION       - pxr version string containing only year and month components
+# PXR_VERSION_FULL  - Full pxr version string containing all version components
 # PXR_INCLUDE_DIRS  - Root include directory for the installed project.
 # PXR_LIBRARIES     - List of all libraries, by target name.
 # PXR_foo_LIBRARY   - Absolute path to individual libraries.
 # The preprocessor definition PXR_STATIC will be defined if appropriate
 
+set(PXR_VERSION_YEAR "@PXR_VERSION_YEAR@")
+set(PXR_VERSION_MONTH "@PXR_VERSION_MONTH@")
+set(PXR_VERSION_PATCH "@PXR_VERSION_PATCH@")
+set(PXR_VERSION "@PXR_VERSION@")
+set(PXR_VERSION_FULL "@PXR_VERSION_FULL@")
+
+# These version numbers are deprecated in favor of
+# PXR_VERSION_YEAR, PXR_VERSION_MONTH, and PXR_VERSION_PATCH above.
 set(PXR_MAJOR_VERSION "@PXR_MAJOR_VERSION@")
 set(PXR_MINOR_VERSION "@PXR_MINOR_VERSION@")
 set(PXR_PATCH_VERSION "@PXR_PATCH_VERSION@")
-set(PXR_VERSION "@PXR_VERSION@")
 
 include(CMakeFindDependencyMacro)
 

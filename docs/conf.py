@@ -24,10 +24,10 @@ def GetUSDVersion():
         content = f.read()
 
     def _ParseVersion(s):
-        '''Find matches for strings like: set(PXR_MINOR_VERSION "21")
+        '''Find matches for strings like: set(PXR_VERSION_YEAR "21")
         '''
         import re
-        expr = 'set\({} \"(\d+)\"\)'.format(s)
+        expr = r'set\({}\s+"(\d+)"\)'.format(s)
         versionString = re.search(expr, content).groups()[0]
 
         # USD versions are typically zero-padded to two characters,
@@ -39,9 +39,8 @@ def GetUSDVersion():
 
         return versionString
 
-    return { 'major' : _ParseVersion('PXR_MAJOR_VERSION'),
-             'minor' : _ParseVersion('PXR_MINOR_VERSION'),
-             'patch' : _ParseVersion('PXR_PATCH_VERSION') }
+    return { 'year' : _ParseVersion('PXR_VERSION_YEAR'),
+             'month' : _ParseVersion('PXR_VERSION_MONTH') }
 
 def GetDoxygenTagFile():
     '''Return path to Doxygen .tag file for USD documentation. This
@@ -66,7 +65,7 @@ def GetSphinxLogger():
 project = 'Universal Scene Description'
 copyright = '2021, Pixar Animation Studios'
 author = 'Pixar Animation Studios'
-version = '{minor}.{patch}'.format_map(GetUSDVersion())
+version = '{year}.{month}'.format_map(GetUSDVersion())
 release = version
 
 # -- General configuration ---------------------------------------------------

@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.27)
 
-project(usd)
+include("cmake/defaults/Version.cmake")
+project(
+    usd
+    VERSION ${PXR_VERSION_YEAR}.${PXR_VERSION_MONTH}.${PXR_VERSION_PATCH}
+    DESCRIPTION "OpenUSD - Universal Scene Description"
+    HOMEPAGE_URL "https://openusd.org"
+    LANGUAGES C CXX
+)
 
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN)
     if (WIN32)

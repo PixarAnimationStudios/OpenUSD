@@ -108,20 +108,28 @@ with open("README.md", "r") as fh:
 # Get the library version number from the installed pxr.h header.
 with open(os.path.join(USD_BUILD_OUTPUT, "include/pxr/pxr.h"), "r") as fh:
     for line in fh:
-        m = re.match(r"#define PXR_MINOR_VERSION (\d+)", line)
+        m = re.match(r"#define PXR_VERSION_YEAR (\d+)", line)
         if m:
-            minorVersion = m.groups(1)[0]
+            versionYear = m.group(1)
             continue
 
-        m = re.match(r"#define PXR_PATCH_VERSION (\d+)", line)
+        m = re.match(r"#define PXR_VERSION_MONTH (\d+)", line)
         if m:
-            patchVersion = m.groups(1)[0]
+            versionMonth = m.group(1)
             continue
 
-version = "{}.{}".format(minorVersion, patchVersion)
+        m = re.match(r"#define PXR_VERSION_PATCH (\d+)", line)
+        if m:
+            versionPatch = m.group(1)
+            continue
+
+version = f"{versionYear}.{versionMonth}"
+
+if int(versionPatch) != 0:
+    version = f"{version}.{versionPatch}"
 
 if args.post_release_tag:
-    version = "{}.{}".format(version, args.post_release_tag)
+    version = f"{version}.{args.post_release_tag}"
 
 # Build the list of all pluginfo files to include as package data.
 pluginfo_files = [
