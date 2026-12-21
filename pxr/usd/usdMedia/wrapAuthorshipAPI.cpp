@@ -122,7 +122,7 @@ _Repr(const UsdMediaAuthorshipAPI &self)
     std::string primRepr = TfPyRepr(self.GetPrim());
     std::string instanceName = TfPyRepr(self.GetName());
     return TfStringPrintf(
-        "UsdMedia.AuthorshipAPI(%s, '%s')",
+        "UsdMedia.AuthorshipAPI(%s, %s)",
         primRepr.c_str(), instanceName.c_str());
 }
 

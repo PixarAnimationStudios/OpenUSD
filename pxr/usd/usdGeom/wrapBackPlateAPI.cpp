@@ -136,7 +136,7 @@ _Repr(const UsdGeomBackPlateAPI &self)
     std::string primRepr = TfPyRepr(self.GetPrim());
     std::string instanceName = TfPyRepr(self.GetName());
     return TfStringPrintf(
-        "UsdGeom.BackPlateAPI(%s, '%s')",
+        "UsdGeom.BackPlateAPI(%s, %s)",
         primRepr.c_str(), instanceName.c_str());
 }
 

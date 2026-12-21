@@ -52,7 +52,7 @@ _Repr(const UsdContrivedTestReflectedMultipleAPI &self)
     std::string primRepr = TfPyRepr(self.GetPrim());
     std::string instanceName = TfPyRepr(self.GetName());
     return TfStringPrintf(
-        "UsdContrived.TestReflectedMultipleAPI(%s, '%s')",
+        "UsdContrived.TestReflectedMultipleAPI(%s, %s)",
         primRepr.c_str(), instanceName.c_str());
 }
 
