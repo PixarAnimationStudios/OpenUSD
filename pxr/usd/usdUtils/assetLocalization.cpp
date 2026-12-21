@@ -172,6 +172,8 @@ UsdUtils_LocalizationContext::_ProcessLayer(
         dfs.pop();
 
         if (!curr) {
+            TF_WARN("Skipping an invalid prim spec while processing layer @%s@.",
+                    layer->GetIdentifier().c_str());
             continue;
         }
 
