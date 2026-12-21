@@ -996,7 +996,8 @@ private:
     inline bool _ValidateSpecChildren(const CrateFile::Spec& spec, 
                                       const _SpecData &specData,
                                       TokenSet* dupeTokenSet) const {
-        if (specData.specType == SdfSpecTypePrim) {
+        if (specData.specType == SdfSpecTypePrim ||
+            specData.specType == SdfSpecTypePseudoRoot) {
             // Check for invalid children in primChildren field
             _FieldValuePairVector const &fields = specData.fields.Get();
             auto field = std::find_if(fields.begin(), fields.end(),
