@@ -691,6 +691,11 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const ProtoXformInclusion doProtoXforms,
     const MaskApplication applyMask) const
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
+
     TRACE_FUNCTION();
 
     std::vector<VtArray<GfMatrix4d>> xformsArray;
@@ -858,6 +863,11 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTimes(
     const ProtoXformInclusion doProtoXforms,
     const MaskApplication applyMask) const
 {
+    if (!xformsArray) {
+        TF_CODING_ERROR("'xformsArray' is null");
+        return false;
+    }
+
     UsdAttribute orientationsAttr;
     if (UsesOrientationsf(&orientationsAttr)){
         return _DoComputeInstanceTransformsAtTimes<GfQuatf>(
@@ -1004,6 +1014,10 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const std::vector<bool>& mask,
     float /*velocityScale*/)
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
     return _DoComputeInstanceTransformsAtTime(
         xforms,
         stage,
@@ -1039,6 +1053,10 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const std::vector<bool>& mask,
     float /*velocityScale*/)
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
     return _DoComputeInstanceTransformsAtTime(
         xforms,
         stage,
