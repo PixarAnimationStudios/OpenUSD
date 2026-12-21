@@ -1,7 +1,7 @@
 
 # OpenEXRCore
 
-This directory includes the sources for the OpenEXRCore 3.2.0 library, and a 
+This directory includes the sources for the OpenEXRCore 3.4.14 library, and a 
 unity build file, openexr-c.c that compiles the sources into the Hio library.
 The sources are concatenated into a unity build in order that all symbols are
 available within a single compilation unit. All functions are adorned with 
