@@ -9,6 +9,7 @@
 #include "pxr/base/tf/errorMark.h"
 
 #include "pxr/imaging/hd/dataSourceLocator.h"
+#include "pxr/imaging/hd/materialNetworkSchema.h"
 #include "pxr/imaging/hd/materialSchema.h"
 #include "pxr/imaging/hd/sceneIndex.h"
 #include "pxr/imaging/hd/sceneIndexObserver.h"
@@ -18,6 +19,7 @@
 #include "pxr/usd/usd/attribute.h"
 #include "pxr/usd/usd/stage.h"
 
+#include <algorithm>
 #include <cstdlib> // EXIT_FAILURE, EXIT_SUCCESS
 #include <iostream>
 
@@ -242,6 +244,154 @@ TestMaterialAdapter(
     }
 }
 
+static TfTokenVector
+_GetNodeNames(
+    const HdSceneIndexBaseRefPtr& sceneIndex,
+    const SdfPath& materialPath,
+    const TfToken& renderContext)
+{
+    const HdSceneIndexPrim prim = sceneIndex->GetPrim(materialPath);
+    HdContainerDataSourceHandle nodes =
+        HdContainerDataSource::Cast(
+            HdContainerDataSource::Get(prim.dataSource,
+                HdDataSourceLocator(
+                    HdMaterialSchema::GetSchemaToken(),
+                    renderContext,
+                    HdMaterialNetworkSchemaTokens->nodes)));
+    if (!nodes) {
+        return {};
+    }
+    TfTokenVector names = nodes->GetNames();
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+// Returns true if \p nodeNames contains \p name.
+static bool
+_HasNode(const TfTokenVector& nodeNames, const TfToken& name)
+{
+    return std::find(nodeNames.begin(), nodeNames.end(), name)
+        != nodeNames.end();
+}
+
+// Test that activating or deactivating prims inside a Material dirties the
+// whole material and that inactive nodes are excluded from the network.
+static void
+TestActivation(
+    const std::string& usdaFile)
+{
+    UsdStageRefPtr stage = UsdStage::Open(usdaFile);
+
+    UsdImagingCreateSceneIndicesInfo info;
+    info.stage = stage;
+    const UsdImagingSceneIndices sceneIndices =
+        UsdImagingCreateSceneIndices(info);
+    sceneIndices.stageSceneIndex->SetTime(UsdTimeCode(0));
+
+    DirtyNoticeListener dirtyNoticeListener;
+    sceneIndices.stageSceneIndex->AddObserver(
+        HdSceneIndexObserverPtr(&dirtyNoticeListener));
+
+    const HdSceneIndexBaseRefPtr sceneIndex = sceneIndices.stageSceneIndex;
+    const SdfPath materialPath("/Model/Looks/Material");
+
+    // Verifies that the whole material was dirtied.
+    const auto checkMaterialDirtied = [&]() {
+        const DirtyNoticeListener::DirtiedPrimEntries& dirtyEntries =
+            dirtyNoticeListener.GetDirtied();
+        TF_VERIFY(dirtyEntries.size() == 1);
+        if (!dirtyEntries.empty()) {
+            TF_VERIFY(dirtyEntries[0].primPath == materialPath);
+            TF_VERIFY(dirtyEntries[0].dirtyLocators.Contains(
+                HdMaterialSchema::GetDefaultLocator()));
+        }
+        dirtyNoticeListener.ResetEntries();
+    };
+
+    const TfTokenVector allNodes = {
+        TfToken("Constant"),
+        TfToken("Group/InnerGroup/AnotherMixColor"),
+        TfToken("Group/InnerGroup/FinalMix"),
+        TfToken("Group/InnerGroup/MixColor"),
+        _tokens->SharedColor,
+        TfToken("Group/InnerGroup/SharedColor_1"),
+        _tokens->SharedFloat };
+
+    struct _Case {
+        SdfPath primPath;
+        // Nodes expected to be removed from both the ri and all networks.
+        TfTokenVector removedNodes;
+    };
+    const std::vector<_Case> cases = {
+        // Shader directly under the Material
+        { materialPath.AppendChild(TfToken("SharedFloat")),
+          { _tokens->SharedFloat } },
+        // Shader nested within NodeGraphs
+        { SdfPath("/Model/Looks/Material/Group/InnerGroup/SharedColor_1"),
+          { TfToken("Group/InnerGroup/SharedColor_1") } },
+        // NodeGraph containing several Shaders
+        { materialPath.AppendChild(TfToken("Group")),
+          { TfToken("Group/InnerGroup/AnotherMixColor"),
+            TfToken("Group/InnerGroup/FinalMix"),
+            TfToken("Group/InnerGroup/MixColor"),
+            _tokens->SharedColor,
+            TfToken("Group/InnerGroup/SharedColor_1") } },
+    };
+
+    TF_VERIFY(_GetNodeNames(sceneIndex, materialPath, _tokens->renderContext)
+              == allNodes);
+
+    for (const _Case& c : cases) {
+        UsdPrim prim = stage->GetPrimAtPath(c.primPath);
+        TF_VERIFY(prim);
+
+        prim.SetActive(false);
+        sceneIndices.stageSceneIndex->ApplyPendingUpdates();
+        checkMaterialDirtied();
+
+        for (const TfToken& renderContext :
+                 { _tokens->renderContext, HdMaterialSchemaTokens->all }) {
+            const TfTokenVector nodeNames =
+                _GetNodeNames(sceneIndex, materialPath, renderContext);
+            TF_VERIFY(nodeNames.size() ==
+                      allNodes.size() - c.removedNodes.size());
+            for (const TfToken& removed : c.removedNodes) {
+                TF_VERIFY(!_HasNode(nodeNames, removed),
+                          "Inactive node %s found in %s network",
+                          removed.GetText(), renderContext.GetText());
+            }
+        }
+
+        prim.SetActive(true);
+        sceneIndices.stageSceneIndex->ApplyPendingUpdates();
+        checkMaterialDirtied();
+
+        TF_VERIFY(_GetNodeNames(
+                      sceneIndex, materialPath, _tokens->renderContext)
+                  == allNodes);
+    }
+
+    // Deactivating the Shader connected to the surface terminal removes the
+    // network entirely, since it has no remaining terminals.
+    {
+        UsdPrim constant = stage->GetPrimAtPath(
+            materialPath.AppendChild(TfToken("Constant")));
+        constant.SetActive(false);
+        sceneIndices.stageSceneIndex->ApplyPendingUpdates();
+        checkMaterialDirtied();
+        TF_VERIFY(_GetNodeNames(
+                      sceneIndex, materialPath, _tokens->renderContext)
+                  .empty());
+
+        constant.SetActive(true);
+        sceneIndices.stageSceneIndex->ApplyPendingUpdates();
+        checkMaterialDirtied();
+        TF_VERIFY(_GetNodeNames(
+                      sceneIndex, materialPath, _tokens->renderContext)
+                  == allNodes);
+    }
+}
+
 int
 main(int argc, char* argv[])
 {
@@ -262,6 +412,7 @@ main(int argc, char* argv[])
     TfErrorMark mark;
 
     TestMaterialAdapter(stageFile);
+    TestActivation(stageFile);
 
     TF_VERIFY(mark.IsClean());
 

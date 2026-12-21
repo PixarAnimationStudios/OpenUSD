@@ -340,6 +340,16 @@ UsdImagingMaterialAdapter::InvalidateImagingSubprimFromDescendent(
         return result;
     }
 
+    // An empty property name means the descendant prim itself was resynced
+    // (e.g. activated or deactivated). That can add or remove any number of
+    // nodes and connections, so dirty the whole material.
+    for (const TfToken& property : properties) {
+        if (property.IsEmpty()) {
+            result.insert(HdMaterialSchema::GetDefaultLocator());
+            return result;
+        }
+    }
+
     // Check whether the only changes made were UI related.
     // If so do not invalidate the material, since UI changes are not propagated
     // to Hydra
