@@ -985,8 +985,7 @@ class TestUsdNamespaceEditorDependentEditsProperties(
         editor = Usd.NamespaceEditor(stage1)
 
         # Add the other stages as dependent stages of the editor.
-        editor.AddDependentStage(stage2)
-        editor.AddDependentStage(stage2_A)
+        editor.SetDependentStages([stage2, stage2_A])
         
         # Verify the initial contents of stage1.
         self._VerifyStageContents(stage1, {

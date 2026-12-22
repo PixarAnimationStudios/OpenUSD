@@ -2344,5 +2344,87 @@ class TestUsdNamespaceEditor(unittest.TestCase):
         self.assertFalse(stage5.GetPrimAtPath('/Class/Child/GrandChild'))
         self.assertTrue(stage5.GetPrimAtPath('/Class/RenamedChild/GrandChild'))
 
+    def test_DependentStageLifetime(self):
+        """Test that passing stages from python to the dependent stage
+        functions does not transfer ownership of the stages to the editor;
+        the stages must remain valid after removal and after the editor is
+        destroyed."""
+
+        def _CreateEditor():
+            stage = Usd.Stage.CreateInMemory()
+            stage.DefinePrim('/X')
+            return stage, Usd.NamespaceEditor(stage)
+
+        # AddDependentStage, including after applying an edit.
+        stage, editor = _CreateEditor()
+        dependent = Usd.Stage.CreateInMemory()
+        editor.AddDependentStage(dependent)
+        self.assertTrue(editor.RenamePrim(stage.GetPrimAtPath('/X'), 'Y'))
+        self.assertTrue(editor.ApplyEdits())
+        del editor
+        self.assertTrue(dependent)
+        self.assertTrue(stage)
+
+        # RemoveDependentStage on a stage that was added.
+        stage, editor = _CreateEditor()
+        dependent = Usd.Stage.CreateInMemory()
+        editor.AddDependentStage(dependent)
+        editor.RemoveDependentStage(dependent)
+        self.assertTrue(dependent)
+        del editor
+        self.assertTrue(dependent)
+
+        # RemoveDependentStage on a stage that was never added.
+        stage, editor = _CreateEditor()
+        dependent = Usd.Stage.CreateInMemory()
+        editor.RemoveDependentStage(dependent)
+        self.assertTrue(dependent)
+
+        # SetDependentStages, including clearing and resetting the stages.
+        # Each dependent stage references /X and /W in the primary stage's
+        # layer so we can tell whether an edit was applied to the dependent
+        # stages by whether their references were fixed up.
+        stage, editor = _CreateEditor()
+        stage.DefinePrim('/W')
+        primaryLayerId = stage.GetRootLayer().identifier
+
+        def _CreateDependentStage():
+            dependent = Usd.Stage.CreateInMemory()
+            dependent.DefinePrim('/RefX').GetReferences().AddReference(
+                primaryLayerId, '/X')
+            dependent.DefinePrim('/RefW').GetReferences().AddReference(
+                primaryLayerId, '/W')
+            return dependent
+
+        def _GetReferencePath(dependent, primPath):
+            refs = dependent.GetRootLayer().GetPrimAtPath(
+                primPath).referenceList.prependedItems
+            self.assertEqual(len(refs), 1)
+            self.assertEqual(refs[0].assetPath, primaryLayerId)
+            return refs[0].primPath
+
+        dependents = [_CreateDependentStage() for _ in range(2)]
+        editor.SetDependentStages(dependents)
+
+        # Clearing the dependent stages means the rename of /X is not applied
+        # to the dependent stages, so their references to /X are unchanged.
+        editor.SetDependentStages([])
+        self.assertTrue(all(dependents))
+        self.assertTrue(editor.RenamePrim(stage.GetPrimAtPath('/X'), 'Y'))
+        self.assertTrue(editor.ApplyEdits())
+        for dependent in dependents:
+            self.assertEqual(_GetReferencePath(dependent, '/RefX'), '/X')
+
+        # Resetting the dependent stages means the rename of /W is applied to
+        # the dependent stages, so their references to /W are fixed up.
+        editor.SetDependentStages(dependents)
+        self.assertTrue(editor.RenamePrim(stage.GetPrimAtPath('/W'), 'V'))
+        self.assertTrue(editor.ApplyEdits())
+        for dependent in dependents:
+            self.assertEqual(_GetReferencePath(dependent, '/RefW'), '/V')
+
+        del editor
+        self.assertTrue(all(dependents))
+
 if __name__ == '__main__':
     unittest.main()

@@ -499,7 +499,10 @@ UsdNamespaceEditor::RemoveDependentStage(const UsdStageRefPtr &stage)
 
 void 
 UsdNamespaceEditor::SetDependentStages(const UsdStageRefPtrVector &stages)
-{   
+{
+    // Clear the processed edits and previously set _dependentStages.
+    _ClearProcessedEdits();
+    _dependentStages.clear();
     for (const auto &stage : stages) {
         AddDependentStage(stage);
     }
