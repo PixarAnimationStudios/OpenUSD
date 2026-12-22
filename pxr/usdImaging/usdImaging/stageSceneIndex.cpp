@@ -783,6 +783,7 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
 
     HdSceneIndexObserver::RemovedPrimEntries removedPrims;
     HdSceneIndexObserver::AddedPrimEntries addedPrims;
+    HdSceneIndexObserver::DirtiedPrimEntries dirtiedPrims;
 
     std::sort(_usdPrimsToResync.begin(), _usdPrimsToResync.end());
     size_t lastResynced = 0;
@@ -817,6 +818,62 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
                     "descendant <%s>\n", primPath.GetText());
                 _usdPropertiesToResync[primPath] = {TfToken()};
                 continue;
+            }
+        }
+
+        // For prims that were removed, check for an ancestor prim adapter
+        // responsible for the removed prim and delegate to it.
+        if (!prim) {
+            for (SdfPath p = primPath.GetParentPath();
+                 !p.IsEmpty(); p = p.GetParentPath()) {
+                const UsdPrim ancestor = _stage->GetPrimAtPath(p);
+                if (!ancestor) {
+                    // This ancestor was also removed, so continue looking
+                    // for an ancestor delegate.
+                    continue;
+                }
+                // Consult the ancestor's adapter.
+                const UsdImagingPrimAdapterSharedPtr &ancestorAdapter =
+                    _adapterManager->LookupAdapters(ancestor).primAdapter;
+                if (!ancestorAdapter) {
+                    // No adapter for this ancestor.  Continue walking upwards.
+                    continue;
+                }
+                const UsdImagingPrimAdapter::PopulationMode mode =
+                    ancestorAdapter->GetPopulationMode();
+                if (mode == UsdImagingPrimAdapter::RepresentedByAncestor) {
+                    // This ancestor adapter is itself represented by
+                    // another ancestor.  Continue walking upwards.
+                    // (See UsdImagingNodeGraphAdapter for an example.)
+                    continue;
+                }
+                if (mode == UsdImagingPrimAdapter::RepresentsSelf) {
+                    // The closest ancestor does not represent descendants.
+                    // No further delegation is required.
+                    break;
+                }
+                if (mode==UsdImagingPrimAdapter::RepresentsSelfAndDescendents) {
+                    // Ancestor delegate represents the removed prim.
+                    // Delegate to it to determine dirty locators.
+                    //
+                    // XXX We use the existing approach of passing a single
+                    // empty property name for this purpose; it might be
+                    // better to have a more explicit way to represent this?
+                    const TfTokenVector singleEmptyProperty = { TfToken() };
+                    const HdDataSourceLocatorSet dirtyLocators =
+                        ancestorAdapter->
+                            InvalidateImagingSubprimFromDescendent(
+                                ancestor, prim,
+                                /* subprim */ TfToken(),
+                                /* properties = */ singleEmptyProperty,
+                                UsdImagingPropertyInvalidationType::Resync);
+
+                    if (!dirtyLocators.IsEmpty()) {
+                        dirtiedPrims.emplace_back(
+                            ancestor.GetPrimPath(), dirtyLocators);
+                    }
+                    break;
+                }
             }
         }
 
@@ -889,6 +946,7 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
 
     _SendPrimsRemoved(removedPrims);
     _SendPrimsAdded(addedPrims);
+    _SendPrimsDirtied(dirtiedPrims);
 }
 
 void

@@ -128,7 +128,6 @@ TestMaterialAdapter(
     info.stage = stage;
     const UsdImagingSceneIndices sceneIndices =
         UsdImagingCreateSceneIndices(info);
-    sceneIndices.stageSceneIndex->SetTime(UsdTimeCode(0));
 
     DirtyNoticeListener dirtyNoticeListener;
     sceneIndices.stageSceneIndex->AddObserver(
@@ -286,7 +285,6 @@ TestActivation(
     info.stage = stage;
     const UsdImagingSceneIndices sceneIndices =
         UsdImagingCreateSceneIndices(info);
-    sceneIndices.stageSceneIndex->SetTime(UsdTimeCode(0));
 
     DirtyNoticeListener dirtyNoticeListener;
     sceneIndices.stageSceneIndex->AddObserver(
@@ -317,12 +315,12 @@ TestActivation(
         TfToken("Group/InnerGroup/SharedColor_1"),
         _tokens->SharedFloat };
 
-    struct _Case {
+    struct _TestCase {
         SdfPath primPath;
         // Nodes expected to be removed from both the ri and all networks.
         TfTokenVector removedNodes;
     };
-    const std::vector<_Case> cases = {
+    const std::vector<_TestCase> testCases = {
         // Shader directly under the Material
         { materialPath.AppendChild(TfToken("SharedFloat")),
           { _tokens->SharedFloat } },
@@ -341,7 +339,7 @@ TestActivation(
     TF_VERIFY(_GetNodeNames(sceneIndex, materialPath, _tokens->renderContext)
               == allNodes);
 
-    for (const _Case& c : cases) {
+    for (const _TestCase& c : testCases) {
         UsdPrim prim = stage->GetPrimAtPath(c.primPath);
         TF_VERIFY(prim);
 
@@ -392,6 +390,83 @@ TestActivation(
     }
 }
 
+// Test that removing prims inside a Material dirties the whole material and
+// that removed nodes are excluded from the network.
+static void
+TestShaderRemoval(
+    const std::string& usdaFile)
+{
+    const SdfPath materialPath("/Model/Looks/Material");
+
+    struct _TestCase {
+        // The path of the shader prim to remove in this case.
+        SdfPath primPathToRemove;
+        // The name of the nodes expected to remain in the network.
+        TfTokenVector remainingNodes;
+    };
+    const std::vector<_TestCase> testCases = {
+        // Shader directly under the Material
+        { materialPath.AppendChild(TfToken("SharedFloat")),
+          { TfToken("Constant"),
+            TfToken("Group/InnerGroup/AnotherMixColor"),
+            TfToken("Group/InnerGroup/FinalMix"),
+            TfToken("Group/InnerGroup/MixColor"),
+            _tokens->SharedColor,
+            TfToken("Group/InnerGroup/SharedColor_1") } },
+        // Shader nested within NodeGraphs
+        { SdfPath("/Model/Looks/Material/Group/InnerGroup/SharedColor_1"),
+          { TfToken("Constant"),
+            TfToken("Group/InnerGroup/AnotherMixColor"),
+            TfToken("Group/InnerGroup/FinalMix"),
+            TfToken("Group/InnerGroup/MixColor"),
+            _tokens->SharedColor,
+            _tokens->SharedFloat } },
+        // NodeGraph containing several Shaders
+        { materialPath.AppendChild(TfToken("Group")),
+          { TfToken("Constant"),
+            _tokens->SharedFloat } },
+        // Shader connected to the surface terminal.
+        // This causes all of the other shader nodes to drop out of the
+        // material because they are unreachable.
+        { materialPath.AppendChild(TfToken("Constant")),
+          { } },
+    };
+
+    for (const _TestCase& c : testCases) {
+        // Use a fresh stage for each case, since removal is destructive.
+        UsdStageRefPtr stage = UsdStage::Open(usdaFile);
+
+        UsdImagingCreateSceneIndicesInfo info;
+        info.stage = stage;
+        const UsdImagingSceneIndices sceneIndices =
+            UsdImagingCreateSceneIndices(info);
+
+        DirtyNoticeListener dirtyNoticeListener;
+        sceneIndices.stageSceneIndex->AddObserver(
+            HdSceneIndexObserverPtr(&dirtyNoticeListener));
+
+        TF_VERIFY(stage->RemovePrim(c.primPathToRemove));
+        sceneIndices.stageSceneIndex->ApplyPendingUpdates();
+
+        // Verify that the whole material gets dirtied.
+        const DirtyNoticeListener::DirtiedPrimEntries& dirtyEntries =
+            dirtyNoticeListener.GetDirtied();
+        TF_VERIFY(dirtyEntries.size() == 1,
+                  "Removing <%s> produced %zu dirty entries",
+                  c.primPathToRemove.GetText(), dirtyEntries.size());
+        if (!dirtyEntries.empty()) {
+            TF_VERIFY(dirtyEntries[0].primPath == materialPath);
+            TF_VERIFY(dirtyEntries[0].dirtyLocators.Contains(
+                HdMaterialSchema::GetDefaultLocator()));
+        }
+
+        // Verify that the expected shader nodes remain.
+        TF_VERIFY(_GetNodeNames(sceneIndices.stageSceneIndex, materialPath,
+                                _tokens->renderContext)
+                  == c.remainingNodes);
+    }
+}
+
 int
 main(int argc, char* argv[])
 {
@@ -413,6 +488,7 @@ main(int argc, char* argv[])
 
     TestMaterialAdapter(stageFile);
     TestActivation(stageFile);
+    TestShaderRemoval(stageFile);
 
     TF_VERIFY(mark.IsClean());
 
