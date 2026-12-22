@@ -171,15 +171,6 @@ enum TsTangentAlgorithm
     TsTangentAlgorithmAutoEase
 };
 
-#if !defined(doxygen)
-// TsLoopParams is deprecated. Declare an non-deprecated replacement
-// we can use internally to avoid compiler warnings when building
-// our own code.
-class Ts_LoopParams;
-using TsLoopParams [[deprecated("TsSpline inner looping is deprecated")]] =
-    Ts_LoopParams;
-#endif
-
 /// Inner-loop parameters.
 ///
 /// \deprecated Inner looping has been deprecated and will be removed.
@@ -214,11 +205,7 @@ using TsLoopParams [[deprecated("TsSpline inner looping is deprecated")]] =
 /// zero counts.  These quantities are signed only so that accidental underflow
 /// does not result in huge loop counts.
 ///
-#if defined(doxygen)
-class TsLoopParams
-#else
 class Ts_LoopParams
-#endif // doxygen
 {
 public:
     TsTime protoStart = 0.0;

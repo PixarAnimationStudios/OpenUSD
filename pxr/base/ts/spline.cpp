@@ -16,7 +16,6 @@
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/enum.h"
-#include "pxr/base/tf/envSetting.h"
 #include "pxr/base/tf/stl.h"
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/trace/trace.h"
@@ -33,10 +32,6 @@ namespace {
 // Constants for constructing GfInterval objects
 constexpr bool OPEN = false;
 constexpr bool CLOSED = true;
-
-// Env setting to disable inner looping deprecation warnings
-TF_DEFINE_ENV_SETTING(PXR_DISABLE_INNER_LOOPING_WARNINGS, false,
-                      "Disable warnings about inner looping deprecation.");
 
 } // annonymous namespace
 
@@ -278,19 +273,6 @@ TsSpline::IsPostExtrapolationValid() const
 ////////////////////////////////////////////////////////////////////////////////
 // Inner Loops
 
-void TsSpline::SetInnerLoopParams(
-    const Ts_LoopParams &params)
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set() &&
-        !TfGetEnvSetting(PXR_DISABLE_INNER_LOOPING_WARNINGS))
-    {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    _SetInnerLoopParams(params);
-}
-                               
 void TsSpline::_SetInnerLoopParams(
     const Ts_LoopParams &params)
 {
@@ -323,18 +305,6 @@ void TsSpline::_SetInnerLoopParams(
     {
         _data->loopParams.numPostLoops = 0;
     }
-}
-
-Ts_LoopParams TsSpline::GetInnerLoopParams() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set() &&
-        !TfGetEnvSetting(PXR_DISABLE_INNER_LOOPING_WARNINGS))
-    {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _GetInnerLoopParams();
 }
 
 Ts_LoopParams TsSpline::_GetInnerLoopParams() const
@@ -484,18 +454,6 @@ void TsSpline::RemoveKnot(
 ////////////////////////////////////////////////////////////////////////////////
 // Loop Baking
 
-bool TsSpline::BakeInnerLoops()
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set() &&
-        !TfGetEnvSetting(PXR_DISABLE_INNER_LOOPING_WARNINGS))
-    {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _BakeInnerLoops();
-}
-
 bool TsSpline::_BakeInnerLoops()
 {
     if (!_data || !_data->HasInnerLoops()) {
@@ -519,18 +477,6 @@ bool TsSpline::_BakeInnerLoops()
     }
 
     return false;
-}
-
-TsKnotMap TsSpline::GetKnotsWithInnerLoopsBaked() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set() &&
-        !TfGetEnvSetting(PXR_DISABLE_INNER_LOOPING_WARNINGS))
-    {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _GetKnotsWithInnerLoopsBaked();
 }
 
 TsKnotMap TsSpline::_GetKnotsWithInnerLoopsBaked() const
@@ -893,18 +839,6 @@ bool TsSpline::HasValueBlocks() const
 bool TsSpline::HasLoops() const
 {
     return _HasInnerLoops() || HasExtrapolatingLoops();
-}
-
-bool TsSpline::HasInnerLoops() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set() &&
-        !TfGetEnvSetting(PXR_DISABLE_INNER_LOOPING_WARNINGS))
-    {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _HasInnerLoops();
 }
 
 bool TsSpline::_HasInnerLoops() const

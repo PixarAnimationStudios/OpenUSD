@@ -315,10 +315,6 @@ void wrapSpline()
         std::vector<TsSpline>,
         TfPyContainerConversions::variable_capacity_policy >();
 
-    // Do not generate compiler warnings for the deprecated inner looping
-    // methods
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
     class_<This>("Spline", no_init)
 
         .def("__init__",
@@ -349,9 +345,6 @@ void wrapSpline()
         .def("GetPostExtrapolation", &This::GetPostExtrapolation)
         .def("IsPreExtrapolationValid", &This::IsPreExtrapolationValid)
         .def("IsPostExtrapolationValid", &This::IsPostExtrapolationValid)
-
-        .def("SetInnerLoopParams", &This::SetInnerLoopParams)
-        .def("GetInnerLoopParams", &This::GetInnerLoopParams)
 
         .def("SetKnots", &This::SetKnots)
         .def("CanSetKnot", &_WrapCanSetKnot,
@@ -393,9 +386,6 @@ void wrapSpline()
              (arg("other"),
               arg("compareInterval") = GfInterval::GetFullInterval()))
 
-        .def("BakeInnerLoops", &This::BakeInnerLoops)
-        .def("GetKnotsWithInnerLoopsBaked", &This::GetKnotsWithInnerLoopsBaked)
-
         .def("GetKnotsWithLoopsBaked", &This::GetKnotsWithLoopsBaked,
              arg("interval"))
 
@@ -404,8 +394,6 @@ void wrapSpline()
         .def("IsEmpty", &This::IsEmpty)
         .def("HasValueBlocks", &This::HasValueBlocks)
         .def("HasLoops", &This::HasLoops)
-
-        .def("HasInnerLoops", &This::HasInnerLoops)
 
         .def("HasExtrapolatingLoops", &This::HasExtrapolatingLoops)
 
@@ -423,7 +411,6 @@ void wrapSpline()
              &This::Concatenate)
         .staticmethod("Concatenate")
         ;
-    ARCH_PRAGMA_POP
 
     _TestResult::Wrap<_TestResult>("_TestResult", "reason");
     VtValueFromPython<TsSpline>();
