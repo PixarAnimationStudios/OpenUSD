@@ -6,7 +6,7 @@
 # https://openusd.org/license.
 
 
-from pxr import Sdf, Usd, Gf, Vt, Plug
+from pxr import Sdf, Pcp, Usd, Gf, Vt, Plug
 import os, unittest
 
 
@@ -650,6 +650,129 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         expectedTargets.explicitItems = [Sdf.Path('/A')]
         self.assertEqual(attrSpec.GetInfo('targetPaths'), expectedTargets)
 
+    def test_FlattenPreservesReferenceTimeSemanticsAcrossTcps(self):
+        """Flattening must preserve composed animation timing when references
+        and payloads survive into a layer with a different frame rate."""
+
+        testCases = [
+            (
+                'tcpsFlattenSemantics/basic_root.usda',
+                [0.0, 25.0, 50.0],
+            ),
+            (
+                'tcpsFlattenSemantics/nested_root.usda',
+                [45.0, 105.0, 165.0],
+            ),
+            (
+                'tcpsFlattenSemantics/cancelled_root.usda',
+                [0.0, 24.0, 48.0],
+            ),
+        ]
+
+        for rootLayer, expectedSamples in testCases:
+            with self.subTest(rootLayer=rootLayer):
+                stage = Usd.Stage.Open(rootLayer)
+                self.assertIsNotNone(stage)
+
+                flattenedLayer = Usd.FlattenLayerStack(
+                    stage._GetPcpCache().layerStack)
+                self.assertIsNotNone(flattenedLayer)
+
+                flattenedStage = Usd.Stage.Open(flattenedLayer)
+                self.assertIsNotNone(flattenedStage)
+
+                for primPath in ['/World/Reference', '/World/Payload']:
+                    sourceAttr = stage.GetPrimAtPath(
+                        primPath).GetAttribute('value')
+                    flattenedAttr = flattenedStage.GetPrimAtPath(
+                        primPath).GetAttribute('value')
+
+                    self.assertTrue(sourceAttr)
+                    self.assertTrue(flattenedAttr)
+
+                    sourceSamples = sourceAttr.GetTimeSamples()
+                    flattenedSamples = flattenedAttr.GetTimeSamples()
+
+                    self.assertEqual(expectedSamples, sourceSamples)
+
+                    self.assertEqual(
+                        sourceSamples,
+                        flattenedSamples,
+                        msg=(
+                            f'flattening changed time samples for {primPath} '
+                            f'in {rootLayer}: {sourceSamples} -> '
+                            f'{flattenedSamples}'))
+
+                    for time in sourceSamples:
+                        self.assertEqual(
+                            sourceAttr.Get(time),
+                            flattenedAttr.Get(time),
+                            msg=(
+                                f'flattening changed the value for {primPath} '
+                                f'at time {time} in {rootLayer}'))
+
+    @staticmethod
+    def _GetReferenceAndPayloadArcs(prim):
+        """Returns a summary of the reference and payload arcs composed on
+        prim, including each arc's time offset mapped to the root."""
+        arcs = []
+        for arc in Usd.PrimCompositionQuery(prim).GetCompositionArcs():
+            if arc.GetArcType() not in (Pcp.ArcTypeReference,
+                                        Pcp.ArcTypePayload):
+                continue
+            arcs.append((
+                arc.GetArcType(),
+                arc.GetTargetLayer().identifier,
+                arc.GetTargetPrimPath(),
+                arc.GetTargetNode().mapToRoot.timeOffset))
+        return arcs
+
+    def _AssertSameReferenceAndPayloadArcs(self, stage, resultStage,
+                                           primPaths):
+        """Asserts that the flattened stages composes the same reference and
+        payload arcs (including offsets)as the source stage."""
+        for primPath in primPaths:
+            sourceArcs = self._GetReferenceAndPayloadArcs(
+                stage.GetPrimAtPath(primPath))
+            flattenedArcs = self._GetReferenceAndPayloadArcs(
+                resultStage.GetPrimAtPath(primPath))
+            self.assertEqual(sourceArcs, flattenedArcs,
+                msg=f'flattening changed composition arcs for {primPath}')
+
+    def _AssertPayloadListOpWasDeleted(self, layer, primPath, payloadPath, 
+                                       layerOffset=Sdf.LayerOffset()):
+        """Asserts that the prim path in the supplied layer has a payload list
+        op containing a deleted item with the supplied path and offset"""
+        primSpec = layer.GetPrimAtPath(primPath)
+        self.assertTrue(primSpec)
+
+        expectedPayloadListOp = Sdf.PayloadListOp.Create(
+            deletedItems = [Sdf.Payload(os.path.normcase(
+                os.path.abspath(payloadPath)), layerOffset=layerOffset)]
+        )
+        actualPayloadListOp = primSpec.GetInfo('payload')
+        actualPayloadListOp.deletedItems = [Sdf.Payload(
+            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
+            for p in actualPayloadListOp.deletedItems]
+        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+
+    def _AssertReferenceListOpWasDeleted(self, layer, primPath, referencePath, 
+                                         layerOffset=Sdf.LayerOffset()):
+        """Asserts that the prim path in the supplied layer has a reference list
+        op containing a deleted item with the supplied path and offset"""
+        primSpec = layer.GetPrimAtPath(primPath)
+        self.assertTrue(primSpec)
+    
+        expectedReferenceListOp = Sdf.ReferenceListOp.Create(
+            deletedItems = [Sdf.Reference(os.path.normcase(
+                os.path.abspath(referencePath)), layerOffset=layerOffset)]
+        )
+        actualReferenceListOp = primSpec.GetInfo('references')
+        actualReferenceListOp.deletedItems = [Sdf.Reference(
+            os.path.normcase(r.assetPath), layerOffset=r.layerOffset) 
+            for r in actualReferenceListOp.deletedItems]
+        self.assertEqual(expectedReferenceListOp, actualReferenceListOp)
+
     def test_LayerOffsetsForReferencesAndPayloads(self):
         """Tests that layer offsets are correctly applied to references and 
         payloads for sublayers with timeCodesPerSecond values that differ
@@ -664,37 +787,11 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
-
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            prependedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")), 
-            layerOffset=Sdf.LayerOffset(0.0, 2.5))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.prependedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.prependedItems]
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24', '/World/ReferenceIn24'])
 
         self.assertTrue(resultStage.GetPrimAtPath(
             '/World/PayloadIn24/asset_child'))
-
-        primSpec = layer.GetPrimAtPath('/World/ReferenceIn24')
-        self.assertTrue(primSpec)
-
-        expectedReferenceListOp = Sdf.ReferenceListOp.Create(
-            prependedItems = [Sdf.Reference(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")), 
-            layerOffset=Sdf.LayerOffset(0.0, 2.5))]
-        )
-        actualReferenceListOp = primSpec.GetInfo('references')
-        actualReferenceListOp.prependedItems = [Sdf.Reference(
-            os.path.normcase(r.assetPath), layerOffset=r.layerOffset) 
-            for r in actualReferenceListOp.prependedItems]
-        self.assertEqual(expectedReferenceListOp, actualReferenceListOp)
-
         self.assertTrue(resultStage.GetPrimAtPath(
             '/World/ReferenceIn24/asset_child'))
 
@@ -711,34 +808,17 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24', '/World/ReferenceIn24'])
 
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            deletedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.deletedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.deletedItems]
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertPayloadListOpWasDeleted(layer, 
+            '/World/PayloadIn24', 'mixedTimeCodesPerSecondListOps/asset.usda')
 
         self.assertFalse(resultStage.GetPrimAtPath(
             '/World/PayloadIn24/asset_child'))
 
-        primSpec = layer.GetPrimAtPath('/World/ReferenceIn24')
-        self.assertTrue(primSpec)
-    
-        expectedReferenceListOp = Sdf.ReferenceListOp.Create(
-            deletedItems = [Sdf.Reference(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")))]
-        )
-        actualReferenceListOp = primSpec.GetInfo('references')
-        actualReferenceListOp.deletedItems = [Sdf.Reference(
-            os.path.normcase(r.assetPath), layerOffset=r.layerOffset) 
-            for r in actualReferenceListOp.deletedItems]
-        self.assertEqual(expectedReferenceListOp, actualReferenceListOp)
+        self._AssertReferenceListOpWasDeleted(layer, 
+            '/World/ReferenceIn24', 'mixedTimeCodesPerSecondListOps/asset.usda')
 
         self.assertFalse(resultStage.GetPrimAtPath(
             '/World/ReferenceIn24/asset_child'))
@@ -756,33 +836,17 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24', '/World/ReferenceIn24'])
 
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            deletedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.deletedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.deletedItems]
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertPayloadListOpWasDeleted(layer, 
+            '/World/PayloadIn24', 'mixedTimeCodesPerSecondListOps/asset.usda')
+        
         self.assertFalse(resultStage.GetPrimAtPath(
             '/World/PayloadIn24/asset_child'))
 
-        primSpec = layer.GetPrimAtPath('/World/ReferenceIn24')
-        self.assertTrue(primSpec)
-    
-        expectedReferenceListOp = Sdf.ReferenceListOp.Create(
-            deletedItems = [Sdf.Reference(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")))]
-        )
-        actualReferenceListOp = primSpec.GetInfo('references')
-        actualReferenceListOp.deletedItems = [Sdf.Reference(
-            os.path.normcase(r.assetPath), layerOffset=r.layerOffset) 
-            for r in actualReferenceListOp.deletedItems]
-        self.assertEqual(expectedReferenceListOp, actualReferenceListOp)
+        self._AssertReferenceListOpWasDeleted(layer, 
+            '/World/ReferenceIn24', 'mixedTimeCodesPerSecondListOps/asset.usda')
 
         self.assertFalse(resultStage.GetPrimAtPath(
             '/World/ReferenceIn24/asset_child'))
@@ -799,35 +863,15 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            prependedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")),
-            layerOffset=Sdf.LayerOffset(0.0, 5.0))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.prependedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.prependedItems]
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24', '/World/ReferenceIn24'])
 
         self.assertTrue(resultStage.GetPrimAtPath(
             '/World/PayloadIn24/asset_child'))
-        
-        primSpec = layer.GetPrimAtPath('/World/ReferenceIn24')
-        self.assertTrue(primSpec)
 
-        expectedReferenceListOp = Sdf.ReferenceListOp.Create(
-            deletedItems = [Sdf.Reference(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")),
-            layerOffset=Sdf.LayerOffset(0.0, 2.0))]
-        )
-        actualReferenceListOp = primSpec.GetInfo('references')
-        actualReferenceListOp.deletedItems = [Sdf.Reference(
-            os.path.normcase(r.assetPath), layerOffset=r.layerOffset) 
-            for r in actualReferenceListOp.deletedItems]
-        self.assertEqual(expectedReferenceListOp, actualReferenceListOp)
+        self._AssertReferenceListOpWasDeleted(layer, '/World/ReferenceIn24', 
+                'mixedTimeCodesPerSecondListOps/asset.usda', 
+                Sdf.LayerOffset(0.0, 2.0))
 
         self.assertFalse(resultStage.GetPrimAtPath(
             '/World/ReferenceIn24/asset_child'))
@@ -844,19 +888,12 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24'])
 
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            deletedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")),
-            layerOffset=Sdf.LayerOffset(0.0, 2.0))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.deletedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.deletedItems]
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertPayloadListOpWasDeleted(layer, '/World/PayloadIn24', 
+                'mixedTimeCodesPerSecondListOps/asset.usda', 
+                Sdf.LayerOffset(0.0, 2.0))
 
     def test_ListOpsInSublayersWithOffsets(self):
         """Tests that list ops from sublayers with multiple offsets take the
@@ -870,21 +907,8 @@ class TestUsdFlattenLayerStack(unittest.TestCase):
         resultStage = Usd.Stage.Open(layer)
         self.assertIsNotNone(resultStage)
 
-        primSpec = layer.GetPrimAtPath('/World/PayloadIn24')
-        self.assertTrue(primSpec)
-        self.assertTrue(primSpec)
-
-        expectedPayloadListOp = Sdf.PayloadListOp.Create(
-            prependedItems = [Sdf.Payload(os.path.normcase(
-                os.path.abspath("mixedTimeCodesPerSecondListOps/asset.usda")),
-            layerOffset=Sdf.LayerOffset(0.0, 2.0))]
-        )
-        actualPayloadListOp = primSpec.GetInfo('payload')
-        actualPayloadListOp.prependedItems = [Sdf.Payload(
-            os.path.normcase(p.assetPath), layerOffset=p.layerOffset) 
-            for p in actualPayloadListOp.prependedItems]
-        
-        self.assertEqual(expectedPayloadListOp, actualPayloadListOp)
+        self._AssertSameReferenceAndPayloadArcs(stage, resultStage,
+            ['/World/PayloadIn24'])
 
 
 if __name__=="__main__":

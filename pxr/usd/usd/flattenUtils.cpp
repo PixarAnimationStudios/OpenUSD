@@ -407,13 +407,39 @@ _ApplyLayerOffsetToRefOrPayloadListOp(
             auto layerStackIndex = listOpIndexMap.find(refOrPayload);
 
             if (layerStackIndex != listOpIndexMap.end()) {
-                const SdfLayerOffset* offset = 
-                    context.layerStack->GetLayerOffsetForLayer(
-                        layerStackIndex->second);
-                if (offset && !offset->IsIdentity()) {
-                    result.SetLayerOffset(
-                        (*offset) * refOrPayload.GetLayerOffset());
+                const size_t sourceLayerIndex = layerStackIndex->second;
+                SdfLayerOffset flattenedOffset =
+                    refOrPayload.GetLayerOffset();
+
+                if (const SdfLayerOffset* offset =
+                        context.layerStack->GetLayerOffsetForLayer(
+                            sourceLayerIndex)) {
+                    flattenedOffset = (*offset) * flattenedOffset;
                 }
+
+                // Note that external references and payloads will have scaling
+                // applied during composition based on their relative Timecodes
+                // per Second (TCPS). We do not want to include this value in
+                // the final calculated offset in order to avoid extraneous
+                // scaling. We explicitly retain the flattened translation as
+                // this value is not affected by TCPS related scaling at
+                // composition time.
+                if (!refOrPayload.GetAssetPath().empty()) {
+                    const auto &layers = context.layerStack->GetLayers();
+                    if (TF_VERIFY(sourceLayerIndex < layers.size())) {
+                        const SdfLayerHandle &sourceLayer =
+                            layers[sourceLayerIndex];
+                        const double sourceTcps =
+                            sourceLayer->GetTimeCodesPerSecond();
+                        const double flattenedTcps =
+                            context.layerStack->GetTimeCodesPerSecond();
+                        flattenedOffset.SetScale(
+                            flattenedOffset.GetScale() *
+                            sourceTcps / flattenedTcps);
+                    }
+                }
+
+                result.SetLayerOffset(flattenedOffset);
             }
 
             return std::optional<RefOrPayloadType>(result);
