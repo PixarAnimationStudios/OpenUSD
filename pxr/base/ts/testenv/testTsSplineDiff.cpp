@@ -27,9 +27,7 @@ constexpr bool CLOSED = true;
 static TsSpline twoKnotBezier;
 static TsSpline simpleSpline;
 static TsSpline palindrome;
-static TsSpline longLoop;
 static TsSpline extrapLinearSimple;
-static TsSpline extrapLinearLooped;
 static TsSpline extrapResetSimple;
 
 ////////////////////////////////////////////////////////////////
@@ -127,27 +125,11 @@ void InitTestCases()
     palindrome.SetPreExtrapolation(TsExtrapLoopReset);
     palindrome.SetPostExtrapolation(TsExtrapLoopReset);
 
-    // ================ LongLoop ================
-    // LongLoop has inner looping that extends before and after the first and
-    // last knot. The first and last knot are also shadowed by the looping.
-    longLoop = simpleSpline;
-    
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-    longLoop.SetInnerLoopParams(TsLoopParams{1.0, 3.0, 2, 2, 2.0});
-    ARCH_PRAGMA_POP
-
     // ================ ExtrapLinearSimple ================
     // Clone simpleSpline but add linear extrapolation
     extrapLinearSimple = simpleSpline;
     extrapLinearSimple.SetPreExtrapolation(TsExtrapLinear);
     extrapLinearSimple.SetPostExtrapolation(TsExtrapLinear);
-
-    // ================ ExtrapLinearLooped ================
-    // Clone longLoop but add linear extrapolation
-    extrapLinearLooped = longLoop;
-    extrapLinearLooped.SetPreExtrapolation(TsExtrapLinear);
-    extrapLinearLooped.SetPostExtrapolation(TsExtrapLinear);
 
     // ================ ExtrapResetSimple ================
     // Clone simpleSpline but add extrapolation reset looping.
@@ -218,105 +200,19 @@ bool TestKnotDiffs()
     return true;
 }
 
-    
-ARCH_PRAGMA_PUSH
-ARCH_PRAGMA_DEPRECATED
-static
-bool TestLoopedDiffs()
-{
-    TsSpline copy = longLoop;
-    TsKnot knot;
-
-    // Identical splines should return an empty interval.
-    TEST_EMPTY(longLoop.Diff(copy));
-    TEST_EMPTY(copy.Diff(longLoop));
-
-    // Get the loop parameters.
-    TsLoopParams lp = copy.GetInnerLoopParams();
-
-    // Change the knot at 3. This is always overwritten.
-    copy.GetKnot(3.0, &knot);
-    knot.SetValue(20.0);
-    copy.SetKnot(knot);
-    TEST_EMPTY(longLoop.Diff(copy));
-    TEST_EMPTY(copy.Diff(longLoop));
-
-    // The loop prototype interval is [1..3). Change the knot at 2.
-    copy.GetKnot(2.0, &knot);
-    knot.SetValue(2.0);
-    copy.SetKnot(knot);
-    // That should have changed the entire looped interval. Note that
-    // the interval returned by TsLoopParams::GetLoopedInterval() is
-    // closed on the right, but it should probably be open.
-    GfInterval expected1 = lp.GetLoopedInterval();
-    expected1.SetMax(expected1.GetMax(), OPEN);
-    TEST_EQUAL(longLoop.Diff(copy), expected1);
-    TEST_EQUAL(copy.Diff(longLoop), expected1);
-
-    // Reset copy and change the first knot. Since the first knot is
-    // duplicated at the end of each loop, changing the first knot
-    // should change everything, including the extrapolation regions.
-    copy = longLoop;
-    copy.GetKnot(1.0, &knot);
-    knot.SetValue(2.0);
-    copy.SetKnot(knot);
-
-    GfInterval expected2 = GfInterval::GetFullInterval();
-    TEST_EQUAL(longLoop.Diff(copy), expected2);
-    TEST_EQUAL(copy.Diff(longLoop), expected2);
-
-    // This dual valued first knot should change everything but the
-    // last segment
-    copy = longLoop;
-    copy.GetKnot(1.0, &knot);
-    knot.SetPreValue(-1.0);
-    copy.SetKnot(knot);
-    GfInterval expected2a = GfInterval(-inf, 7, OPEN, OPEN);
-    TEST_EQUAL(longLoop.Diff(copy), expected2a);
-    TEST_EQUAL(copy.Diff(longLoop), expected2a);
-
-    // Reset copy and change the loop params instead of the knots.
-    copy = longLoop;
-    lp.numPostLoops += 1;
-    copy.SetInnerLoopParams(lp);
-    // This should change from the end of the old looped interval to +inf.
-    // Note: If you visualize the modified spline, only the interval from
-    // [7..9) is actually different, but the post-extrap segment in longLoop
-    // covers [7..+inf) but in copy it covers [9..+inf), so it is different.
-    GfInterval expected3(7, +inf, CLOSED, OPEN);
-    TEST_EQUAL(longLoop.Diff(copy), expected3);
-    TEST_EQUAL(copy.Diff(longLoop), expected3);
-
-    return true;
-}
-ARCH_PRAGMA_POP
-
 static
 bool TestExtrapDiffs()
 {
-    TsSpline copy = extrapLinearLooped;
+    TsSpline copy = extrapLinearSimple;
     TsKnot knot;
 
-    // Change the pre-extrapolation, so everything before time -3
+    // Change the pre-extrapolation, so everything before time 0
     copy.SetPreExtrapolation(TsExtrapValueBlock);
-    GfInterval expected1(-inf, -3, OPEN, OPEN);
-    TEST_EQUAL(extrapLinearLooped.Diff(copy), expected1);
-    TEST_EQUAL(copy.Diff(extrapLinearLooped), expected1);
+    GfInterval expected1(-inf, 0, OPEN, OPEN);
+    TEST_EQUAL(extrapLinearSimple.Diff(copy), expected1);
+    TEST_EQUAL(copy.Diff(extrapLinearSimple), expected1);
 
-    // Reset copy and change the knot at time 2. This will change the
-    // slope of the segment from [1..2) and [2..3) which will change
-    // the slope of the linear extrapolation.
-    copy = extrapLinearLooped;
-    copy.GetKnot(2.0, &knot);
-    knot.SetValue(0.0);
-    copy.SetKnot(knot);
-
-    // Note that infinite intervals are always open ended.
-    GfInterval expected2(-inf, +inf, OPEN, OPEN);
-    TEST_EQUAL(extrapLinearLooped.Diff(copy), expected2);
-    TEST_EQUAL(copy.Diff(extrapLinearLooped), expected2);
-
-    // Repeat the above test with a non-looped spline. Changing the knot at 2
+    // Reset copy and change the knot at time 2. Changing the knot at 2
     // should only change [1..3) (but see extrapResetSimple below).
     copy = extrapLinearSimple;
     copy.GetKnot(2.0, &knot);
@@ -424,13 +320,7 @@ bool TestEdgeCases()
     TEST_EMPTY(spline.Diff(copy));
     TEST_EMPTY(copy.Diff(spline));
 
-    // Looping and extrapolation parameters still leave it empty
-    
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-    copy.SetInnerLoopParams(TsLoopParams{1.0, 2.0, 3, 4, 5.0});
-    ARCH_PRAGMA_POP
-
+    // Extrapolation looping parameters still leave it empty
     copy.SetPreExtrapolation(TsExtrapLoopRepeat);
     copy.SetPostExtrapolation(TsExtrapLoopReset);
 
@@ -497,12 +387,6 @@ int main(int argc, char* argv[])
         return 1;
     }
     std::cout << "TestKnotDiffs:        Passed" << std::endl;
-
-    if (!TestLoopedDiffs()) {
-        std::cout << "TestLoopedDiffs:      FAILED!" << std::endl;
-        return 1;
-    }
-    std::cout << "TestLoopedDiffs:      Passed" << std::endl;
 
     if (!TestExtrapDiffs()) {
         std::cout << "TestExtrapDiffs:      FAILED!" << std::endl;

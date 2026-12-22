@@ -63,26 +63,6 @@ class TsTest_TsFramework(unittest.TestCase):
 
         self.assertTrue(comparator.GetMaxDiff() < 1.0)
 
-#    def test_Looping(self):
-#        """
-#        Verify that Grapher correctly displays loops.
-#        To really be sure, inspect the graph image output.
-#        """
-#        spline = Museum.GetSpline(Museum.SimpleInnerLoop)
-#
-#        baked = Evaluator().BakeInnerLoops(spline)
-#
-#        times = STimes(baked)
-#        times.AddStandardTimes()
-#
-#        samples = Evaluator().Eval(spline, times)
-#
-#        grapher = Grapher("test_Looping")
-#        grapher.AddSpline("Looping", spline, samples, baked = baked)
-#
-#        if Grapher.Init():
-#            grapher.Write("test_Looping.png")
-
     def test_Baseline(self):
         """
         Verify that TsEvaluator and Baseliner are working.

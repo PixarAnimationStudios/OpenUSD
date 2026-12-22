@@ -75,11 +75,10 @@ if __name__ == "__main__":
             continue
 
         # Skip cases that include non-Bezier segments, and that have features
-        # unsupported by a simple bezier implementation -- inner loops,
-        # extrapolation loops, sloped extrapolation.
+        # unsupported by a simple bezier implementation -- extrapolation
+        # loops, sloped extrapolation.
         spline = Museum.GetSplineByName(name)
         if spline.GetCurveType() != Ts.CurveTypeBezier or \
-                spline.HasInnerLoops() or \
                 spline.GetPreExtrapolation().mode == Ts.ExtrapSloped or \
                 spline.GetPostExtrapolation().mode == Ts.ExtrapSloped or \
                 spline.GetPreExtrapolation().IsLooping() or \

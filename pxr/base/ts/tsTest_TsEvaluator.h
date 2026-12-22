@@ -45,16 +45,6 @@ public:
         double valueScale,
         double tolerance,
         SampleData* splineSamples) const;
-
-    ////////////////////////////////////////////////////////////////////////////
-    // TEST DATA TRANSFORMATION
-
-    // Produce a copy of spline with inner loops, if any, baked out into
-    // ordinary knots.
-    /*
-    TsSpline BakeInnerLoops(
-        const TsSpline &spline) const;
-    */
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

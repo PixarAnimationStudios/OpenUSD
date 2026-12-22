@@ -66,10 +66,5 @@ void wrapTsTest_TsEvaluator()
              arg("tolerance"),
              arg("withSources") = false))
 
-        /*
-        .def("BakeInnerLoops", &This::BakeInnerLoops,
-            (arg("splineData")))
-        */
-
         ;
 }

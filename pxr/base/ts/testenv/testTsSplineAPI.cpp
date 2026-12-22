@@ -152,12 +152,6 @@ void TestSplineIO()
     TF_AXIOM(spline.IsEmpty());
     TF_AXIOM(!spline.HasValueBlocks());
     TF_AXIOM(!spline.HasLoops());
-
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-    TF_AXIOM(!spline._HasInnerLoops());
-    ARCH_PRAGMA_POP
-
     TF_AXIOM(!spline.HasExtrapolatingLoops());
     TF_AXIOM(!spline.HasValueBlockAtTime(0));
 

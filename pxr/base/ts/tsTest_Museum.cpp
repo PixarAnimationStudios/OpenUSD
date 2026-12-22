@@ -47,10 +47,6 @@ TF_REGISTRY_FUNCTION(TfEnum)
     TF_ADD_ENUM_NAME(TsTest_Museum::TwoKnotLinear);
     TF_ADD_ENUM_NAME(TsTest_Museum::FourKnotBezier);
     TF_ADD_ENUM_NAME(TsTest_Museum::FourKnotHermite);
-    TF_ADD_ENUM_NAME(TsTest_Museum::SimpleInnerLoop);
-    TF_ADD_ENUM_NAME(TsTest_Museum::InnerLoop2and2);
-    TF_ADD_ENUM_NAME(TsTest_Museum::InnerLoopPre);
-    TF_ADD_ENUM_NAME(TsTest_Museum::InnerLoopPost);
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopRepeat);
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopRepeatDualValued);
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopRepeatDualValuedBoundary);
@@ -61,7 +57,6 @@ TF_REGISTRY_FUNCTION(TfEnum)
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopResetInvalidBoundary);
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopOscillate);
     TF_ADD_ENUM_NAME(TsTest_Museum::ExtrapLoopOscillateBoundary);
-    TF_ADD_ENUM_NAME(TsTest_Museum::InnerAndExtrapLoops);
     TF_ADD_ENUM_NAME(TsTest_Museum::RegressiveLoop);
     TF_ADD_ENUM_NAME(TsTest_Museum::RegressiveS);
     TF_ADD_ENUM_NAME(TsTest_Museum::RegressiveSStandard);
@@ -210,280 +205,6 @@ static Ts_TypedSplineData<double> _FourKnotHermite()
     // Same as FourKnotBezier but with Hermite interpolation
     Ts_TypedSplineData<double> data = _FourKnotBezier();
     data.curveType = TsCurveTypeHermite;
-    return data;
-}
-
-static Ts_TypedSplineData<double> _SimpleInnerLoop()
-{
-    // proto len: 18
-    // pre-loop len: 18 (1 iteration)
-    // post-loop len: 18 (1 iteration)
-
-    // pre-unlooped: 112
-    // pre-shadowed: none
-    // pre-echo: 119 (from 137), 127 (from 145)
-    // proto: 137, 145
-    // post-echo: 155 (from 137), 163 (from 145)
-    // final echo: 173 (from 137)
-    // post-shadowed: 155
-    // post-unlooped: 181
-
-    Ts_TypedKnotData<double> knot1;
-    knot1.time = 112.0;
-    knot1.nextInterp = TsInterpCurve;
-    knot1.value = 8.8;
-    knot1.postTanSlope = 15.0;
-    knot1.postTanWidth = 0.9;
-
-    Ts_TypedKnotData<double> knot2;
-    knot2.time = 137.0;
-    knot2.nextInterp = TsInterpCurve;
-    knot2.value = 0.0;
-    knot2.preTanSlope = -5.3;
-    knot2.postTanSlope = -5.3;
-    knot2.preTanWidth = 1.3;
-    knot2.postTanWidth = 1.8;
-
-    Ts_TypedKnotData<double> knot3;
-    knot3.time = 145.0;
-    knot3.nextInterp = TsInterpCurve;
-    knot3.value = 8.5;
-    knot3.preTanSlope = 12.5;
-    knot3.postTanSlope = 12.5;
-    knot3.preTanWidth = 1.0;
-    knot3.postTanWidth = 1.2;
-
-    Ts_TypedKnotData<double> knot4;
-    knot4.time = 155.0;
-    knot4.nextInterp = TsInterpCurve;
-    knot4.value = 20.2;
-    knot4.preTanSlope = -15.7;
-    knot4.postTanSlope = -15.7;
-    knot4.preTanWidth = 0.7;
-    knot4.postTanWidth = 0.8;
-
-    Ts_TypedKnotData<double> knot5;
-    knot5.time = 181.0;
-    knot5.nextInterp = TsInterpCurve;
-    knot5.value = 38.2;
-    knot5.preTanSlope = -9.0;
-    knot5.preTanWidth = 2.0;
-
-    Ts_LoopParams lp;
-    lp.protoStart = 137.0;
-    lp.protoEnd = 155.0;
-    lp.numPreLoops = 1;
-    lp.numPostLoops = 1;
-    lp.valueOffset = 20.2;
-
-    Ts_TypedSplineData<double> data{};
-    data.SetKnot(&knot1, VtDictionary());
-    data.SetKnot(&knot2, VtDictionary());
-    data.SetKnot(&knot3, VtDictionary());
-    data.SetKnot(&knot4, VtDictionary());
-    data.SetKnot(&knot5, VtDictionary());
-    data.loopParams = lp;
-    return data;
-}
-
-static Ts_TypedSplineData<double> _InnerLoop2and2()
-{
-    // proto len: 10
-    // pre-loop len: 20 (2 iterations)
-    // post-loop len: 20 (2 iterations)
-
-    // pre-unlooped: none
-    // pre-shadowed: none
-    // pre-echo:
-    //   80 (from 100), 85 (from 105)
-    //   90 (from 100), 95 (from 105)
-    // proto: 100, 105
-    // post-echo:
-    //   110 (from 100), 115 (from 105)
-    //   120 (from 100), 125 (from 105)
-    // final echo: 130 (from 100)
-    // post-shadowed: none
-    // post-unlooped: none
-
-    Ts_TypedKnotData<double> knot1;
-    knot1.time = 100.0;
-    knot1.nextInterp = TsInterpCurve;
-    knot1.value = 20.0;
-    knot1.preTanSlope = 2.0;
-    knot1.postTanSlope = 2.0;
-    knot1.preTanWidth = 2.0;
-    knot1.postTanWidth = 2.0;
-
-    Ts_TypedKnotData<double> knot2;
-    knot2.time = 105.0;
-    knot2.nextInterp = TsInterpCurve;
-    knot2.value = 10.0;
-    knot2.preTanSlope = 1.5;
-    knot2.postTanSlope = 1.5;
-    knot2.preTanWidth = 2.5;
-    knot2.postTanWidth = 2.5;
-
-    Ts_LoopParams lp;
-    lp.protoStart = 100.0;
-    lp.protoEnd = 110.0;
-    lp.numPreLoops = 2;
-    lp.numPostLoops = 2;
-    lp.valueOffset = -5.0;
-
-    Ts_TypedSplineData<double> data{};
-    data.SetKnot(&knot1, VtDictionary());
-    data.SetKnot(&knot2, VtDictionary());
-    data.loopParams = lp;
-    return data;
-}
-
-static Ts_TypedSplineData<double> _InnerLoopPre()
-{
-    // proto len: 10
-    // pre-loop len: 20 (2 iterations)
-    // post-loop len: 0 (0 iterations)
-
-    // pre-unlooped: 70
-    // pre-shadowed: 85
-    // pre-echo:
-    //   80 (from 100), 85 (from 105)
-    //   90 (from 100), 95 (from 105)
-    // proto: 100, 105
-    // post-echo: none
-    // final echo: 110 (from 100)
-    // post-shadowed: none
-    // post-unlooped: 120
-
-    Ts_TypedKnotData<double> knot1;
-    knot1.time = 70.0;
-    knot1.nextInterp = TsInterpCurve;
-    knot1.value = 8.8;
-    knot1.postTanSlope = -1.0;
-    knot1.postTanWidth = 2.2;
-
-    Ts_TypedKnotData<double> knot2;
-    knot2.time = 85.0;
-    knot2.nextInterp = TsInterpCurve;
-    knot2.value = 35.0;
-    knot2.preTanSlope = -5.3;
-    knot2.postTanSlope = -5.3;
-    knot2.preTanWidth = 1.3;
-    knot2.postTanWidth = 1.8;
-
-    Ts_TypedKnotData<double> knot3;
-    knot3.time = 100.0;
-    knot3.nextInterp = TsInterpCurve;
-    knot3.value = 20.0;
-    knot3.preTanSlope = 2.0;
-    knot3.postTanSlope = 2.0;
-    knot3.preTanWidth = 2.0;
-    knot3.postTanWidth = 2.0;
-
-    Ts_TypedKnotData<double> knot4;
-    knot4.time = 105.0;
-    knot4.nextInterp = TsInterpCurve;
-    knot4.value = 10.0;
-    knot4.preTanSlope = 1.5;
-    knot4.postTanSlope = 1.5;
-    knot4.preTanWidth = 2.5;
-    knot4.postTanWidth = 2.5;
-
-    Ts_TypedKnotData<double> knot5;
-    knot5.time = 120.0;
-    knot5.nextInterp = TsInterpCurve;
-    knot5.value = 15.0;
-    knot5.preTanSlope = -4.0;
-    knot5.preTanWidth = 3.0;
-
-    Ts_LoopParams lp;
-    lp.protoStart = 100.0;
-    lp.protoEnd = 110.0;
-    lp.numPreLoops = 2;
-    lp.numPostLoops = 0;
-    lp.valueOffset = -5.0;
-
-    Ts_TypedSplineData<double> data{};
-    data.SetKnot(&knot1, VtDictionary());
-    data.SetKnot(&knot2, VtDictionary());
-    data.SetKnot(&knot3, VtDictionary());
-    data.SetKnot(&knot4, VtDictionary());
-    data.SetKnot(&knot5, VtDictionary());
-    data.loopParams = lp;
-    return data;
-}
-
-static Ts_TypedSplineData<double> _InnerLoopPost()
-{
-    // proto len: 10
-    // pre-loop len: 0 (0 iterations)
-    // post-loop len: 20 (2 iterations)
-
-    // pre-unlooped: 90
-    // pre-shadowed: none
-    // pre-echo: none
-    // proto: 100, 105
-    // post-echo:
-    //   110 (from 100), 115 (from 105)
-    //   120 (from 100), 125 (from 105)
-    // final echo: 130 (from 100)
-    // post-shadowed: 125
-    // post-unlooped: 140
-
-    Ts_TypedKnotData<double> knot1;
-    knot1.time = 90.0;
-    knot1.nextInterp = TsInterpCurve;
-    knot1.value = 8.8;
-    knot1.postTanSlope = -1.0;
-    knot1.postTanWidth = 2.2;
-
-    Ts_TypedKnotData<double> knot2;
-    knot2.time = 100.0;
-    knot2.nextInterp = TsInterpCurve;
-    knot2.value = 20.0;
-    knot2.preTanSlope = 2.0;
-    knot2.postTanSlope = 2.0;
-    knot2.preTanWidth = 2.0;
-    knot2.postTanWidth = 2.0;
-
-    Ts_TypedKnotData<double> knot3;
-    knot3.time = 105.0;
-    knot3.nextInterp = TsInterpCurve;
-    knot3.value = 10.0;
-    knot3.preTanSlope = 1.5;
-    knot3.postTanSlope = 1.5;
-    knot3.preTanWidth = 2.5;
-    knot3.postTanWidth = 2.5;
-
-    Ts_TypedKnotData<double> knot4;
-    knot4.time = 125.0;
-    knot4.nextInterp = TsInterpCurve;
-    knot4.value = 35.0;
-    knot4.preTanSlope = -5.3;
-    knot4.postTanSlope = -5.3;
-    knot4.preTanWidth = 1.3;
-    knot4.postTanWidth = 1.8;
-
-    Ts_TypedKnotData<double> knot5;
-    knot5.time = 140.0;
-    knot5.nextInterp = TsInterpCurve;
-    knot5.value = 15.0;
-    knot5.preTanSlope = -4.0;
-    knot5.preTanWidth = 3.0;
-
-    Ts_LoopParams lp;
-    lp.protoStart = 100.0;
-    lp.protoEnd = 110.0;
-    lp.numPreLoops = 0;
-    lp.numPostLoops = 2;
-    lp.valueOffset = -5.0;
-
-    Ts_TypedSplineData<double> data{};
-    data.SetKnot(&knot1, VtDictionary());
-    data.SetKnot(&knot2, VtDictionary());
-    data.SetKnot(&knot3, VtDictionary());
-    data.SetKnot(&knot4, VtDictionary());
-    data.SetKnot(&knot5, VtDictionary());
-    data.loopParams = lp;
     return data;
 }
 
@@ -816,46 +537,6 @@ static Ts_TypedSplineData<double> _ExtrapLoopOscillateBoundary()
     data.preExtrapolation = extrap;
 
     extrap.loopBoundaryTime = 110.0;
-    data.postExtrapolation = extrap;
-    return data;
-}
-
-static Ts_TypedSplineData<double> _InnerAndExtrapLoops()
-{
-    // Same knots and inner loop params as InnerLoop2and2
-
-    Ts_TypedKnotData<double> knot1;
-    knot1.time = 100.0;
-    knot1.nextInterp = TsInterpCurve;
-    knot1.value = 20.0;
-    knot1.preTanSlope = 2.0;
-    knot1.postTanSlope = 2.0;
-    knot1.preTanWidth = 2.0;
-    knot1.postTanWidth = 2.0;
-
-    Ts_TypedKnotData<double> knot2;
-    knot2.time = 105.0;
-    knot2.nextInterp = TsInterpCurve;
-    knot2.value = 10.0;
-    knot2.preTanSlope = 1.5;
-    knot2.postTanSlope = 1.5;
-    knot2.preTanWidth = 2.5;
-    knot2.postTanWidth = 2.5;
-
-    Ts_LoopParams lp;
-    lp.protoStart = 100.0;
-    lp.protoEnd = 110.0;
-    lp.numPreLoops = 2;
-    lp.numPostLoops = 2;
-    lp.valueOffset = -5.0;
-
-    Ts_TypedSplineData<double> data{};
-    data.SetKnot(&knot1, VtDictionary());
-    data.SetKnot(&knot2, VtDictionary());
-    data.loopParams = lp;
-    TsExtrapolation extrap(TsExtrapLoopRepeat);
-    data.preExtrapolation = extrap;
-    extrap.mode = TsExtrapLoopOscillate;
     data.postExtrapolation = extrap;
     return data;
 }
@@ -1445,17 +1126,6 @@ static Ts_TypedSplineData<double> _ComplexParams()
     postExtrap.slope = 0.57;
     data.postExtrapolation = postExtrap;
 
-    // Note: These params were never used in the original
-    // implementation of _ComplexParams, so continue to omit
-    // them. Enable them as desired.
-    // TsInnerLoopParams lp;
-    // lp.protoStart = 15;
-    // lp.protoEnd = 25;
-    // lp.numPreLoops = 1;
-    // lp.numPostLoops = 2;
-    // lp.valueOffset = 11.7;
-    // data.loopParams = lp;
-
     Ts_TypedKnotData<double> knot1;
     knot1.time = 7;
     knot1.nextInterp = TsInterpHeld;
@@ -1497,10 +1167,6 @@ TsTest_Museum::_GetData(DataId id)
         case TwoKnotLinear: return _TwoKnotLinear();
         case FourKnotBezier: return _FourKnotBezier();
         case FourKnotHermite: return _FourKnotHermite();
-        case SimpleInnerLoop: return _SimpleInnerLoop();
-        case InnerLoop2and2: return _InnerLoop2and2();
-        case InnerLoopPre: return _InnerLoopPre();
-        case InnerLoopPost: return _InnerLoopPost();
         case ExtrapLoopRepeat: return _ExtrapLoopRepeat();
         case ExtrapLoopRepeatDualValued: return _ExtrapLoopRepeatDualValued();
         case ExtrapLoopRepeatBoundary: return _ExtrapLoopRepeatBoundary();
@@ -1511,7 +1177,6 @@ TsTest_Museum::_GetData(DataId id)
         case ExtrapLoopResetInvalidBoundary: return _ExtrapLoopResetInvalidBoundary();
         case ExtrapLoopOscillate: return _ExtrapLoopOscillate();
         case ExtrapLoopOscillateBoundary: return _ExtrapLoopOscillateBoundary();
-        case InnerAndExtrapLoops: return _InnerAndExtrapLoops();
         case RegressiveLoop: return _RegressiveLoop();
         case RegressiveS: return _RegressiveS();
         case RegressiveSStandard: return _RegressiveSStandard();
@@ -1559,7 +1224,6 @@ TsTest_Museum::_SplineDataToSpline(
     spline.SetCurveType(data.curveType);
     spline.SetPreExtrapolation(data.preExtrapolation);
     spline.SetPostExtrapolation(data.postExtrapolation);
-    spline._SetInnerLoopParams(data.loopParams);
 
     // Don't de-regress.  If the SplineData is regressive, the Spline should be
     // too.
