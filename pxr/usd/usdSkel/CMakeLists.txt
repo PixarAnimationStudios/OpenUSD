@@ -38,6 +38,9 @@ pxr_library(usdSkel
         cacheImpl
         skelDefinition
 
+    PRIVATE_HEADERS
+        rootExtentImpl.h
+
     PYMODULE_FILES
         __init__.py
 
@@ -78,6 +81,8 @@ pxr_test_scripts(
     testenv/testUsdSkelBlendShape.py
     testenv/testUsdSkelCache.py
     testenv/testUsdSkelInstancedAnimationSourcesAPI.py
+    testenv/testUsdSkelInstancedExtent.py
+    testenv/testUsdSkelInstancedExtentLazyLoad.py
     testenv/testUsdSkelRoot.py
     testenv/testUsdSkelSkeletonQuery.py
     testenv/testUsdSkelSkinningQuery.py
@@ -121,6 +126,18 @@ pxr_register_test(testUsdSkelCache
 pxr_register_test(testUsdSkelInstancedAnimationSourcesAPI
     PYTHON
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelInstancedAnimationSourcesAPI"
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdSkelInstancedExtent
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelInstancedExtent"
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdSkelInstancedExtentLazyLoad
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelInstancedExtentLazyLoad"
     EXPECTED_RETURN_CODE 0
 )
 

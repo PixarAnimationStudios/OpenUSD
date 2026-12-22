@@ -83,6 +83,14 @@ public:
         UsdSkelSkeletonQuery
         FindOrCreateSkelQuery(const UsdPrim& prim);
 
+        /// Create a skel query for \p skelPrim that is animated by \p animPrim
+        /// instead of the animation source bound to the skeleton. An invalid
+        /// \p animPrim yields a query that is posed at rest. The result is not
+        /// cached; the skel definition and anim query it uses are.
+        UsdSkelSkeletonQuery
+        FindOrCreateSkelQuery(const UsdPrim& skelPrim,
+                              const UsdPrim& animPrim);
+
         /// Method for populating the cache with cache properties, for
         /// the set of properties that depend on inherited state.
         ///

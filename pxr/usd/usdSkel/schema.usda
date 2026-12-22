@@ -296,6 +296,10 @@ class "SkelInstancedAnimationSourcesAPI" (
         string className = "InstancedAnimationSourcesAPI"
         token apiSchemaType = "singleApply"
         token[] apiSchemaCanOnlyApplyTo = ["PointInstancer"]
+
+        dictionary extraPlugInfo = {
+            bool implementsPointInstancerComputeExtent = true
+        }
     }
     doc = """Provides an API for applying per-instance animation overrides 
     to a UsdGeomPointInstancer whose prototypes are SkelRoot-endowed, by 

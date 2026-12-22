@@ -21,6 +21,7 @@ pxr_library(usdGeom
         constraintTarget
         xformCache
         boundableComputeExtent
+        pointInstancerComputeExtent
         metrics
         primvar
         xformOp

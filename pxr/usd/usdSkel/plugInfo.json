@@ -61,6 +61,7 @@
                         "bases": [
                             "UsdAPISchemaBase"
                         ], 
+                        "implementsPointInstancerComputeExtent": true, 
                         "schemaIdentifier": "SkelInstancedAnimationSourcesAPI", 
                         "schemaKind": "singleApplyAPI"
                     }, 

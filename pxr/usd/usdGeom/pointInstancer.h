@@ -1192,7 +1192,25 @@ private:
         const SdfPathVector& protoPaths,
         const VtMatrix4dArray& instanceTransforms,
         UsdTimeCode time,
+        UsdTimeCode baseTime,
         const GfMatrix4d* transform) const;
+
+    // Offers each prototype to the extent override functions registered
+    // with UsdGeomRegisterPointInstancerExtentOverride for the API schemas
+    // applied to this instancer, and unions the ranges they return into
+    // \p range. Prototypes that were handled are flagged in \p protoHandled.
+    // Returns true if any prototype was handled. Defined in
+    // pointInstancerComputeExtent.cpp.
+    bool _ComputeExtentFromOverrides(
+        const VtIntArray& protoIndices,
+        const std::vector<bool>& mask,
+        const SdfPathVector& protoPaths,
+        const VtMatrix4dArray& instanceTransforms,
+        UsdTimeCode time,
+        UsdTimeCode baseTime,
+        const GfMatrix4d* transform,
+        std::vector<bool>* protoHandled,
+        GfRange3d* range) const;
 
     bool _ComputeExtentAtTime(
         VtVec3fArray* extent,

@@ -1130,6 +1130,7 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
     const SdfPathVector& protoPaths,
     const VtMatrix4dArray& instanceTransforms,
     UsdTimeCode time,
+    UsdTimeCode baseTime,
     const GfMatrix4d* transform) const
 {
     TRACE_FUNCTION();
@@ -1142,6 +1143,15 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
             protoIndices.size());
     }
 
+    // Give the registered per-instance extent override functions the first
+    // chance at each prototype. A prototype that is handled by any of them
+    // is skipped by the bbox cache path below.
+    std::vector<bool> protoHandled;
+    GfRange3d overrideRange;
+    _ComputeExtentFromOverrides(
+        protoIndices, mask, protoPaths, instanceTransforms, time, baseTime,
+        transform, &protoHandled, &overrideRange);
+
     // We might want to precompute prototype bounds only when the number of 
     // instances is greater than the number of prototypes.
     std::vector<GfBBox3d> protoUntransformedBounds;
@@ -1152,6 +1162,10 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
                       UsdGeomTokens->proxy, 
                       UsdGeomTokens->render });
     for (size_t protoId = 0 ; protoId < protoPaths.size() ; ++protoId) {
+        if (protoHandled[protoId]) {
+            protoUntransformedBounds.emplace_back();
+            continue;
+        }
         const SdfPath& protoPath = protoPaths[protoId];
         const UsdPrim& protoPrim = stage->GetPrimAtPath(protoPath);
         const GfBBox3d protoBounds = 
@@ -1162,16 +1176,22 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
     // Compute all the instance aligned ranges.
     std::vector<GfRange3d> instanceAlignedRanges(protoIndices.size());
     const auto computeInstanceAlignedRange = 
-        [&mask, &protoIndices, &transform, &protoUntransformedBounds, 
-         &instanceTransforms, &instanceAlignedRanges] 
+        [&mask, &protoIndices, &protoHandled, &transform,
+         &protoUntransformedBounds, &instanceTransforms,
+         &instanceAlignedRanges] 
         (size_t start, size_t end) {
             for (size_t instanceId = start ; instanceId < end ; ++instanceId) {
                 if (!mask.empty() && !mask[instanceId]) {
                     continue;
                 }
 
-                // Get the prototype bounding box.
+                // Handled by an extent override provider.
                 const int protoIndex = protoIndices[instanceId];
+                if (protoHandled[protoIndex]) {
+                    continue;
+                }
+
+                // Get the prototype bounding box.
                 GfBBox3d thisBounds = protoUntransformedBounds[protoIndex];
 
                 // Apply the instance transform.
@@ -1201,6 +1221,7 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
                 return GfRange3d::GetUnion(lhs, rhs);
             },
             /* grainSize */ 500);
+    extentRange.UnionWith(overrideRange);
 
     const GfVec3d &extentMin = extentRange.GetMin();
     const GfVec3d &extentMax = extentRange.GetMax();
@@ -1263,6 +1284,7 @@ UsdGeomPointInstancer::_ComputeExtentAtTime(
         protoPaths,
         instanceTransforms,
         time,
+        baseTime,
         transform);
 }
 
@@ -1326,6 +1348,7 @@ UsdGeomPointInstancer::_ComputeExtentAtTimes(
                 protoPaths,
                 instanceTransforms,
                 time,
+                baseTime,
                 transform)) {
             return false;
         }

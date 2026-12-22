@@ -116,6 +116,7 @@ PXR_NAMESPACE_CLOSE_SCOPE
 #include "pxr/usd/usdGeom/xformCache.h"
 #include "pxr/usd/usdSkel/binding.h"
 #include "pxr/usd/usdSkel/cache.h"
+#include "pxr/usd/usdSkel/rootExtentImpl.h"
 #include "pxr/usd/usdSkel/skeleton.h"
 #include "pxr/usd/usdSkel/skeletonQuery.h"
 #include "pxr/usd/usdSkel/skinningQuery.h"
@@ -137,30 +138,26 @@ UsdSkelRoot::Find(const UsdPrim& prim)
 }
 
 
-/// Plugin extent method.
-static bool
-_ComputeExtent(const UsdGeomBoundable& boundable,
-               const UsdTimeCode& time,
-               const GfMatrix4d* transform,
-               VtVec3fArray* extent)
+bool
+UsdSkel_ComputeSkelRootExtent(
+    const UsdSkelRoot& skelRoot,
+    const UsdSkelCache& skelCache,
+    UsdTimeCode time,
+    const UsdPrim* animOverride,
+    const std::vector<GfMatrix4d>* xforms,
+    GfRange3d* bbox)
 {
-    const UsdSkelRoot skelRoot(boundable);
-    if(!TF_VERIFY(skelRoot)) {
-        return false;
-    }
-
-    UsdSkelCache skelCache;
-    skelCache.Populate(skelRoot, UsdTraverseInstanceProxies());
-
     UsdGeomXformCache xfCache;
-    GfRange3d bbox;
     VtVec3fArray skelExtent;
 
     auto processSkeleton = [&](
         UsdSkelSkeleton const &skeleton,
         UsdSkelBinding const &binding = UsdSkelBinding()) {
         
-        UsdSkelSkeletonQuery skelQuery = skelCache.GetSkelQuery(skeleton);
+        UsdSkelSkeletonQuery skelQuery = animOverride ?
+            UsdSkel_GetSkelQueryWithAnimSource(
+                skelCache, skeleton, *animOverride) :
+            skelCache.GetSkelQuery(skeleton);
         
         if (!TF_VERIFY(skelQuery)) {
             return false;
@@ -194,18 +191,29 @@ _ComputeExtent(const UsdGeomBoundable& boundable,
         // Compute the final, padded extents from the skel-space
         // transforms, in the space of the SkelRoot prim.
         bool resetXformStack = false;
-        GfMatrix4d skelRootXform =
+        const GfMatrix4d skelToRootXform =
         xfCache.ComputeRelativeTransform(skeleton.GetPrim(),
                                          skelRoot.GetPrim(),
                                          &resetXformStack);
-        if(!resetXformStack && transform) {
-            skelRootXform *= *transform;
-        }
-        UsdSkelComputeJointsExtent(skelXforms, &skelExtent,
-                                   padding, &skelRootXform);
 
-        for(const auto& p : skelExtent) {
-            bbox.UnionWith(p);
+        // Without any extra transforms, compute a single extent in the
+        // space of the SkelRoot.
+        static const std::vector<GfMatrix4d> identityXforms(
+            1, GfMatrix4d(1.0));
+        const std::vector<GfMatrix4d>& extraXforms =
+            (xforms && !xforms->empty()) ? *xforms : identityXforms;
+
+        for (const GfMatrix4d& extraXform : extraXforms) {
+            GfMatrix4d skelRootXform = skelToRootXform;
+            if(!resetXformStack) {
+                skelRootXform *= extraXform;
+            }
+            UsdSkelComputeJointsExtent(skelXforms, &skelExtent,
+                                       padding, &skelRootXform);
+
+            for(const auto& p : skelExtent) {
+                bbox->UnionWith(p);
+            }
         }
 
         return true;
@@ -237,6 +245,37 @@ _ComputeExtent(const UsdGeomBoundable& boundable,
                 return false;
             }
         }
+    }
+
+    return true;
+}
+
+
+/// Plugin extent method.
+static bool
+_ComputeExtent(const UsdGeomBoundable& boundable,
+               const UsdTimeCode& time,
+               const GfMatrix4d* transform,
+               VtVec3fArray* extent)
+{
+    const UsdSkelRoot skelRoot(boundable);
+    if(!TF_VERIFY(skelRoot)) {
+        return false;
+    }
+
+    UsdSkelCache skelCache;
+    skelCache.Populate(skelRoot, UsdTraverseInstanceProxies());
+
+    std::vector<GfMatrix4d> xforms;
+    if (transform) {
+        xforms.push_back(*transform);
+    }
+
+    GfRange3d bbox;
+    if (!UsdSkel_ComputeSkelRootExtent(
+            skelRoot, skelCache, time, /*animOverride*/ nullptr, &xforms,
+            &bbox)) {
+        return false;
     }
 
     extent->resize(2);
