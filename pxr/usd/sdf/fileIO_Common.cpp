@@ -771,7 +771,6 @@ Sdf_FileIOUtility::WriteSpline(
     //       bezier,
     //       pre: linear,
     //       post: sloped(0.57),
-    //       loop: (15, 25, 0, 2, 11.7),
     //       7: 5.5 & 7.21; post held,
     //       15: 8.18; post curve (2.49, 1.17); { string comment = "climb!" },
     //       20: 14.72; pre (3.77, -1.4); post curve (1.1, -1.4),
@@ -792,22 +791,6 @@ Sdf_FileIOUtility::WriteSpline(
         out, indent, "pre", spline.GetPreExtrapolation());
     _WriteSplineExtrapolation(
         out, indent, "post", spline.GetPostExtrapolation());
-
-    // Do not generate compiler warnings for the deprecated inner looping
-    // methods
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-    // Inner loop params, if present.
-    if (spline.GetInnerLoopParams() != TsLoopParams()) {
-        const TsLoopParams lp = spline.GetInnerLoopParams();
-        Write(out, indent + 1, "loop: (%s, %s, %d, %d, %s),\n",
-            TfStringify(lp.protoStart).c_str(),
-            TfStringify(lp.protoEnd).c_str(),
-            lp.numPreLoops,
-            lp.numPostLoops,
-            TfStringify(lp.valueOffset).c_str());
-    }
-    ARCH_PRAGMA_POP
 
     // Knots.
     TsDispatchToValueTypeTemplate<_SplineKnotWriter>(

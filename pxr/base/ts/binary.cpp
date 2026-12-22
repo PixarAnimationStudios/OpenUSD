@@ -207,7 +207,6 @@ void Ts_BinaryDataAccess::GetBinaryData(
 
     const Ts_SplineData &data = *(spline._data.get());
     TfType valueType = spline.GetValueType();
-    const bool hasLoops = (spline._GetInnerLoopParams() != Ts_LoopParams());
     const bool isHermite = (spline.GetCurveType() == TsCurveTypeHermite);
 
     // Get the version to use for the spline's encoded data.
@@ -216,12 +215,10 @@ void Ts_BinaryDataAccess::GetBinaryData(
     // Buffer size:
     // Header:  ((dataVersion > 2) ? 3 : 2)
     // Extraps: ((dataVersion > 2) ? 4 : 2) * sizeof(double)
-    // Loop params: sizeof(LoopParams)
     // Knots: N * sizeof(Ts_TypedKnotData<T>)
     const size_t bufSize =
         ((dataVersion > 2) ? 3 : 2)
         + ((dataVersion > 2) ? 4 : 2) * sizeof(double)
-        + sizeof(Ts_LoopParams)
         + data.times.size() * data.GetKnotStructSize();
     buf->reserve(bufSize);
 
@@ -254,10 +251,10 @@ void Ts_BinaryDataAccess::GetBinaryData(
     // Header byte 2:
     // Bits 0-2: pre-extrapolation mode.
     // Bits 3-5: post-extrapolation mode.
-    // Bit 6: whether inner loops enabled.
+    // Bit 6: legacy inner loops flag. No longer written (always 0), but
+    //        still honored when reading.
     headerByte = (static_cast<uint8_t>(data.preExtrapolation.mode)
-                  | (static_cast<uint8_t>(data.postExtrapolation.mode) << 3)
-                  | (hasLoops << 6));
+                  | (static_cast<uint8_t>(data.postExtrapolation.mode) << 3));
     _WriteBytes<uint8_t>(buf, headerByte);
 
     // Header byte 3:
@@ -293,17 +290,6 @@ void Ts_BinaryDataAccess::GetBinaryData(
     if (data.postExtrapolation.mode == TsExtrapSloped)
     {
         _WriteBytes<double>(buf, data.postExtrapolation.slope);
-    }
-
-    // Write inner loop params, if applicable.
-    if (hasLoops)
-    {
-        const Ts_LoopParams &lp = data.loopParams;
-        _WriteBytes<double>(buf, lp.protoStart);
-        _WriteBytes<double>(buf, lp.protoEnd);
-        _WriteBytes<int32_t>(buf, lp.numPreLoops);
-        _WriteBytes<int32_t>(buf, lp.numPostLoops);
-        _WriteBytes<double>(buf, lp.valueOffset);
     }
 
     // Write knot data, if any.  This is value-type-specific.
