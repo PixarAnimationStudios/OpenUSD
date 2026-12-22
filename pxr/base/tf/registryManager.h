@@ -149,7 +149,11 @@ public:
                      TF_REGISTRY_PRIORITY)                                     \
     {                                                                          \
         Tf_RegistryInit::Add(TF_PP_STRINGIZE(MFB_ALT_PACKAGE_NAME),            \
-                             (void(*)(KEY_TYPE*, TAG*))_Tf_RegistryFunction,   \
+                             +[](void* a, void* b) {                           \
+                                 _Tf_RegistryFunction(                         \
+                                     static_cast<KEY_TYPE*>(a),                \
+                                     static_cast<TAG*>(b));                    \
+                             },                                                \
                              TF_PP_STRINGIZE(KEY_TYPE));                       \
     }                                                                          \
     _ARCH_ENSURE_PER_LIB_INIT(Tf_RegistryStaticInit, _tfRegistryInit);         \
@@ -163,8 +167,10 @@ public:
     ARCH_CONSTRUCTOR(TF_PP_CAT(_Tf_RegistryAdd, NAME), TF_REGISTRY_PRIORITY)   \
     {                                                                          \
         Tf_RegistryInit::Add(TF_PP_STRINGIZE(MFB_ALT_PACKAGE_NAME),            \
-                             (void(*)(KEY_TYPE*, void*))                       \
-                             TF_PP_CAT(_Tf_RegistryFunction, NAME),            \
+                             +[](void* a, void* b) {                           \
+                                 TF_PP_CAT(_Tf_RegistryFunction, NAME)(        \
+                                     static_cast<KEY_TYPE*>(a), b);            \
+                             },                                                \
                              TF_PP_STRINGIZE(KEY_TYPE));                       \
     }                                                                          \
     _ARCH_ENSURE_PER_LIB_INIT(Tf_RegistryStaticInit, _tfRegistryInit);         \
