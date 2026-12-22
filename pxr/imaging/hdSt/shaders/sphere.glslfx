@@ -57,7 +57,7 @@ Bbox ComputeSphereBboxEye(const Sphere sphere, const MAT4 shapeToEye)
     const vec3 shapeCenterEye = TransformPoint(shapeToEye, sphere.center);
 
     // Get max x, y, and z radii for the sphere's bounding box in eye space
-    const vec3 bboxSizeEye = sphere.radius *
+    const vec3 bboxSizeEye = abs(sphere.radius) *
                              RowLengths(Mat4ToMat3(shapeToEye));
 
     Bbox bboxEye;
