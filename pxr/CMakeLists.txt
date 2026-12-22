@@ -1,3 +1,5 @@
+include(CMakePackageConfigHelpers)
+
 pxr_core_prologue()
 
 add_subdirectory(external)
@@ -63,11 +65,21 @@ foreach(property IN ITEMS
     endif()
 endforeach()
 
+# Note that `SameMinorVersion` compatibility evaluation also requires
+# at least the same patch version. For example, if 27.2.3
+# is requested, and 27.2.1 or 27.2.2 are found, it won't be evaluated as
+# compatible. However, 27.2.4 and later will be evaluated as compatible with
+# 27.2.3.
+write_basic_package_version_file(
+    "${PROJECT_BINARY_DIR}/lib/cmake/pxr/pxrConfigVersion.cmake"
+    COMPATIBILITY SameMinorVersion
+)
 configure_file(
     pxrConfig.cmake.in
     "${PROJECT_BINARY_DIR}/lib/cmake/pxr/pxrConfig.cmake" @ONLY)
 install(
     FILES "${PROJECT_BINARY_DIR}/lib/cmake/pxr/pxrConfig.cmake"
+          "${PROJECT_BINARY_DIR}/lib/cmake/pxr/pxrConfigVersion.cmake"
     DESTINATION "lib/cmake/pxr")
 install(
     EXPORT pxrTargets
