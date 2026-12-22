@@ -96,16 +96,25 @@ public:
     HD_API
     TfTokenVector const & GetBuiltinPrimvarNames() const override;
 
-    /// Configure geometric style of drawItems for \p reprName
+    /// Configure the geometric style of the implicit surface for a given
+    /// representation. We currently allow up to 2 descriptors for a
+    /// representation, mirroring HdMesh::ConfigureRepr.
+    /// Example of when this may be useful:
+    ///     Drawing the outline in addition to the surface.
     HD_API
     static void ConfigureRepr(TfToken const &reprName,
-                              HdImplicitSurfaceReprDesc desc);
+                              HdImplicitSurfaceReprDesc desc1,
+                              HdImplicitSurfaceReprDesc desc2 =
+                                  HdImplicitSurfaceReprDesc());
 
 protected:
     HD_API
     explicit HdImplicitSurface(SdfPath const& id);
 
-    using _ImplicitSurfaceReprConfig = _ReprDescConfigs<HdImplicitSurfaceReprDesc>;
+    // We allow up to 2 repr descs per repr for implicit surfaces
+    // (see ConfigureRepr above)
+    using _ImplicitSurfaceReprConfig =
+        _ReprDescConfigs<HdImplicitSurfaceReprDesc, 2>;
 
     HD_API
     static _ImplicitSurfaceReprConfig::DescArray
