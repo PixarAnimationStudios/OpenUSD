@@ -31,8 +31,6 @@ class TsSpline;
 /// Construct an instance of this class when a knot is being interactively
 /// edited.  Call Set for each change.
 ///
-/// \bug This class does not yet work correctly with inner loops (TsLoopParams).
-///
 class TsRegressionPreventer
 {
 public:
