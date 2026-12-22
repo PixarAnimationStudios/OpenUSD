@@ -1274,6 +1274,12 @@ function(_pxr_library NAME)
             SHARED
             ${args_CPPFILES}
         )
+        if (NOT isPlugin AND NOT PXR_VERSIONLESS_SOS)
+            set_target_properties(${NAME}
+                PROPERTIES
+                    VERSION ${PROJECT_VERSION}
+                    SOVERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+        endif()
         if(PXR_PY_UNDEFINED_DYNAMIC_LOOKUP)
             # When not explicitly linking to the python lib we need to allow
             # the linker to complete without resolving all symbols. This lets
