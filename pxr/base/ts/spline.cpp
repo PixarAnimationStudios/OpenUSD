@@ -255,14 +255,6 @@ TsSpline::IsPostExtrapolationValid() const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Inner Loops
-
-Ts_LoopParams TsSpline::_GetInnerLoopParams() const
-{
-    return _GetData()->loopParams;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 // Knots
 
 void TsSpline::SetKnots(const TsKnotMap &knots)
@@ -411,8 +403,7 @@ TsKnotMap TsSpline::GetKnotsWithLoopsBaked(
 
     if (_data &&
         !_data->times.empty() &&
-        (_data->HasInnerLoops() ||
-         _data->preExtrapolation.IsLooping() ||
+        (_data->preExtrapolation.IsLooping() ||
          _data->postExtrapolation.IsLooping()))
     {
         // We have looping somewhere.
@@ -583,15 +574,8 @@ TsSpline::GetTimeScaled(double timeScale, double timeOffset) const
         return TsSpline(GetValueType());
     }
 
-    Ts_SplineData* scaledData;
-    if (timeScale < 0 && _HasInnerLoops()) {
-        scaledData = Ts_Bake(_GetData(), GfInterval::GetFullInterval(),
-                             /* includeExtrapLoops */ false);
-    } else {
-        scaledData = _GetData()->Clone();
-    }
-
-    if (!TF_VERIFY(scaledData, "Failed to clone or bake spline data")) {
+    Ts_SplineData* scaledData = _GetData()->Clone();
+    if (!TF_VERIFY(scaledData, "Failed to clone spline data")) {
         return TsSpline();
     }
 
@@ -637,12 +621,6 @@ TsSpline::Concatenate(const std::vector<TsSpline>& splines)
         if (spline.GetValueType() != valueType) {
             TF_CODING_ERROR("Concatenation of splines with varying value types "
                             "is not supported, returning empty spline.");
-            return TsSpline();
-        }
-
-        if (spline._HasInnerLoops()) {
-            TF_CODING_ERROR("Concatenation of splines with inner loops is "
-                            "not supported, returning empty spline.");
             return TsSpline();
         }
 
@@ -742,11 +720,6 @@ bool TsSpline::HasLoops() const
     return HasExtrapolatingLoops();
 }
 
-bool TsSpline::_HasInnerLoops() const
-{
-    return _GetData()->HasInnerLoops();
-}
-
 bool TsSpline::HasExtrapolatingLoops() const
 {
     return (
@@ -795,18 +768,6 @@ std::ostream& operator<<(std::ostream& out, const TsSpline &spline)
         << _ExtrapDesc(spline.GetPreExtrapolation()) << std::endl
         << "  post extrap "
         << _ExtrapDesc(spline.GetPostExtrapolation()) << std::endl;
-
-    if (spline._HasInnerLoops())
-    {
-        const Ts_LoopParams lp = spline._GetInnerLoopParams();
-        out << "Loop:" << std::endl
-            << "  start " << TfStringify(lp.protoStart)
-            << ", end " << TfStringify(lp.protoEnd)
-            << ", numPreLoops " << lp.numPreLoops
-            << ", numPostLoops " << lp.numPostLoops
-            << ", valueOffset " << TfStringify(lp.valueOffset)
-            << std::endl;
-    }
 
     for (const TsKnot &knot : spline.GetKnots())
         out << knot;

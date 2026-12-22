@@ -7,12 +7,6 @@
 
 // Test the internal Ts_SegmentIterator
 
-// Note: Inner looping has been deprecated. Other tests are disabling the
-// compile time deprecation warnings and using the public interface, but
-// since this test is already testing an internal class, we're just going
-// to use the internal, non-warning inner looping methods instead of the
-// public API.
-
 #include "pxr/pxr.h"
 #include "pxr/base/ts/iterator.h"
 #include "pxr/base/ts/spline.h"
@@ -798,10 +792,9 @@ bool RunStepTest(
 
 // Run a test given testCase with a particular iterator type.  iterInterval is
 // the input time range to pass to the iterator, but sub-iterators like
-// Ts_SegmentPrototypeIterator or Ts_SegmentKnotIterator only ever produce
-// segments for their particular domain. That limited domain is passed in
-// domainInterval so that GenSegments can produce the correctly limited expected
-// results.
+// Ts_SegmentKnotIterator only ever produce segments for their particular
+// domain. That limited domain is passed in domainInterval so that GenSegments
+// can produce the correctly limited expected results.
 template <typename ITER>
 static
 bool DoOneTest(const TestCase& testCase,
@@ -903,46 +896,6 @@ bool DoOneTest(const TestCase& testCase,
     return result;
 }
 
-// Test Ts_SegmentPrototypeIterator
-static
-bool ProtoTest(const TestCase& testCase,
-               double minTime,
-               double maxTime,
-               Dir dir)
-{
-    const GfInterval iterInterval(minTime, maxTime,
-                                  CLOSED, OPEN);
-
-    // The domain is the inner loop prototype.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    const GfInterval domainInterval = lp.GetPrototypeInterval();
-
-    return DoOneTest<Ts_SegmentPrototypeIterator>(
-        testCase, iterInterval, domainInterval, dir);
-};
-
-// Test Ts_SegmentLoopIterator
-static
-bool LoopTest(const TestCase& testCase,
-              double minTime,
-              double maxTime,
-              Dir dir)
-{
-    const GfInterval iterInterval(minTime, maxTime,
-                                  CLOSED, OPEN);
-
-    // The domain is limited to the inner looped interval.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    GfInterval domainInterval = lp.GetLoopedInterval();
-
-    // GetLoopedInterval() returns a closed interval, but we
-    // need it to be open.
-    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
-
-    return DoOneTest<Ts_SegmentLoopIterator>(
-        testCase, iterInterval, domainInterval, dir);
-};
-
 // Test Ts_SegmentKnotIterator
 static
 bool KnotTest(const TestCase& testCase,
@@ -954,21 +907,13 @@ bool KnotTest(const TestCase& testCase,
                                   CLOSED, OPEN);
 
     // The domain is the region defined by knots. I.e., without any
-    // extrapolation. Looping may generate knots before and/or after the
-    // explicit knots. Union the looped and explicit intervals.
+    // extrapolation.
     //
-    // Note that both GetLoopedInterval() and GetTimeSpan() return closed
-    // intervals, but we need them to be open.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    GfInterval domainInterval = lp.GetLoopedInterval();
-    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
-
+    // Note that GetTimeSpan() returns a closed interval, but we need it to be
+    // open.
     TsKnotMap knots = testCase.spline.GetKnots();
-    GfInterval knotInterval = knots.GetTimeSpan();
-    knotInterval.SetMax(knotInterval.GetMax(), OPEN);
-
-    // Union the intervals to expand them as needed.
-    domainInterval |= knotInterval;
+    GfInterval domainInterval = knots.GetTimeSpan();
+    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
 
     return DoOneTest<Ts_SegmentKnotIterator>(
         testCase, iterInterval, domainInterval, dir);
@@ -996,13 +941,6 @@ bool TestIterators()
 {
     // Run all the tests!
     bool result =
-        ProtoTest(oneKnot, -5, 5, Fwd) &&
-        ProtoTest(twoKnotBezier, 0, 999, Fwd) &&
-        ProtoTest(twoKnotBezier, 0, 999, Rev) &&
-
-        LoopTest(twoKnotBezier, 0, 999, Fwd) &&
-        LoopTest(twoKnotBezier, 0, 999, Rev) &&
-
         KnotTest(twoKnotBezier, 0, 999, Fwd) &&
         KnotTest(twoKnotBezier, 0, 999, Rev) &&
         KnotTest(simpleSplineDualValued, -5, 10, Fwd) &&

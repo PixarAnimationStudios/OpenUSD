@@ -701,23 +701,6 @@ public:
         h.Append(spline._data.get());
     }
 
-public:
-    /// \cond INTERNAL
-    /// \name Internal inner looping support
-    ///
-    /// Inner looping can no longer be authored, so these always report no
-    /// inner loops. They remain only until the code that calls them is
-    /// removed.
-    ///
-    /// @{
-    TS_API
-    Ts_LoopParams _GetInnerLoopParams() const;
-
-    TS_API
-    bool _HasInnerLoops() const;
-    /// @}
-    /// \endcond
-
 private:
     friend class TsRegressionPreventer;
 
