@@ -1125,7 +1125,9 @@ HdsiMaterialOverrideResolvingSceneIndex::_DirtyGeneratedMaterials(
             _DirtyBaseMaterial(entry.primPath, materialIt->second,
                 &dirtiedEntriesSet);
         } else if (primIt != _primData.end()) {
-            processedPrimsSet.insert(entry.primPath);
+            // _DirtyGeometry marks the prim as processed only if it acts on
+            // this entry. A prim can have several entries in one notice, and
+            // only some of them may dirty its material overrides.
             _DirtyGeometry(entry, inputScene, primIt->second,
                 &processedPrimsSet, &addedEntriesSet, &dirtiedEntriesSet,
                 &removedEntriesSet);
