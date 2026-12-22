@@ -872,6 +872,8 @@ void _LoopResolver::_ComputeExtrapValueOffset(
 {
     const auto &times = _data->times;
 
+    // XXX Consider simplifying the setting of firstValue, maybe by simply
+    // always computing the index instead making _firstTime a special case.
     double firstValue;
     if (extrapLoopStart != _firstTime)
     {
@@ -893,6 +895,8 @@ void _LoopResolver::_ComputeExtrapValueOffset(
                            : _data->GetKnotDataAsDouble(0).value;
     }
 
+    // XXX Consider simplifying the setting of lastValue, maybe by simply
+    // always computing the index instead making _lastTime a special case.
     double lastValue;
     if (extrapLoopEnd != _lastTime)
     {

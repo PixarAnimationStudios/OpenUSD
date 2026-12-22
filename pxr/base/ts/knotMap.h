@@ -246,8 +246,8 @@ public:
     /// regions match the repeated region exactly. In general this may change
     /// the shape of the curve in the repeated region.
     ///
-    /// \note This method mimics the deprecated "inner looping" feature of
-    /// TsSpline.
+    /// \note This method mimics the "inner looping" feature that TsSpline
+    /// formerly supported.
     TS_API
     bool RepeatInterval(TsTime repeatStart,
                         TsTime repeatEnd,

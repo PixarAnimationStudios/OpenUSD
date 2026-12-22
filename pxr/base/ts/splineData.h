@@ -116,15 +116,15 @@ public:
     TsTime GetPostExtrapTime() const;
 
     // Return the value from which pre-extrapolation extrapolates (as a double).
-    // This accounts for dual valued knots and inner looping. Returns 0.0 if
-    // there are no knots. It is the caller's responsibility to ensure that
-    // there are knots before relying on the answer.
+    // This accounts for dual valued knots. Returns 0.0 if there are no knots.
+    // It is the caller's responsibility to ensure that there are knots before
+    // relying on the answer.
     double GetPreExtrapValue() const;
 
     // Return the value from which post-extrapolation extrapolates (as a
-    // double).  This accounts for inner looping. Returns 0.0 if there are no
-    // knots. It is the caller's responsibility to ensure that there are knots
-    // before relying on the answer.
+    // double). Returns 0.0 if there are no knots. It is the caller's
+    // responsibility to ensure that there are knots before relying on the
+    // answer.
     double GetPostExtrapValue() const;
 
 public:
@@ -209,11 +209,10 @@ public:
 
     // Apply offset and scale to all spline data.
     // 
-    // If \p scale is negative, a coding error is generated. This is because 
-    // the spline is not only scaled, but also time-reversed. Doing so can
-    // lead to incorrect evaluation results with any scenario where direction
-    // of time is assumed, like dual-value knots, inner looping,
-    // segment interpolation mode assignment, etc.
+    // If \p scale is negative, the spline is not only scaled, but also
+    // time-reversed. Some behavior that assumes a direction of time, like
+    // dual-value knots and segment interpolation mode assignment, is not
+    // perfectly inverted.
     void ApplyOffsetAndScale(
         TsTime offset,
         double scale) override;

@@ -131,9 +131,6 @@ enum TsSplineSampleSource
 {
     TsSourcePreExtrap,          //< Extrapolation before the first knot
     TsSourcePreExtrapLoop,      //< Looped extrapolation before the first knot
-    TsSourceInnerLoopPreEcho,   //< Echoed copy of an inner loop prototype
-    TsSourceInnerLoopProto,     //< This is the inner loop prototype
-    TsSourceInnerLoopPostEcho,  //< Echoed copy of an inner loop prototype
     TsSourceKnotInterp,         //< "Normal" knot interpolation
     TsSourcePostExtrap,         //< Extrapolation after the last knot
     TsSourcePostExtrapLoop,     //< Looped extrapolation after the last knot

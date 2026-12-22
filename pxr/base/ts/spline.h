@@ -147,10 +147,6 @@ public:
     /// @{
 
     /// Sets pre extrapolation.
-    ///
-    /// Issues a coding error if the spline has non-default inner loop
-    /// params and `extrap` is looping extrapolation with a specified
-    /// loopBoundaryTime.
     TS_API
     void SetPreExtrapolation(
         const TsExtrapolation &extrap);
@@ -159,10 +155,6 @@ public:
     TsExtrapolation GetPreExtrapolation() const;
 
     /// Sets post extrapolation.
-    ///
-    /// Issues a coding error if the spline has non-default inner loop
-    /// params and `extrap` is looping extrapolation with a specified
-    /// loopBoundaryTime.
     TS_API
     void SetPostExtrapolation(
         const TsExtrapolation &extrap);
@@ -320,8 +312,8 @@ public:
     /// There are some situations where a new knot cannot be inserted. For
     /// example, if there is already a knot at the requested time, or if the
     /// requested insertion time is in a region of the spline that is looped
-    /// from either extrapolation or inner looping. Use \c CanBreakdown to see
-    /// if a breakdown would succeed.
+    /// from extrapolation. Use \c CanBreakdown to see if a breakdown would
+    /// succeed.
     ///
     /// \note If the time requested lies in a regressed segment, the
     /// breakdown may cause the resulting spline's evaluation to differ
@@ -490,8 +482,6 @@ public:
     ///   is looping, this function may set `loopBoundaryTime` to
     ///   preserve the shape of the spline.
     ///
-    /// Any inner loop is baked out during this process.
-    ///
     /// \note No values outside the interval will be retained in the
     /// resulting spline. For example, the pre-values of a knot will not be
     /// kept if the interval's min is finite and its time is exactly the knot's
@@ -521,10 +511,6 @@ public:
     /// time-valued, knot times and values, pre-values, and tangent widths
     /// are scaled but tangent slopes and spline extrapolation slopes are not.
     ///
-    /// If the scale is negative, any inner loops are first baked out. Because
-    /// of this, reversing a reversed spline is not guaranteed to produce the
-    /// original spline
-    ///
     /// Issues a coding error and returns an empty spline if timeScale is 0
     TS_API
     TsSpline GetTimeScaled(double timeScale, double timeOffset) const;
@@ -542,11 +528,10 @@ public:
     /// The input spline vector has the following restrictions. If any of these
     /// are not met, this function issues a coding error and returns an empty
     /// spline:
-    /// 1. Each spline must not have inner loops.
-    /// 2. For each pair of adjacent splines in in \p splines, the last knot
+    /// 1. For each pair of adjacent splines in in \p splines, the last knot
     ///    of the first spline must have the same time as the first knot of
     ///    the second spline.
-    /// 3. Each spline must have the same value type.
+    /// 2. Each spline must have the same value type.
     /// Note that callers may need to normalize their splines before calling
     /// this function.
     ///

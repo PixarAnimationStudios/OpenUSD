@@ -93,8 +93,7 @@ static
 void InitTestCases()
 {
     // ================ TwoKnotBezier ================
-    // Test a spline without any inner looping. This is a clone of
-    // "TwoKnotBezier" from the museum
+    // This is a clone of "TwoKnotBezier" from the museum.
     twoKnotBezier.SetKnots(
         {  // t    v    pre-tan   post-tan  interp
             K(1.0, 1.0, 0.0, 0.0, 0.5, 1.0, TsInterpCurve),

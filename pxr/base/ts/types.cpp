@@ -40,9 +40,6 @@ TF_REGISTRY_FUNCTION(TfEnum)
 
     TF_ADD_ENUM_NAME(TsSourcePreExtrap, "Pre Extrapolation");
     TF_ADD_ENUM_NAME(TsSourcePreExtrapLoop, "Pre Extrapolation Loop");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopPreEcho, "Pre Inner Loop");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopProto, "Inner Loop Prototype");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopPostEcho, "Post Inner Loop");
     TF_ADD_ENUM_NAME(TsSourceKnotInterp, "Knot Interpolation");
     TF_ADD_ENUM_NAME(TsSourcePostExtrap, "Post Extrapolation");
     TF_ADD_ENUM_NAME(TsSourcePostExtrapLoop, "Post Extrapolation Loop");

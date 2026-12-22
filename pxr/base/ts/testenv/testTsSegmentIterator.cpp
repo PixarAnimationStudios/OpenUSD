@@ -325,8 +325,7 @@ void InitTestCases()
     oneKnotExtrapLoop.spline.SetPostExtrapolation(TsExtrapLoopOscillate);
 
     // ================ TwoKnotBezier ================
-    // Test a spline without any inner looping. This is a clone of
-    // "TwoKnotBezier" from the museum
+    // This is a clone of "TwoKnotBezier" from the museum.
     twoKnotBezier.name = "TwoKnotBezier";
     twoKnotBezier.spline.SetKnots(
         {
@@ -564,7 +563,7 @@ void InitTestCases()
     extrapResetDualValued = extrapReset;
     extrapResetDualValued.name = "ExtrapResetDualValued";
 
-    // Set the "middle knot" of the inner loop to dual valued
+    // Set the "middle knot" of the loop to dual valued
     TsKnot knotExtrapResetDV;
     extrapResetDualValued.spline.GetKnot(2.0, &knotExtrapResetDV);
     knotExtrapResetDV.SetPreValue(2.5);
