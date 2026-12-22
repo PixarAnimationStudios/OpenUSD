@@ -37,7 +37,8 @@ HdSt_GeometricShader::HdSt_GeometricShader(std::string const &glslfxString,
                                        float lineWidth,
                                        uint32_t vertexCountFallback,
                                        TfToken const &depthQualifier,
-                                       bool useHardwareClipPlanes)
+                                       bool useHardwareClipPlanes,
+                                       bool useSampleMask)
     : HdStShaderCode()
     , _primType(primType)
     , _cullStyle(cullStyle)
@@ -50,6 +51,7 @@ HdSt_GeometricShader::HdSt_GeometricShader(std::string const &glslfxString,
     , _vertexCountFallback(vertexCountFallback)
     , _depthQualifier(depthQualifier)
     , _useHardwareClipPlanes(useHardwareClipPlanes)
+    , _useSampleMask(useSampleMask)
     , _frustumCullingPass(cullingPass)
     , _fvarPatchType(fvarPatchType)
     , _hash(0)
@@ -79,7 +81,8 @@ HdSt_GeometricShader::HdSt_GeometricShader(std::string const &glslfxString,
         fvarPatchType,
         vertexCountFallback,
         depthQualifier,
-        useHardwareClipPlanes
+        useHardwareClipPlanes,
+        useSampleMask
     );
     //
     // note: Don't include polygonMode into the hash.
@@ -372,7 +375,8 @@ HdSt_GeometricShader::GetHgiPrimitiveType() const
                 shaderKey.GetLineWidth(),
                 shaderKey.GetVertexCountFallback(),
                 shaderKey.GetDepthQualifier(),
-                shaderKey.UseHardwareClipPlanes()));
+                shaderKey.UseHardwareClipPlanes(),
+                shaderKey.UseSampleMask()));
     }
     return geometricShaderInstance.GetValue();
 }

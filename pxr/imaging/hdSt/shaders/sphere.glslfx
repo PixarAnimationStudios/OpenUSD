@@ -79,24 +79,170 @@ Bbox ComputeBboxEye(const Shape shape, const MAT4 shapeToEye)
 --- --------------------------------------------------------------------------
 -- glsl ImplicitSurface.Intersection.Sphere
 
-// Computes the near/far hit distances in shape space for a ray intersecting
-// the given sphere.
+// Returns the coefficients (a, halfB, c) of the quadratic equation for a ray
+// intersecting the given sphere.
 // rayShape.dir need not be normalized.
-vec2 ComputeSphereRoots(const Sphere sphere, const Ray rayShape)
+vec3 ComputeSphereCoeffs(const Sphere sphere, const Ray rayShape)
 {
-    // Coeffs for the quadratic equation for the sphere
     const float a = dot(rayShape.dir, rayShape.dir);
     const float halfB = dot(rayShape.origin - sphere.center, rayShape.dir);
     const float c = dot(rayShape.origin, rayShape.origin)
                     + dot(sphere.center, sphere.center - 2 * rayShape.origin)
                     - sphere.radius * sphere.radius;
 
-    return ComputeRoots(a, halfB, c);
+    return vec3(a, halfB, c);
 }
 
-// Computes the (unnormalized) normal direction for the point on the
-// given sphere in shape space.
-// Pshape is assumed to lie on the surface of the sphere.
+// Returns the coefficients of the sphere's quadratic for the center ray of the
+// pixel and, if coverage is enabled, for the X and Y offset rays.
+QuadraticCoeffs
+ComputeSphereQuadraticCoeffs(const Sphere sphere,
+                             const Rays rays,
+                             const bool isCoverageEnabled)
+{
+    QuadraticCoeffs result;
+
+    const int sampleCount = isCoverageEnabled ? NUM_PIXEL_SAMPLES : 1;
+
+    for (int i = 0; i < sampleCount; i++) {
+        result.samples[i] = ComputeSphereCoeffs(sphere, rays.samples[i]);
+    }
+
+    return result;
+}
+
+// Computes the values of the sphere's quadratic's roots at the pixel's center.
+// If coverage is enabled, computes the roots and discriminant at the pixel's
+// center and X and Y offset points. Also computes the zero line of the
+// discriminant.
+QuadraticResult ComputeSphereQuadraticResult(const Sphere sphere,
+                                             const Rays rays,
+                                             const bool isCoverageEnabled)
+{
+    const QuadraticCoeffs coeffs = ComputeSphereQuadraticCoeffs(
+                                    sphere,
+                                    rays,
+                                    isCoverageEnabled);
+
+    return ComputeQuadraticResult(coeffs, isCoverageEnabled);
+}
+
+// Computes the coverage function samples for the z-coordinate of the sphere's
+// hit for the given rootIndex.
+// rootIndex is 0 for the near root, and 1 for the far root.
+// Returns invalid samples if the function cannot be computed.
+CoverageFnSamples
+ComputeSphereZFnSamples(const Sphere sphere,
+                        const Rays rays,
+                        const QuadraticResult quadraticResult,
+                        const int rootIndex)
+{
+    const CoverageFnData fnData = quadraticResult.discriminantData;
+
+    const bool hasChord = IsValidLineSeg(fnData.zeroLine);
+
+    // If all the pixel's rays have a valid root, the z function is computed
+    // from them and doesn't use the CoveredRegionSamples.
+    const bool needsChordSamples = hasChord &&
+                                   !AllRootsValid(quadraticResult.roots,
+                                                  rootIndex);
+    const bool needsInteriorSample = hasChord &&
+                                     NoRootValid(quadraticResult.roots,
+                                                 rootIndex);
+
+    // Compute the z-coordinate of the sphere's hit at the end points of the
+    // zero line, and at a point inside the covered region, if needed.
+    CoveredRegionSamples zSamples;
+    zSamples.samples[0] = InvalidFnSample();
+    zSamples.samples[1] = InvalidFnSample();
+    zSamples.samples[2] = InvalidFnSample();
+
+    if (needsChordSamples) {
+        zSamples.samples[0].point = fnData.zeroLine.endPoint1;
+        const Ray chordEnd1Ray = ComputeRayThroughPoint(
+                                    rays,
+                                    zSamples.samples[0].point);
+
+        // At the zero line, the ray is approximately tangent to the quadric,
+        // so we use the parabola's vertex to get an approximate hit point.
+        // We prefer this over ComputeRoots because the discriminant could be
+        // negative at the zero line's end points.
+        const vec3 chordEnd1Coeffs = ComputeSphereCoeffs(sphere, chordEnd1Ray);
+        const float chordEnd1T = ComputeExtremumT(chordEnd1Coeffs.xy);
+
+        if (IsValidHit(chordEnd1T)) {
+            zSamples.samples[0].value = chordEnd1Ray.origin.z +
+                                        chordEnd1T * chordEnd1Ray.dir.z;
+        } else {
+            zSamples.samples[0].value = INF;
+        }
+
+        zSamples.samples[1].point = fnData.zeroLine.endPoint2;
+        const Ray chordEnd2Ray = ComputeRayThroughPoint(
+                                    rays,
+                                    zSamples.samples[1].point);
+
+        const vec3 chordEnd2Coeffs = ComputeSphereCoeffs(sphere, chordEnd2Ray);
+        const float chordEnd2T = ComputeExtremumT(chordEnd2Coeffs.xy);
+
+        if (IsValidHit(chordEnd2T)) {
+            zSamples.samples[1].value = chordEnd2Ray.origin.z +
+                                        chordEnd2T * chordEnd2Ray.dir.z;
+        } else {
+            zSamples.samples[1].value = INF;
+        }
+    }
+
+    if (needsInteriorSample) {
+        zSamples.samples[2].point = ComputeRegionInteriorPoint(fnData);
+        const Ray interiorRay = ComputeRayThroughPoint(
+                                    rays,
+                                    zSamples.samples[2].point);
+
+        const vec3 interiorCoeffs = ComputeSphereCoeffs(sphere, interiorRay);
+        const vec2 roots = ComputeRoots(interiorCoeffs);
+        const float interiorT = roots[rootIndex];
+
+        if (IsValidHit(interiorT)) {
+            zSamples.samples[2].value = interiorRay.origin.z +
+                                        interiorT * interiorRay.dir.z;
+        } else {
+            zSamples.samples[2].value = INF;
+        }
+    }
+
+    const CoverageFnSamples zFnSamples = ComputeQuadricZFnSamples(rays,
+                                                                  quadraticResult.roots,
+                                                                  zSamples,
+                                                                  rootIndex);
+
+    return zFnSamples;
+}
+
+// Computes the near and far virtual hits for the given sphere, by casting a ray
+// through the pixel's covered region for the discriminant.
+// Returns vec2(INF) if there are no valid virtual hits.
+vec2 ComputeSphereVirtualHit(const Sphere sphere,
+                             const Rays rays,
+                             const CoverageFnData discriminantData)
+{
+    const vec2 interiorPoint = ComputeRegionInteriorPoint(discriminantData);
+    const Ray interiorRay = ComputeRayThroughPoint(rays, interiorPoint);
+    const vec3 interiorCoeffs = ComputeSphereCoeffs(sphere, interiorRay);
+    const float quarterHInterior = ComputeQuarterDiscriminant(interiorCoeffs);
+
+    if (quarterHInterior < 0.0) {
+        return vec2(INF);
+    }
+
+    const vec2 virtualHits = ComputeRoots(interiorCoeffs, quarterHInterior);
+
+    return virtualHits;
+}
+
+// Computes the (unnormalized) normal direction as the gradient of the quadratic
+// equation for the given sphere at Pshape.
+// Pshape can be located anywhere in space.
 vec3 ComputeSphereNormal(const Sphere sphere, const vec3 Pshape)
 {
     return Pshape - sphere.center;
@@ -110,15 +256,36 @@ const uint SPHERE_SEG_SURFACE = 0u;
 // Computes the sorted hit points in shape space for a ray intersecting
 // the sphere.
 // rayShape.dir need not be normalized.
-SortedHits ComputeHitsShape(const Shape shape, const Ray rayShape)
+SortedHits ComputeHitsShape(const Shape shape,
+                            const Rays raysShape,
+                            const bool isCoverageEnabled)
 {
-    const vec2 roots = ComputeSphereRoots(shape.sphere, rayShape);
+    QuadraticResult sphereQuadraticResult = ComputeSphereQuadraticResult(
+                                                shape.sphere,
+                                                raysShape,
+                                                isCoverageEnabled);
+
+    const float coverage = ComputePixelCoverage(
+                            sphereQuadraticResult.discriminantData.fnSamples);
+
+    // If the center ray misses the sphere, but the sphere partially covers the
+    // pixel, use a virtual t as the center ray's near hit.
+    if (isCoverageEnabled &&
+        !IsValidHit(sphereQuadraticResult.roots.samples[CENTER_IDX].x) &&
+        coverage > 0.0) {
+        sphereQuadraticResult.roots.samples[CENTER_IDX] =
+            ComputeSphereVirtualHit(
+                shape.sphere,
+                raysShape,
+                sphereQuadraticResult.discriminantData);
+    }
 
     SortedHits result;
 
     for (int i = 0; i < 2; i++) {
-        result.hits[i].t = roots[i];
+        result.hits[i].t = sphereQuadraticResult.roots.samples[CENTER_IDX][i];
         result.hits[i].segment = SPHERE_SEG_SURFACE;
+        result.hits[i].coverage = coverage;
     }
 
     return result;

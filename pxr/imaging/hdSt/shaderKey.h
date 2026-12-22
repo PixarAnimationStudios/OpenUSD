@@ -99,6 +99,10 @@ struct HdSt_ShaderKey {
     // handling should be enabled.
     HDST_API
     virtual bool UseHardwareClipPlanes() const;
+    // Returns whether the fragment shader writes hd_SampleMask (e.g. for
+    // analytic anti-aliasing coverage).
+    HDST_API
+    virtual bool UseSampleMask() const;
     // Returns the face-varying patch type used in code gen during creation
     // of the face-varying primvar accessors. Only relevant for mesh prims with 
     // face-varying primvars.

@@ -51,6 +51,11 @@ struct HdSt_ImplicitSurfaceShaderKey : public HdSt_ShaderKey
         return !usesBillboard;
     }
 
+    // The billboard FS writes hd_SampleMask for analytic anti-aliasing.
+    bool UseSampleMask() const override {
+        return usesBillboard;
+    }
+
     HdSt_GeometricShader::PrimitiveType GetPrimitiveType() const override {
         return usesBillboard
                 ? HdSt_GeometricShader::PrimitiveType::PRIM_MESH_COARSE_TRIANGLES

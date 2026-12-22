@@ -101,7 +101,8 @@ HdSt_ShaderKey::ComputeHash() const
         hash,
         GetVertexCountFallback(),
         GetDepthQualifier(),
-        UseHardwareClipPlanes()
+        UseHardwareClipPlanes(),
+        UseSampleMask()
     );
 
     return hash;
@@ -293,6 +294,13 @@ bool
 HdSt_ShaderKey::UseHardwareClipPlanes() const
 {
     return true;
+}
+
+/*virtual*/
+bool
+HdSt_ShaderKey::UseSampleMask() const
+{
+    return false;
 }
 
 

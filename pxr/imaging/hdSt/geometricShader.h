@@ -143,7 +143,8 @@ public:
                        float lineWidth = 0,
                        uint32_t vertexCountFallback = 0,
                        TfToken const &depthQualifier = TfToken(),
-                       bool useHardwareClipPlanes = true);
+                       bool useHardwareClipPlanes = true,
+                       bool useSampleMask = false);
 
     HDST_API
     ~HdSt_GeometricShader() override;
@@ -194,6 +195,10 @@ public:
 
     bool GetUseHardwareClipPlanes() const {
         return _useHardwareClipPlanes;
+    }
+
+    bool GetUseSampleMask() const {
+        return _useSampleMask;
     }
 
     /// member query functions for PrimitiveType
@@ -278,6 +283,7 @@ private:
     uint32_t _vertexCountFallback;
     const TfToken _depthQualifier;
     bool _useHardwareClipPlanes;
+    bool _useSampleMask;
 
     std::unique_ptr<HioGlslfx> _glslfx;
     bool _frustumCullingPass;

@@ -3072,6 +3072,11 @@ HdSt_CodeGen::_CompileWithGeneratedGLSLResources(
                 HgiShaderFunctionAddStageOutput(&desc, "hd_SampleMask",
                     "uint", HgiShaderKeywordTokens->hdSampleMask);
             }
+        } else if (_geometricShader->GetUseSampleMask()) {
+            HgiShaderFunctionAddStageInput(&desc, "hd_SampleMaskIn", "uint",
+                HgiShaderKeywordTokens->hdSampleMaskIn);
+            HgiShaderFunctionAddStageOutput(&desc, "hd_SampleMask",
+                "uint", HgiShaderKeywordTokens->hdSampleMask);
         }
 
         // Declare depth output only if earlyFragmentTests are disabled.
@@ -3510,6 +3515,11 @@ HdSt_CodeGen::_CompileWithGeneratedHgiResources(
                 HgiShaderFunctionAddStageOutput(&fsDesc, "hd_SampleMask",
                     "uint", HgiShaderKeywordTokens->hdSampleMask);
             }
+        } else if (_geometricShader->GetUseSampleMask()) {
+            HgiShaderFunctionAddStageInput(&fsDesc, "hd_SampleMaskIn", "uint",
+                HgiShaderKeywordTokens->hdSampleMaskIn);
+            HgiShaderFunctionAddStageOutput(&fsDesc, "hd_SampleMask",
+                "uint", HgiShaderKeywordTokens->hdSampleMask);
         }
 
         // Declare depth output only if earlyFragmentTests are disabled.
