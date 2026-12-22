@@ -41,5 +41,5 @@ void wrapVersion()
         },
         "Returns (year, month, patch) tuple representing the version of this "
         "OpenUSD release. All values are integers, and the year is given "
-        "as a two-digit year.");
+        "as a two-digit year. This is the same value as pxr.OPENUSD_VERSION.");
 }

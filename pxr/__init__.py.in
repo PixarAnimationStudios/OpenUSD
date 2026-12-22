@@ -1,0 +1,10 @@
+#
+# Copyright 2026 Pixar
+#
+# Licensed under the terms set forth in the LICENSE.txt file available at
+# https://openusd.org/license.
+#
+
+__all__ = [@PXR_PYTHON_MODULES_LIST@]
+
+OPENUSD_VERSION = (@PXR_VERSION_YEAR@, @PXR_VERSION_MONTH@, @PXR_VERSION_PATCH@)

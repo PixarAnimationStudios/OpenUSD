@@ -442,18 +442,19 @@ function(pxr_setup_python)
     endforeach()
 
     # Join these with a ', '
-    string(REPLACE ";" ", " pyModulesStr "${converted}")
+    string(REPLACE ";" ", " PXR_PYTHON_MODULES_LIST "${converted}")
 
     # Install a pxr __init__.py with an appropriate __all__
     _get_install_dir(${PXR_PYTHON_INSTALL_DIR}/pxr installPrefix)
 
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated_modules_init.py"
-         "__all__ = [${pyModulesStr}]\n")
+    configure_file(
+        "${PROJECT_SOURCE_DIR}/pxr/__init__.py.in"
+        "${PROJECT_BINARY_DIR}/__init__.py"
+    )
 
     install(
-        FILES "${CMAKE_CURRENT_BINARY_DIR}/generated_modules_init.py"
-        DESTINATION ${installPrefix}
-        RENAME "__init__.py"
+        FILES "${PROJECT_BINARY_DIR}/__init__.py"
+        DESTINATION "${installPrefix}"
     )
 endfunction() # pxr_setup_python
 
