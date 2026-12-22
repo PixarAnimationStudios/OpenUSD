@@ -17,16 +17,11 @@ pxr_library(vdf
         boxedContainerTraits.h
         connectorMap.h
         countingIterator.h
-        parallelExecutorDataManager.h
-        parallelExecutorDataManagerInterface.h
-        parallelExecutorEngineBase.h
-        parallelSpeculationExecutorEngine.h
         dataManagerBasedExecutor.h
         dataManagerBasedSubExecutor.h
         dataManagerFacade.h
         defaultInitAllocator.h
         estimateSize.h
-        execNodeDebugName.h
         executor.h
         executorDataManager.h
         executorDataManagerInterface.h
@@ -87,7 +82,6 @@ pxr_library(vdf
         executorDataVector
         executorErrorLogger
         executorInvalidationData
-        executorInvalidator
         executorObserver
         extensibleNode
         fixedSizeHolder
@@ -104,7 +98,6 @@ pxr_library(vdf
         maskedOutput
         maskedOutputVector
         network
-        networkStats
         networkUtil
         node
         nodeProcessInvalidationInterface
@@ -149,12 +142,15 @@ pxr_library(vdf
 
     PRIVATE_HEADERS
         dataManagerAllocator.h
+        execNodeDebugName.h
 
     PRIVATE_CLASSES
         dotGrapher
         dynamicTopologicalSorter
+        executorInvalidator
         inputAndOutputSpecsRegistry
         maskRegistry
+        networkStats
         poolChainIndexer
         scheduleInvalidator
 

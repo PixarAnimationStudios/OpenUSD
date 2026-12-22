@@ -11,7 +11,6 @@
 
 #include "pxr/pxr.h"
 
-#include "pxr/exec/vdf/api.h"
 #include "pxr/base/tf/hash.h"
 
 #include <map>
@@ -48,7 +47,6 @@ public:
 
     /// Builds the statistics structures from the given \p network.
     ///
-    VDF_API
     VdfNetworkStats(const VdfNetwork &network);
 
 
