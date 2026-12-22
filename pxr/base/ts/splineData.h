@@ -103,13 +103,6 @@ public:
     virtual bool UpdateKnotTangentsAtIndex(size_t index) = 0;
 
 public:
-    // Returns whether there is a valid inner-loop configuration.  If
-    // firstProtoIndexOut is provided, it receives the index of the first knot
-    // in the prototype.
-    TS_API
-    bool HasInnerLoops(
-        size_t *firstProtoIndexOut = nullptr) const;
-
     // Return the time at which pre-extrapolation ends and knot interpolation
     // begins. Returns 0.0 if there are no knots. It is the caller's
     // responsibility to ensure that there are knots before relying on the
@@ -156,7 +149,6 @@ public:
     TfType valueType;
     TsExtrapolation preExtrapolation;
     TsExtrapolation postExtrapolation;
-    Ts_LoopParams loopParams;
 
     // A duplicate of the knot times, so that we can maximize locality while
     // performing binary searches for knots.  This is part of the evaluation hot
@@ -291,7 +283,6 @@ bool Ts_TypedSplineData<T>::operator==(
         || curveType != other.curveType
         || preExtrapolation != other.preExtrapolation
         || postExtrapolation != other.postExtrapolation
-        || loopParams != other.loopParams
         || customData != other.customData)
     {
         return false;
@@ -631,13 +622,6 @@ void Ts_TypedSplineData<T>::ApplyOffsetAndScale(
     //   value, not the pre-value. After negative scaling, the value
     //   will be taken from the original pre-value instead.
 
-    if (scale < 0 && HasInnerLoops())
-    {
-        TF_CODING_ERROR("Negative time scale factor is not compatible "
-                        "inner loops. Please first bake inner loops.");
-        return;
-    }
-
     if (scale < 0) {
         // Flip pre and post extrapolation.
         std::swap(preExtrapolation, postExtrapolation);
@@ -664,14 +648,6 @@ void Ts_TypedSplineData<T>::ApplyOffsetAndScale(
     {
         double& lbt = postExtrapolation.loopBoundaryTime.value();
         lbt = lbt * scale + offset;
-    }
-
-    // Process inner-loop params.
-    if (loopParams.protoEnd > loopParams.protoStart)
-    {
-        // Process start and end times (absolute).
-        loopParams.protoStart = loopParams.protoStart * scale + offset;
-        loopParams.protoEnd = loopParams.protoEnd * scale + offset;
     }
 
     // Process knot-times vector (absolute).
