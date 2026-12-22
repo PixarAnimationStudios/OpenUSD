@@ -206,14 +206,6 @@ void TsSpline::SetPreExtrapolation(
     const TsExtrapolation &extrap)
 {
     _PrepareForWrite();
-    if (extrap.IsLooping() && extrap.loopBoundaryTime.has_value() &&
-        _data->loopParams != Ts_LoopParams())
-    {
-        TF_CODING_ERROR("Cannot set extrapolation looping with a non-null "
-                        "loopBoundaryTime when inner loops are possibly "
-                        "present.");
-        return;
-    }
     _data->preExtrapolation = extrap;
 }
 
@@ -226,14 +218,6 @@ void TsSpline::SetPostExtrapolation(
     const TsExtrapolation &extrap)
 {
     _PrepareForWrite();
-    if (extrap.IsLooping() && extrap.loopBoundaryTime.has_value() &&
-        _data->loopParams != Ts_LoopParams())
-    {
-        TF_CODING_ERROR("Cannot set extrapolation looping with a non-null "
-                        "loopBoundaryTime when inner loops are possibly "
-                        "present.");
-        return;
-    }
     _data->postExtrapolation = extrap;
 }
 
@@ -272,40 +256,6 @@ TsSpline::IsPostExtrapolationValid() const
 
 ////////////////////////////////////////////////////////////////////////////////
 // Inner Loops
-
-void TsSpline::_SetInnerLoopParams(
-    const Ts_LoopParams &params)
-{
-    _PrepareForWrite();
-
-    // Don't set inner looping if it causes non-default inner looping and
-    // extrapolation looping with loopBoundaryTime to be active simultaneously.
-    if (params != Ts_LoopParams()) {
-        const TsExtrapolation& preExtrap = GetPreExtrapolation();
-        const TsExtrapolation& postExtrap = GetPostExtrapolation();
-        if ((preExtrap.IsLooping() && preExtrap.loopBoundaryTime.has_value()) ||
-            (postExtrap.IsLooping() && postExtrap.loopBoundaryTime.has_value()))
-        {
-            TF_CODING_ERROR("Cannot set non-default inner loop params when "
-                            "spline has extrapolation looping with non-null "
-                            "loopBoundaryTime.");
-            return;
-        }
-    }
-
-    // Store a copy.
-    _data->loopParams = params;
-
-    // Ignore negative loop counts.
-    if (_data->loopParams.numPreLoops < 0)
-    {
-        _data->loopParams.numPreLoops = 0;
-    }
-    if (_data->loopParams.numPostLoops < 0)
-    {
-        _data->loopParams.numPostLoops = 0;
-    }
-}
 
 Ts_LoopParams TsSpline::_GetInnerLoopParams() const
 {
@@ -453,55 +403,6 @@ void TsSpline::RemoveKnot(
 
 ////////////////////////////////////////////////////////////////////////////////
 // Loop Baking
-
-bool TsSpline::_BakeInnerLoops()
-{
-    if (!_data || !_data->HasInnerLoops()) {
-        // No inner loops to bake, we're done.
-        return true;
-    }
-
-    const GfInterval allTime = GfInterval::GetFullInterval();
-    const bool noExtrapLoops = false;
-
-    Ts_SplineData* bakedData = Ts_Bake(_GetData(),
-                                       allTime,
-                                       noExtrapLoops);
-
-    if (bakedData) {
-        // It worked, store the baked results back in this spline, releasing the
-        // old data.
-        _data.reset(bakedData);
-
-        return true;
-    }
-
-    return false;
-}
-
-TsKnotMap TsSpline::_GetKnotsWithInnerLoopsBaked() const
-{
-    TsKnotMap result;
-
-    if (_data && _data->HasInnerLoops()) {
-        const GfInterval allTime = GfInterval::GetFullInterval();
-        const bool noExtrapLoops = false;
-
-        Ts_SplineData* bakedData = Ts_Bake(_GetData(),
-                                           allTime,
-                                           noExtrapLoops);
-
-        if (bakedData) {
-            result = TsKnotMap(bakedData);
-            delete bakedData;
-
-            return result;
-        }
-    }
-
-    result = GetKnots();
-    return result;
-}
 
 TsKnotMap TsSpline::GetKnotsWithLoopsBaked(
     const GfInterval& timeInterval) const
@@ -838,7 +739,7 @@ bool TsSpline::HasValueBlocks() const
 
 bool TsSpline::HasLoops() const
 {
-    return _HasInnerLoops() || HasExtrapolatingLoops();
+    return HasExtrapolatingLoops();
 }
 
 bool TsSpline::_HasInnerLoops() const

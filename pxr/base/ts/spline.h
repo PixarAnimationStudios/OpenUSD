@@ -705,28 +705,13 @@ public:
     /// \cond INTERNAL
     /// \name Internal inner looping support
     ///
-    /// \deprecated Inner looping has been deprecated and will be removed.
-    ///
-    /// Inner looping has been deprecated. We are still supporting it internally
-    /// until it is actually removed but we don't want to generate warnings for
-    /// internal use because there's nothing the user can do to fix the warning.
-    /// These internal methods give access to the same functionality as the
-    /// public API method but without warnings. They will be removed when inner
-    /// looping is removed.
+    /// Inner looping can no longer be authored, so these always report no
+    /// inner loops. They remain only until the code that calls them is
+    /// removed.
     ///
     /// @{
     TS_API
-    void _SetInnerLoopParams(
-        const Ts_LoopParams &params);
-
-    TS_API
     Ts_LoopParams _GetInnerLoopParams() const;
-
-    TS_API
-    bool _BakeInnerLoops();
-
-    TS_API
-    TsKnotMap _GetKnotsWithInnerLoopsBaked() const;
 
     TS_API
     bool _HasInnerLoops() const;

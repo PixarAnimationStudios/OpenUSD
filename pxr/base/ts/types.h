@@ -244,10 +244,6 @@ public:
     // Used only in looping extrapolation modes to optionally specify a
     // subsection of the spline.
     //
-    // This setting is incompatible with inner looping. Attempts to set
-    // extrapolation with a non-null loopBoundaryTime on a spline with inner
-    // looping, and vice versa, will cause a TF_CODING_ERROR to be issued.
-    //
     // When this has no value, this extrapolation loops the full knot region.
     //
     // When this has a value that is exactly a knot time,

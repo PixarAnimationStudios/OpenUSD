@@ -1012,7 +1012,7 @@ Use the following methods for querying spline configuration.
 | `HasValueBlocks`            | Any segment or extrapolation is a value block. |
 | `HasValueBlockAtTime(time)` | The time falls in a value block.             |
 | `HasExtrapolatingLoops`     | Either extrapolation is a looping mode.      |
-| `HasLoops`                  | `HasExtrapolatingLoops` (or the deprecated inner loops.) |
+| `HasLoops`                  | Same as `HasExtrapolatingLoops`.             |
 | `IsPreExtrapolationValid`, `IsPostExtrapolationValid` | Whether a loop's boundary time is usable. |
 | `IsTimeValued`              | The value type is `GfTimeCode` or `GfDuration`. |
 | `HasRegressiveTangents`     | Some segment would regress (or exceed its interval, in Contain mode). |
