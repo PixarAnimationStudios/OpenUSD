@@ -130,21 +130,37 @@ HdDebugPrintDataSource(
 {
     if (HdContainerDataSourceHandle handle =
             HdContainerDataSource::Cast(dataSource)) {
+        if (options.maxDepth == 0) {
+            s << std::string(level, '\t') << "...\n";
+            return;
+        }
+        HdDebugPrintDataSourceOptions childOpts = options;
+        if (childOpts.maxDepth > 0) {
+            --childOpts.maxDepth;
+        }
         TfTokenVector nameVec(handle->GetNames());
         std::set<TfToken> names(nameVec.begin(), nameVec.end());
         for (TfToken const &name : names) {
             // null children from a container should be treated as not present
             if (HdDataSourceBaseHandle childhandle = handle->Get(name)) {
                 s << std::string(level, '\t') << "[" << name << "]\n";
-                HdDebugPrintDataSource(s, childhandle, level+1, options);
+                HdDebugPrintDataSource(s, childhandle, level+1, childOpts);
             }
         }
     } else if (HdVectorDataSourceHandle handle =
                 HdVectorDataSource::Cast(dataSource)) {
+        if (options.maxDepth == 0) {
+            s << std::string(level, '\t') << "...\n";
+            return;
+        }
+        HdDebugPrintDataSourceOptions childOpts = options;
+        if (childOpts.maxDepth > 0) {
+            --childOpts.maxDepth;
+        }
         size_t nElements = handle->GetNumElements();
         for (size_t i = 0; i < nElements; ++i) {
             s << std::string(level, '\t') << "[" << i << "]\n";
-            HdDebugPrintDataSource(s, handle->GetElement(i), level+1, options);
+            HdDebugPrintDataSource(s, handle->GetElement(i), level+1, childOpts);
         }
     } else if (HdSampledDataSourceHandle handle =
                 HdSampledDataSource::Cast(dataSource)) {

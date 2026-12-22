@@ -155,10 +155,14 @@ struct PrintSceneIndexOptions
     /// across runs and suitable for baseline-comparison tests.
     bool sanitizeForDiff = false;
 
-    /// When true, VtArray-valued sampled data sources print "N values"
-    /// instead of the full array contents. This helps reduce the size of the
-    /// printed output.
+    /// When true, VtArray-valued sampled data sources with more than 10
+    /// elements print "N values" instead of the full array contents.
+    /// VtArray<SdfPath> is always printed in full regardless of size.
     bool suppressArrayValues = false;
+
+    /// Maximum depth of container/vector recursion per prim. -1 (the default)
+    /// means unlimited. See HdDebugPrintDataSourceOptions::maxDepth.
+    int maxDepth = -1;
 };
 
 /// Lexicographically sorts the scene index prims in the subtree rooted at

@@ -22,6 +22,7 @@
 #include "pxr/base/work/loops.h"
 
 #include <sstream>
+#include <iostream>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -205,29 +206,45 @@ PrintSceneIndex(
 
     const HdDebugPrintDataSourceOptions dsOptions {
         options.suppressArrayValues,
-        options.sanitizeForDiff
+        options.sanitizeForDiff,
+        options.maxDepth
     };
 
-    // Query each prim in parallel, rendering it into a per-prim string buffer.
-    std::vector<std::string> primStrings(primPaths.size());
-    WorkParallelForN(primPaths.size(), [&](size_t begin, size_t end) {
-        for (size_t i = begin; i < end; ++i) {
-            HdSceneIndexPrim prim = si->GetPrim(primPaths[i]);
-            if (!prim.dataSource) {
-                continue;
-            }
-            std::ostringstream ss;
-            ss << "<" << primPaths[i] << "> type = " << prim.primType << "\n";
-            HdDebugPrintDataSource(ss, prim.dataSource, /* indent = */1, dsOptions);
-            primStrings[i] = options.sanitizeForDiff
-                ? _SanitizeForDiff(ss.str())
-                : ss.str();
-        }
-    });
+    // Process prims in batches: parallelize prim and data source queries
+    // within each batch, then write and release the formatted output for that
+    // batch before starting the next one.
+    // This bounds peak memory to batchSize strings rather than all prims.
+    static constexpr size_t s_batchSize = 256;
+    const size_t n = primPaths.size();
 
-    // Write results to the output stream in lexicographic order.
-    for (const std::string &s : primStrings) {
-        out << s;
+    std::vector<std::string> batchStrings(s_batchSize);
+
+    for (size_t batchStart = 0; batchStart < n; batchStart += s_batchSize) {
+        const size_t batchEnd = std::min(batchStart + s_batchSize, n);
+        const size_t batchCount = batchEnd - batchStart;
+
+        batchStrings.assign(batchCount, {});
+
+        WorkParallelForN(batchCount, [&](size_t begin, size_t end) {
+            for (size_t i = begin; i < end; ++i) {
+                const SdfPath &primPath = primPaths[batchStart + i];
+                HdSceneIndexPrim prim = si->GetPrim(primPath);
+                if (!prim.dataSource) {
+                    continue;
+                }
+                std::ostringstream ss;
+                ss << "<" << primPath << "> type = " << prim.primType << "\n";
+                HdDebugPrintDataSource(
+                    ss, prim.dataSource, /* indent = */1, dsOptions);
+                batchStrings[i] = options.sanitizeForDiff
+                    ? _SanitizeForDiff(ss.str())
+                    : ss.str();
+            }
+        });
+
+        for (const std::string &s : batchStrings) {
+            out << s;
+        }
     }
 }
 

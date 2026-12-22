@@ -407,6 +407,12 @@ struct HdDebugPrintDataSourceOptions
     /// asset paths have their resolved path replaced with their asset path so
     /// that machine-specific resolutions don't appear in the output.
     bool sanitizeAssetPaths = false;
+
+    /// Maximum depth of container/vector recursion. -1 (the default) means
+    /// unlimited. 0 prints "..." in place of any container or vector contents.
+    /// 1 shows the immediate children of a container but truncates any nested
+    /// containers or vectors within them, and so on.
+    int maxDepth = -1;
 };
 
 /// Print a datasource to a stream, for debugging/testing.
