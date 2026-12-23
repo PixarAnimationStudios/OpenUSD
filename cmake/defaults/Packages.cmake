@@ -307,7 +307,9 @@ if (PXR_ENABLE_MATERIALX_SUPPORT)
 endif()
 
 if(PXR_ENABLE_OSL_SUPPORT)
-    find_package(OSL REQUIRED)
+    # The OSL package config also locates OpenImageIO, which the OSL targets
+    # link transitively, so this works regardless of PXR_BUILD_IMAGING.
+    find_package(OSL REQUIRED CONFIG)
     set(REQUIRES_Imath TRUE)
     add_definitions(-DPXR_OSL_SUPPORT_ENABLED)
 endif()
