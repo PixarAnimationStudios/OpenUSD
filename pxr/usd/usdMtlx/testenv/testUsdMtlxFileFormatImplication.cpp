@@ -53,7 +53,7 @@ TestMtlxCapabilityGraph()
 //----------------------------------------------------------------------------
 // TestFileFormatRegistryQuery
 //
-// Verifies GetFileFormatImpliedCapabilities returns the expected capability
+// Verifies GetTypeImpliedCapabilities returns the expected capability
 // set for UsdMtlxFileFormat, and that unknown types return empty.
 //----------------------------------------------------------------------------
 
@@ -62,7 +62,7 @@ TestFileFormatRegistryQuery()
 {
     // Unknown type returns empty.
     std::set<TfToken> empty =
-        UsdProfileRegistry::GetFileFormatImpliedCapabilities(
+        UsdProfileRegistry::GetTypeImpliedCapabilities(
             TfType::GetUnknownType());
     TF_AXIOM(empty.empty());
 
@@ -71,12 +71,12 @@ TestFileFormatRegistryQuery()
     TF_AXIOM(!fmt.IsUnknown());
 
     std::set<TfToken> caps =
-        UsdProfileRegistry::GetFileFormatImpliedCapabilities(fmt);
+        UsdProfileRegistry::GetTypeImpliedCapabilities(fmt);
     TF_AXIOM(caps.count(TfToken("usd.mtlx.fileformat")));
 
     // Cache: second call returns identical result.
     std::set<TfToken> caps2 =
-        UsdProfileRegistry::GetFileFormatImpliedCapabilities(fmt);
+        UsdProfileRegistry::GetTypeImpliedCapabilities(fmt);
     TF_AXIOM(caps == caps2);
 
     printf("  TestFileFormatRegistryQuery passed\n");

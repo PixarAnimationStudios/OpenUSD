@@ -6,6 +6,7 @@
 //
 #include "pxr/pxr.h"
 #include "pxr/usd/usdProfiles/profileRegistry.h"
+#include "pxr/usd/usd/prim.h"
 #include "pxr/base/tf/pyEnum.h"
 #include "pxr/base/tf/pyResultConversions.h"
 #include "pxr/base/tf/pySingleton.h"
@@ -39,7 +40,8 @@ namespace {
 object
 _CoversCapabilities(const TfToken& perspective,
                     const std::vector<TfToken>& required,
-                    const std::vector<TfToken>& excepted)
+                    const std::vector<TfToken>& excepted,
+                    bool allowExceptions)
 {
     std::set<UsdProfileRegistry::CapabilityResult> results;
     UsdProfileRegistry::QueryStatus status =
@@ -47,6 +49,26 @@ _CoversCapabilities(const TfToken& perspective,
             perspective,
             std::set<TfToken>(required.begin(), required.end()),
             std::set<TfToken>(excepted.begin(), excepted.end()),
+            &results,
+            allowExceptions);
+    list pyResults;
+    for (const auto& r : results) {
+        pyResults.append(r);
+    }
+    return make_tuple(status, pyResults);
+}
+
+// SatisfiesCapabilities has an optional out-param; wrap it to return
+// (QueryStatus, [CapabilityResult, ...]) as a Python tuple.
+object
+_SatisfiesCapabilities(const TfToken& capability,
+                       const std::vector<TfToken>& provided)
+{
+    std::set<UsdProfileRegistry::CapabilityResult> results;
+    UsdProfileRegistry::QueryStatus status =
+        UsdProfileRegistry::SatisfiesCapabilities(
+            capability,
+            std::set<TfToken>(provided.begin(), provided.end()),
             &results);
     list pyResults;
     for (const auto& r : results) {
@@ -89,6 +111,18 @@ _TestLoadFromFile(const std::string& filePath)
     return make_tuple(ok, pyErrors);
 }
 
+// The implication queries take an optional C++ cache, which isn't wrapped.
+std::set<TfToken>
+_GetTypeImpliedCapabilities(const TfType& type)
+{
+    return UsdProfileRegistry::GetTypeImpliedCapabilities(type);
+}
+
+std::set<TfToken>
+_GetPrimImpliedCapabilities(const UsdPrim& prim)
+{
+    return UsdProfileRegistry::GetPrimImpliedCapabilities(prim);
+}
 
 } // anonymous namespace
 
@@ -132,8 +166,12 @@ void wrapUsdProfileRegistry()
 
             .def("CoversCapabilities",        &_CoversCapabilities,
                  (arg("perspective"), arg("required"), arg("excepted")=
-                  std::vector<TfToken>()))
+                  std::vector<TfToken>(), arg("allowExceptions")=false))
             .staticmethod("CoversCapabilities")
+
+            .def("SatisfiesCapabilities",     &_SatisfiesCapabilities,
+                 (arg("capability"), arg("provided")))
+            .staticmethod("SatisfiesCapabilities")
 
             .def("GetAllCapabilities",        &This::GetAllCapabilities,
                  return_value_policy<TfPySequenceToSet>())
@@ -158,17 +196,17 @@ void wrapUsdProfileRegistry()
             .def("GetCapabilityStyles",       &_GetCapabilityStyles)
             .staticmethod("GetCapabilityStyles")
 
-            .def("GetSchemaImpliedCapabilities",
-                 &This::GetSchemaImpliedCapabilities,
-                 (arg("schemaType")),
+            .def("GetTypeImpliedCapabilities",
+                 &_GetTypeImpliedCapabilities,
+                 (arg("type")),
                  return_value_policy<TfPySequenceToSet>())
-            .staticmethod("GetSchemaImpliedCapabilities")
+            .staticmethod("GetTypeImpliedCapabilities")
 
-            .def("GetFileFormatImpliedCapabilities",
-                 &This::GetFileFormatImpliedCapabilities,
-                 (arg("formatType")),
+            .def("GetPrimImpliedCapabilities",
+                 &_GetPrimImpliedCapabilities,
+                 (arg("prim")),
                  return_value_policy<TfPySequenceToSet>())
-            .staticmethod("GetFileFormatImpliedCapabilities")
+            .staticmethod("GetPrimImpliedCapabilities")
 
             .def("_TestClear",                &Usd_ProfilesRegistryTestClear)
             .staticmethod("_TestClear")

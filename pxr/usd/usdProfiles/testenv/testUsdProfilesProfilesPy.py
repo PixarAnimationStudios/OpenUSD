@@ -137,19 +137,90 @@ class TestCoversCapabilities(unittest.TestCase):
         self.assertEqual(status, QS.Deprecated)
         self.assertEqual(results[0].status, QS.Deprecated)
 
+    # profile.25.11 reaches usd.geom.mesh and usd, but not usd.geom.nurbs.
+
     def test_Excepted(self):
-        required = ["usd.geom.mesh", "usd"]
-        excepted = ["usd.geom.mesh"]
+        required = ["usd.geom.nurbs", "usd"]
+        excepted = ["usd.geom.nurbs"]
         status, results = PR.CoversCapabilities("profile.25.11", required, excepted)
         self.assertEqual(status, QS.NoPath)
-        self.assertEqual(_resultStatus(results, "usd.geom.mesh"), QS.Excepted)
+        self.assertEqual(_resultStatus(results, "usd.geom.nurbs"), QS.Excepted)
         self.assertEqual(_resultStatus(results, "usd"), QS.ValidPath)
+
+    def test_ExceptedAllowed(self):
+        required = ["usd.geom.nurbs", "usd"]
+        excepted = ["usd.geom.nurbs"]
+        status, results = PR.CoversCapabilities(
+            "profile.25.11", required, excepted, allowExceptions=True)
+        self.assertEqual(status, QS.Excepted)
+        self.assertEqual(_resultStatus(results, "usd.geom.nurbs"), QS.Excepted)
+        self.assertEqual(_resultStatus(results, "usd"), QS.ValidPath)
+
+    def test_ExceptionOnReachedCapabilityHasNoEffect(self):
+        required = ["usd.geom.mesh", "usd"]
+        excepted = ["usd.geom.mesh"]
+        for allow in (False, True):
+            status, results = PR.CoversCapabilities(
+                "profile.25.11", required, excepted, allowExceptions=allow)
+            self.assertEqual(status, QS.ValidPath)
+            self.assertEqual(_resultStatus(results, "usd.geom.mesh"),
+                             QS.ValidPath)
 
     def test_ExceptedNotInRequired(self):
         required = ["usd.geom.mesh"]
         excepted = ["usd.geom.nurbs"]
         status, _ = PR.CoversCapabilities("profile.25.11", required, excepted)
         self.assertEqual(status, QS.ValidPath)
+
+
+class TestSatisfiesCapabilities(unittest.TestCase):
+    """SatisfiesCapabilities: does a provided set meet a target's needs?"""
+
+    def setUp(self):
+        PR._TestClear()
+        ok, errors = _load("testVersioning.json")
+        self.assertTrue(ok)
+        self.assertEqual(errors, [])
+
+    def test_Satisfied(self):
+        status, results = PR.SatisfiesCapabilities(
+            "usd.physics_v0", ["usd.physics_v0", "usd.geom", "usd"])
+        self.assertEqual(status, QS.ValidPath)
+        self.assertEqual(sorted(r.capability for r in results),
+                         ["usd", "usd.geom", "usd.physics"])
+
+    def test_PredecessorsProvided(self):
+        # Claiming only the original usd.physics provides usd.geom and usd.
+        status, results = PR.SatisfiesCapabilities(
+            "usd.physics_v0", ["usd.physics_v0"])
+        self.assertEqual(status, QS.ValidPath)
+        self.assertEqual(sorted(r.capability for r in results),
+                         ["usd", "usd.geom", "usd.physics"])
+
+    def test_UnversionedProvidedIsLatest(self):
+        # usd.physics means usd.physics_v2, whose deprecated edge provides
+        # the original.
+        status, _ = PR.SatisfiesCapabilities("usd.physics_v0", ["usd.physics"])
+        self.assertEqual(status, QS.ValidPath)
+        # The original doesn't provide usd.physics_v2.
+        status, results = PR.SatisfiesCapabilities(
+            "usd.physics", ["usd.physics_v0"])
+        self.assertEqual(status, QS.NoPath)
+        self.assertEqual(_resultStatus(results, "usd.physics_v2"), QS.NoPath)
+
+    def test_ProfileProvidesNothing(self):
+        ok, errors = _load("testUsageClasses.json")
+        self.assertTrue(ok, errors)
+        status, results = PR.SatisfiesCapabilities(
+            "profile.basic", ["profile.basic"])
+        self.assertEqual(status, QS.NoPath)
+        self.assertEqual(sorted(r.capability for r in results),
+                         ["usd", "usd.hard"])
+
+    def test_UnknownTarget(self):
+        status, results = PR.SatisfiesCapabilities("no.such.cap", ["usd"])
+        self.assertEqual(status, QS.NoPath)
+        self.assertEqual(results, [])
 
 
 class TestDeprecationPerspective(unittest.TestCase):
@@ -201,12 +272,53 @@ class TestIsCompatibleWith(unittest.TestCase):
         self.assertTrue(all(r.status == QS.ValidPath for r in results))
 
     def test_WithExceptions(self):
+        # profile.25.11 doesn't reach usd.geom.nurbs.
+        self.api.SetCapabilityUsage("usd.geom.nurbs", "hard")
+        self.api.SetProfileCompatibleWithExceptions(
+            "profile.25.11", ["usd.geom.nurbs"])
+        status, results = self.api.IsCompatibleWith("profile.25.11")
+        self.assertEqual(status, QS.NoPath)
+        self.assertEqual(_resultStatus(results, "usd.geom.nurbs"), QS.Excepted)
+
+    def test_WithExceptionsAllowed(self):
+        self.api.SetCapabilityUsage("usd.geom.nurbs", "hard")
+        self.api.SetProfileCompatibleWithExceptions(
+            "profile.25.11", ["usd.geom.nurbs"])
+        status, results = self.api.IsCompatibleWith(
+            "profile.25.11", allowExceptions=True)
+        self.assertEqual(status, QS.Excepted)
+        self.assertEqual(_resultStatus(results, "usd.geom.nurbs"), QS.Excepted)
+        self.assertEqual(_resultStatus(results, "usd.geom.mesh"), QS.ValidPath)
+
+    def test_StaleExceptionHasNoEffect(self):
+        # profile.26.08 reaches usd.geom.mesh, so the exception doesn't apply.
         self.api.SetProfileCompatibleWithExceptions(
             "profile.26.08", ["usd.geom.mesh"])
-        status, results = self.api.IsCompatibleWith("profile.26.08")
+        for allow in (False, True):
+            status, results = self.api.IsCompatibleWith(
+                "profile.26.08", allowExceptions=allow)
+            self.assertEqual(status, QS.DeprecationConflict)
+            self.assertEqual(_resultStatus(results, "usd.geom.mesh"),
+                             QS.DeprecationConflict)
+
+    def test_Satisfies(self):
+        # No compatibility entry is needed.
+        status, results = self.api.Satisfies("usd.geom.mesh")
+        self.assertEqual(status, QS.ValidPath)
+        self.assertEqual(sorted(r.capability for r in results),
+                         ["usd", "usd.geom.mesh"])
+        status, results = self.api.Satisfies("usd.geom.nurbs")
         self.assertEqual(status, QS.NoPath)
-        excepted = [r.capability for r in results if r.status == QS.Excepted]
-        self.assertIn("usd.geom.mesh", excepted)
+        self.assertEqual(_resultStatus(results, "usd.geom.nurbs"), QS.NoPath)
+
+    def test_SatisfiesLeafClaim(self):
+        prim = self.stage.DefinePrim("/LeafOnly")
+        api = CA.Apply(prim)
+        api.SetCapabilityUsage("usd.geom.nurbs", "hard")
+        status, results = api.Satisfies("usd.geom.nurbs")
+        self.assertEqual(status, QS.ValidPath)
+        self.assertEqual(sorted(r.capability for r in results),
+                         ["usd", "usd.geom.mesh", "usd.geom.nurbs"])
 
     def test_NoCaps_NoPath(self):
         prim2 = self.stage.DefinePrim("/NoCaps")
@@ -214,6 +326,37 @@ class TestIsCompatibleWith(unittest.TestCase):
         api2.SetProfileCompatible("profile.25.11")
         status, _ = api2.IsCompatibleWith("profile.25.11")
         self.assertEqual(status, QS.NoPath)
+
+
+class TestLaterProfilesAndSupport(unittest.TestCase):
+    """A declaration counts for later profiles; IsSupportedBy needs none."""
+
+    def setUp(self):
+        PR._TestClear()
+        ok, errors = _load("testIsProfile.json")
+        self.assertTrue(ok, errors)
+        self.stage = Usd.Stage.CreateInMemory()
+        self.api = CA.Apply(self.stage.DefinePrim("/Asset"))
+        self.api.SetCapabilityUsage("usd.geom", "hard")
+
+    def test_DeclarationCountsForLaterProfile(self):
+        self.api.SetProfileCompatible("usd.core.26.03")
+        status, _ = self.api.IsCompatibleWith("usd.core.26.11")
+        self.assertEqual(status, QS.DeprecationConflict)
+
+    def test_DeclarationDoesNotCountForEarlierProfile(self):
+        self.api.SetProfileCompatible("usd.core.26.11")
+        status, _ = self.api.IsCompatibleWith("usd.core.26.03")
+        self.assertEqual(status, QS.NoPath)
+
+    def test_IsSupportedBy(self):
+        status, _ = self.api.IsSupportedBy("usd.core.26.03")
+        self.assertEqual(status, QS.ValidPath)
+        self.api.SetCapabilityUsage("usd.future.feature", "hard")
+        status, results = self.api.IsSupportedBy("usd.core.26.03")
+        self.assertEqual(status, QS.NoPath)
+        self.assertEqual(_resultStatus(results, "usd.future.feature"),
+                         QS.NoPath)
 
 
 if __name__ == '__main__':

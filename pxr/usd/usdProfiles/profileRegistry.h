@@ -10,6 +10,8 @@
 /// \file usdProfiles/profileRegistry.h
 
 #include "pxr/usd/usdProfiles/api.h"
+#include "pxr/usd/sdf/declareHandles.h"
+#include "pxr/base/tf/hash.h"
 #include "pxr/base/tf/type.h"
 #include "pxr/base/tf/weakBase.h"
 #include "pxr/base/tf/singleton.h"
@@ -18,12 +20,18 @@
 #include "pxr/base/vt/dictionary.h"
 #include "pxr/base/js/types.h"
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
+
+SDF_DECLARE_HANDLES(SdfLayer);
+class UsdPrim;
 
 /// \class UsdProfileRegistry
 ///
@@ -234,12 +242,21 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     /// For example, requiring \c usd.physics means requiring its latest
     /// registered version.
     ///
-    /// \p excepted is an optional caller-supplied set of capabilities to
-    /// exclude from coverage. A required capability whose chosen version
-    /// appears in \p excepted is reported with status \c Excepted rather than
-    /// its DAG-derived status, and is treated as \c NoPath for the aggregate.
-    /// This allows callers to express "profile X is satisfied under these
-    /// known exclusions" without modifying the registry.
+    /// \p excepted is an optional caller-supplied set of capabilities that
+    /// \p perspective is known not to support. An exception applies only to a
+    /// required capability that \p perspective doesn't reach, including an
+    /// unknown one: it is reported as \c Excepted instead of \c NoPath. A
+    /// required capability that \p perspective reaches keeps its own status,
+    /// even if it's in \p excepted, so a stale exception (for example one
+    /// recorded before the profile gained support) has no effect.
+    ///
+    /// By default an \c Excepted capability is treated as \c NoPath for the
+    /// aggregate: an exception records that a capability is unsupported, it
+    /// does not excuse it. If \p allowExceptions is true, \c Excepted
+    /// capabilities are excused instead, and a query that passes only because
+    /// of them returns \c Excepted. This allows callers to express "profile X
+    /// is satisfied under these known exclusions" without modifying the
+    /// registry.
     ///
     /// The aggregate \c QueryStatus precedence is:
     /// \c NoPath > \c DeprecationConflict > \c Excepted > \c Deprecated > \c ValidPath.
@@ -250,45 +267,156 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
     /// version that was used (which may differ from what was asked for, e.g.
     /// \c usd.physics_v2 for \c usd.physics),
     /// and \c status holds that capability's individual \c QueryStatus.
+    /// \p results is cleared at entry, including on early \c NoPath returns.
+    ///
+    /// Degradation classes are not consulted here; \p required is a capability
+    /// set. Callers that need class-sensitive behavior should construct it
+    /// from \c UsdProfilesClaimsAPI::GetCapabilityUsages().
     ///
     /// Returns \c NoPath (with an empty \p results) if \p perspective is
     /// unknown, or if \p required is empty.
-    /// \sa \ref profile_versioning
+    /// \sa \ref profile_versioning, SatisfiesCapabilities
     USDPROFILES_API static QueryStatus CoversCapabilities(
                                     const TfToken& perspective,
                                     const std::set<TfToken>& required,
                                     const std::set<TfToken>& excepted = {},
+                                    std::set<CapabilityResult>* results = nullptr,
+                                    bool allowExceptions = false);
+
+    /// Return whether the capabilities in \p provided satisfy everything
+    /// \p capability requires, and with what deprecation status.
+    ///
+    /// \p capability is the token of a registered capability, such as
+    /// \c usd.physics, or of a profile, which is a capability declared with
+    /// \c "isProfile": true, such as \c studio.vfx.26.08.
+    ///
+    /// This is the converse of \c CoversCapabilities. \c CoversCapabilities
+    /// asks "does perspective support everything in required?" (a
+    /// consumer-side question: can this runtime handle this asset?).
+    /// \c SatisfiesCapabilities asks "does \p provided include everything
+    /// \p capability depends on?" (a producer-side question: does this asset
+    /// have every prerequisite for this capability or profile?).
+    ///
+    /// A provided capability also provides everything it depends on: its
+    /// transitive predecessors, including those reached through deprecated
+    /// edges. So providing just \c usd.physics, without \c usd.geom or
+    /// \c usd, satisfies \c usd.physics. Claims are usually written this
+    /// way: \c UsdProfilesClaimsAPI::PopulateCapabilityUsages() records the
+    /// capabilities that schemas and file formats imply, not their
+    /// predecessors. \c CoversCapabilities reads claims the same way, since
+    /// reaching a capability means reaching its predecessors.
+    ///
+    /// The requirements of \p capability are its full transitive predecessor
+    /// set (see \c GetTransitivePredecessors), plus \p capability itself,
+    /// leaving out profiles. Profiles are bundles of requirements, not
+    /// something an asset provides: a profile is never a requirement (a
+    /// profile among the predecessors still contributes its own
+    /// predecessors), and a profile in \p provided provides nothing. A
+    /// profile with no predecessors therefore has no requirements, and any
+    /// \p provided set satisfies it with \c ValidPath. Compare
+    /// \c CoversCapabilities, which returns \c NoPath for an empty
+    /// \p required.
+    ///
+    /// The version of \p capability and of each capability in \p provided is
+    /// chosen as described in \ref profile_versioning. An unversioned name in
+    /// \p provided means its latest registered version. For example, with
+    /// \c usd.physics and \c usd.physics_v2 registered, where
+    /// \c usd.physics_v2 has a deprecated edge to \c usd.physics:
+    ///
+    /// \li providing \c usd.physics provides \c usd.physics_v2, and through
+    ///     its deprecated edge the original \c usd.physics too;
+    /// \li providing \c usd.physics_v0 provides only the original, so it
+    ///     doesn't satisfy \c usd.physics, which means
+    ///     \c usd.physics_v2.
+    ///
+    /// If \p results is non-null it is populated with one entry per
+    /// requirement. Provided requirements carry the status of the best path
+    /// from \p capability to them (\c ValidPath, \c Deprecated, or
+    /// \c DeprecationConflict), whether they were provided directly or
+    /// through another provided capability; \p capability itself is reported as
+    /// \c ValidPath. Requirements that aren't provided are reported as
+    /// \c NoPath. \p results is cleared at entry, including on early
+    /// \c NoPath returns.
+    ///
+    /// Degradation classes are not consulted here; \p provided is a
+    /// capability set.
+    ///
+    /// The aggregate follows the same precedence as \c CoversCapabilities:
+    /// \c NoPath > \c DeprecationConflict > \c Deprecated > \c ValidPath.
+    ///
+    /// Returns \c NoPath (with an empty \p results) if \p capability is
+    /// unknown.
+    /// \sa \ref profile_versioning, CoversCapabilities
+    USDPROFILES_API static QueryStatus SatisfiesCapabilities(
+                                    const TfToken& capability,
+                                    const std::set<TfToken>& provided,
                                     std::set<CapabilityResult>* results = nullptr);
 
-    /// Return the union of \c impliesCapabilities declared on \p schemaType
-    /// and all of its ancestor types, as a set of capability tokens.
+    /// A caller-owned cache of \c impliesCapabilities lookups, keyed by
+    /// \c TfType. Pass one to the implication queries below when making many
+    /// calls, such as when traversing a large scene.
+    using TypeCapabilityCache =
+        std::unordered_map<TfType, std::set<TfToken>, TfHash>;
+
+    /// Return the union of \c impliesCapabilities declared on \p type and all
+    /// of its ancestor types, as a set of capability tokens. \p type is
+    /// usually a schema type or an \c SdfFileFormat-derived type; for a file
+    /// format, obtain the \c TfType via \c TfType::Find(*fileFormatPtr) or
+    /// \c TfType::FindByName.
     ///
     /// Implications carry only the capability identity; the application's
     /// usage strength (\c hard / \c soft / \c enhancement) is recorded by
     /// the consumer on its \c UsdProfilesClaimsAPI, not at the schema
     /// declaration site.
     ///
-    /// Returns an empty set if \p schemaType is unknown or no ancestor
-    /// declares any implied capabilities.
+    /// A non-array \c impliesCapabilities value is ignored, and non-string
+    /// entries are skipped. The returned tokens are as declared: they are not
+    /// resolved as described in \ref profile_versioning, and tokens that the
+    /// registry doesn't know are kept.
     ///
-    /// Results are cached on first call per \c TfType.
+    /// Results are always cached per \c TfType in a registry-wide cache, so
+    /// plugin metadata is read once per type. If \p cache is non-null, it is
+    /// checked before the registry-wide cache and filled on misses, which
+    /// avoids taking the registry-wide cache's lock.
+    ///
+    /// Returns an empty set if \p type is unknown or no ancestor declares any
+    /// implied capabilities.
     USDPROFILES_API
     static std::set<TfToken>
-    GetSchemaImpliedCapabilities(const TfType& schemaType);
+    GetTypeImpliedCapabilities(const TfType& type,
+                               TypeCapabilityCache* cache = nullptr);
 
-    /// Return the union of \c impliesCapabilities declared on \p formatType
-    /// and all of its ancestor types, using the same rules as
-    /// \c GetSchemaImpliedCapabilities. Intended for \c SdfFileFormat-derived
-    /// types: obtain the \c TfType via \c TfType::Find(*fileFormatPtr) or
-    /// \c TfType::FindByName.
+    /// A caller-owned cache for \c GetPrimImpliedCapabilities. Share one
+    /// across all the prims of a traversal.
+    struct PrimCapabilityCache {
+        /// Implications per schema or file-format type.
+        TypeCapabilityCache typeCache;
+
+        /// The file-format type of each layer already seen. Layers are held
+        /// by handle, so the cache doesn't keep them open.
+        std::map<SdfLayerHandle, TfType> layerCache;
+    };
+
+    /// Return the capabilities implied by \p prim, as declared with
+    /// \c impliesCapabilities (see \c GetTypeImpliedCapabilities). This is
+    /// the union of the capabilities implied by:
     ///
-    /// Returns an empty set if \p formatType is unknown or no ancestor
-    /// declares any implied capabilities.
+    /// - each API schema applied to \p prim (multiple-apply schemas by their
+    ///   type, without the instance name),
+    /// - the concrete type of \p prim, and
+    /// - the file format of every non-anonymous layer that contributes to
+    ///   \p prim, found by walking its expanded prim index.
     ///
-    /// Results are cached on first call per \c TfType.
+    /// Explicit Capabilities authored on \p prim with \c UsdProfilesClaimsAPI 
+    /// are not included. The returned tokens are not resolved.
+    ///
+    /// If \p cache is non-null, it is checked first and filled on misses.
+    ///
+    /// Returns an empty set if \p prim is invalid.
     USDPROFILES_API
     static std::set<TfToken>
-    GetFileFormatImpliedCapabilities(const TfType& formatType);
+    GetPrimImpliedCapabilities(const UsdPrim& prim,
+                               PrimCapabilityCache* cache = nullptr);
 
     /// Return the set of all capabilities known to the registry.
     USDPROFILES_API static std::set<TfToken> GetAllCapabilities();
@@ -299,6 +427,7 @@ class UsdProfileRegistry : public TfSingleton<UsdProfileRegistry>
 
     /// Extract just the capability tokens from a \c CapabilityResult set,
     /// discarding the per-entry status.
+    USDPROFILES_API
     static std::set<TfToken>
     CapabilityResultsToTokens(const std::set<CapabilityResult>& results) {
         std::set<TfToken> tokens;
@@ -339,7 +468,7 @@ private:
 
     UsdProfileRegistry();
     ~UsdProfileRegistry();
-    
+
     /// Return the single \c UsdProfileRegistry instance.
     static UsdProfileRegistry& GetInstance();
 

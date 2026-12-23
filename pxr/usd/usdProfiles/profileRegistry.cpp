@@ -9,6 +9,13 @@
 #include "pxr/usd/usdProfiles/api.h"
 #include "pxr/usd/usdProfiles/profileRegistry.h"
 #include "pxr/usd/usdProfiles/tokens.h"
+#include "pxr/usd/usd/prim.h"
+#include "pxr/usd/usd/schemaRegistry.h"
+#include "pxr/usd/pcp/layerStack.h"
+#include "pxr/usd/pcp/node.h"
+#include "pxr/usd/pcp/primIndex.h"
+#include "pxr/usd/sdf/fileFormat.h"
+#include "pxr/usd/sdf/layer.h"
 #include "pxr/base/plug/plugin.h"
 #include "pxr/base/plug/registry.h"
 #include "pxr/base/js/json.h"
@@ -559,7 +566,8 @@ UsdProfileRegistry::CoversCapabilities(
     const TfToken& perspective,
     const std::set<TfToken>& required,
     const std::set<TfToken>& excepted,
-    std::set<CapabilityResult>* results)
+    std::set<CapabilityResult>* results,
+    bool allowExceptions)
 {
     if (results) {
         results->clear();
@@ -590,9 +598,11 @@ UsdProfileRegistry::CoversCapabilities(
 
     // Precedence: NoPath > DeprecationConflict > Excepted > Deprecated > ValidPath
     // CycleFound is treated as NoPath in the aggregate.
-    // A single NoPath (or Excepted) makes the aggregate NoPath.
+    // A single NoPath (or Excepted, unless allowExceptions) makes the
+    // aggregate NoPath.
     QueryStatus aggregate = QueryStatus::ValidPath;
     bool anyNoPath = false;
+    bool anyExcepted = false;
 
     for (const TfToken& cap : required) {
         // Resolve each required capability — unversioned names match the
@@ -600,19 +610,27 @@ UsdProfileRegistry::CoversCapabilities(
         TfToken resolvedCap = ResolveCapability(cap);
         const TfToken& reportToken = resolvedCap.IsEmpty() ? cap : resolvedCap;
 
-        QueryStatus s;
-        if (!resolvedCap.IsEmpty()
-                && resolvedExcepted.count(resolvedCap)) {
-            s = QueryStatus::Excepted;
-        } else if (resolvedCap.IsEmpty()) {
-            s = QueryStatus::NoPath;
-        } else {
-            s = instance._capabilityGraph->HasPredecessor(
+        QueryStatus s = resolvedCap.IsEmpty()
+            ? QueryStatus::NoPath
+            : instance._capabilityGraph->HasPredecessor(
                 resolvedPerspective, resolvedCap);
+
+        // An exception records a capability the perspective doesn't support,
+        // so it applies only where there's no path. A capability that is
+        // reached keeps its status, so a stale exception can't make the
+        // query fail.
+        if ((s == QueryStatus::NoPath || s == QueryStatus::CycleFound)
+                && resolvedExcepted.count(reportToken)) {
+            s = QueryStatus::Excepted;
         }
 
         if (results) {
             results->insert({reportToken, s});
+        }
+
+        if (s == QueryStatus::Excepted && allowExceptions) {
+            anyExcepted = true;
+            continue;
         }
 
         if (s == QueryStatus::NoPath || s == QueryStatus::CycleFound
@@ -623,6 +641,103 @@ UsdProfileRegistry::CoversCapabilities(
         }
 
         // Escalate aggregate: DeprecationConflict > Deprecated > ValidPath
+        if (s == QueryStatus::DeprecationConflict) {
+            aggregate = QueryStatus::DeprecationConflict;
+        } else if (s == QueryStatus::Deprecated
+                   && aggregate != QueryStatus::DeprecationConflict) {
+            aggregate = QueryStatus::Deprecated;
+        }
+    }
+
+    if (anyNoPath) {
+        return QueryStatus::NoPath;
+    }
+    if (anyExcepted && aggregate != QueryStatus::DeprecationConflict) {
+        return QueryStatus::Excepted;
+    }
+    return aggregate;
+}
+
+/* static */
+UsdProfileRegistry::QueryStatus
+UsdProfileRegistry::SatisfiesCapabilities(
+    const TfToken& capability,
+    const std::set<TfToken>& provided,
+    std::set<CapabilityResult>* results)
+{
+    if (results) {
+        results->clear();
+    }
+
+    TfToken resolvedCapability = ResolveCapability(capability);
+    if (resolvedCapability.IsEmpty()) {
+        return QueryStatus::NoPath;
+    }
+
+    // Resolved tokens are registered nodes, so query the graph directly
+    // below; the public queries would resolve them again, which would turn
+    // the node for a _v0 request into the latest version.
+    const _CapabilityGraph& graph = *GetInstance()._capabilityGraph;
+
+    // Profiles are bundles of requirements, not something an asset provides,
+    // so a profile is never provided and never a requirement.
+    auto isProfile = [&graph](const TfToken& cap) {
+        auto metadata = graph.GetMetadata(cap);
+        return metadata && metadata->IsProfile();
+    };
+
+    // A provided capability also provides everything it depends on: its
+    // transitive predecessors, through deprecated edges too. A provided
+    // profile provides nothing. Unknown tokens are kept as given; they can't
+    // match a requirement.
+    std::unordered_set<TfToken, TfToken::HashFunctor> resolvedProvided;
+    for (const TfToken& p : provided) {
+        const TfToken resolved = ResolveCapability(p);
+        if (resolved.IsEmpty()) {
+            resolvedProvided.insert(p);
+            continue;
+        }
+        if (isProfile(resolved)
+                || !resolvedProvided.insert(resolved).second) {
+            continue;
+        }
+        for (const CapabilityResult& pred :
+                 graph.GetTransitivePredecessors(resolved)) {
+            resolvedProvided.insert(pred.capability);
+        }
+    }
+
+    // Requirements are every ancestor of the capability, plus the capability
+    // itself, leaving out profiles. A profile among the ancestors still
+    // contributes its own ancestors.
+    std::set<CapabilityResult> required;
+    for (const CapabilityResult& pred :
+             graph.GetTransitivePredecessors(resolvedCapability)) {
+        if (!isProfile(pred.capability)) {
+            required.insert(pred);
+        }
+    }
+    if (!isProfile(resolvedCapability)) {
+        required.insert({resolvedCapability, QueryStatus::ValidPath});
+    }
+
+    // Precedence: NoPath > DeprecationConflict > Deprecated > ValidPath
+    QueryStatus aggregate = QueryStatus::ValidPath;
+    bool anyNoPath = false;
+
+    for (const CapabilityResult& req : required) {
+        QueryStatus s = resolvedProvided.count(req.capability)
+            ? req.status : QueryStatus::NoPath;
+
+        if (results) {
+            results->insert({req.capability, s});
+        }
+
+        if (s == QueryStatus::NoPath || s == QueryStatus::CycleFound) {
+            anyNoPath = true;
+            continue;
+        }
+
         if (s == QueryStatus::DeprecationConflict) {
             aggregate = QueryStatus::DeprecationConflict;
         } else if (s == QueryStatus::Deprecated
@@ -829,16 +944,109 @@ _GetTypeImpliedCapabilities(const TfType& type)
 
 /* static */
 std::set<TfToken>
-UsdProfileRegistry::GetSchemaImpliedCapabilities(const TfType& schemaType)
+UsdProfileRegistry::GetTypeImpliedCapabilities(const TfType& type,
+                                               TypeCapabilityCache* cache)
 {
-    return _GetTypeImpliedCapabilities(schemaType);
+    if (type.IsUnknown()) {
+        return {};
+    }
+
+    // The caller's cache is checked before the registry-wide cache
+    if (cache) {
+        auto it = cache->find(type);
+        if (it != cache->end()) {
+            return it->second;
+        }
+    }
+
+    std::set<TfToken> result = _GetTypeImpliedCapabilities(type);
+
+    if (cache) {
+        cache->emplace(type, result);
+    }
+
+    return result;
 }
 
 /* static */
 std::set<TfToken>
-UsdProfileRegistry::GetFileFormatImpliedCapabilities(const TfType& formatType)
+UsdProfileRegistry::GetPrimImpliedCapabilities(const UsdPrim& prim,
+                                               PrimCapabilityCache* cache)
 {
-    return _GetTypeImpliedCapabilities(formatType);
+    if (!prim) {
+        return {};
+    }
+
+    // The cache is optional. Without one, use a local cache so a layer shared
+    // by several nodes of the prim index is only looked up once.
+    PrimCapabilityCache localCache;
+    if (!cache) {
+        cache = &localCache;
+    }
+
+    std::set<TfToken> implied;
+
+    // Applied API schemas. Multiple-apply schemas imply capabilities by type,
+    // so drop the instance name.
+    for (const TfToken& schemaToken : prim.GetAppliedSchemas()) {
+        const TfToken typeName =
+            UsdSchemaRegistry::GetTypeNameAndInstance(schemaToken).first;
+        const TfType schemaType = UsdSchemaRegistry::GetTypeFromName(typeName);
+        if (schemaType.IsUnknown()) {
+            continue;
+        }
+        std::set<TfToken> schemaCaps =
+            GetTypeImpliedCapabilities(schemaType, &cache->typeCache);
+        implied.insert(schemaCaps.begin(), schemaCaps.end());
+    }
+
+    // The concrete prim type.
+    const TfToken primTypeName = prim.GetTypeName();
+    if (!primTypeName.IsEmpty()) {
+        const TfType primType = UsdSchemaRegistry::GetTypeFromName(primTypeName);
+        if (!primType.IsUnknown()) {
+            std::set<TfToken> typeCaps =
+                GetTypeImpliedCapabilities(primType, &cache->typeCache);
+            implied.insert(typeCaps.begin(), typeCaps.end());
+        }
+    }
+
+    // The file formats of the layers that contribute to the prim. Skip inert
+    // nodes, except relocates, as UsdPrimCompositionQuery does.
+    //
+    // Use the expanded prim index, not the cached GetPrimIndex(). The cached
+    // index culls nodes that hold no specs for the prim, so a prim defined
+    // only locally beneath a reference or payload would lose the referenced
+    // layers' formats. It is also empty for a prototype's root prim. The
+    // expanded index is recomputed on every call, which costs much more than
+    // GetPrimIndex() per prim.
+    const PcpPrimIndex expandedPrimIndex = prim.ComputeExpandedPrimIndex();
+    for (const PcpNodeRef& node : expandedPrimIndex.GetNodeRange()) {
+        if (node.IsInert() && node.GetArcType() != PcpArcTypeRelocate) {
+            continue;
+        }
+        for (const SdfLayerRefPtr& layer : node.GetLayerStack()->GetLayers()) {
+            if (!layer || layer->IsAnonymous()) {
+                continue;
+            }
+            auto [layerIt, inserted] =
+                cache->layerCache.try_emplace(SdfLayerHandle(layer));
+            if (inserted) {
+                if (SdfFileFormatConstPtr fmt = layer->GetFileFormat()) {
+                    layerIt->second = TfType::Find(*fmt);
+                }
+            }
+            const TfType& formatType = layerIt->second;
+            if (formatType.IsUnknown()) {
+                continue;
+            }
+            std::set<TfToken> fmtCaps =
+                GetTypeImpliedCapabilities(formatType, &cache->typeCache);
+            implied.insert(fmtCaps.begin(), fmtCaps.end());
+        }
+    }
+
+    return implied;
 }
 
 /* static */

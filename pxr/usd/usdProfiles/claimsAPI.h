@@ -90,6 +90,16 @@ class SdfAssetPath;
 /// \c UsdProfileRegistry::CoversCapabilities() under the hood, passing the
 /// stored exception set, and returns the aggregate \c QueryStatus.
 /// 
+/// Both strict (adversarial) and accommodative (consumer-policy) readings of
+/// degradation classes are valid. This query implements the strict reading:
+/// every authored capability usage is required, regardless of class
+/// (\c hard, \c soft, or \c enhancement). The classes remain available
+/// through \c GetCapabilityUsage() and \c GetCapabilityUsages() so a consumer
+/// can choose to warn, degrade, or continue; \c Satisfies() and
+/// \c CoversCapabilities() compare capability sets without consulting classes.
+/// The \p results set is cleared at entry, including on early \c NoPath
+/// returns.
+/// 
 /// For bulk access, \c GetProfilesInfo() / \c SetProfilesInfo() expose the
 /// raw \c VtDictionary so callers can read or write the full record at once.
 /// 
@@ -341,15 +351,28 @@ public:
     // Compatibility query
     // ---------------------------------------------------------------------- //
 
-    /// Walks all descendants of the prim this ClaimsAPI is attached to,
-    /// collecting implied capabilities from every applied API schema
-    /// (including capabilities inherited through the schema type hierarchy)
-    /// and from every distinct file format among the stage's used layers.
+    /// Walks the prim this ClaimsAPI is attached to, all of its
+    /// descendants, and the prototypes of any instances among them (each
+    /// prototype once), collecting the capabilities implied by each prim as
+    /// \c UsdProfileRegistry::GetPrimImpliedCapabilities() does: from every
+    /// applied API schema and the prim's type (including capabilities
+    /// inherited through the schema type hierarchy), and from the file
+    /// format of every non-anonymous layer that contributes to the prim's
+    /// expanded prim index.
     ///
-    /// The resulting dictionary preserves any per-capability strength the
-    /// user has already authored on this prim via \c SetCapabilityUsage —
-    /// authored entries are taken verbatim. Capabilities that are implied
-    /// but not yet authored default to \c "hard".
+    /// Each walked prim contributes the classes authored on it with
+    /// \c SetCapabilityUsage, and \c "hard" for each capability it implies
+    /// without authoring a class for it. Each capability gets the strongest
+    /// class any prim contributes (\c hard > \c soft > \c enhancement; an
+    /// unknown class ranks as \c hard). So a class authored on a prim
+    /// overrides only that prim's own implications: to make an implied
+    /// capability \c "soft", author \c "soft" on every prim that implies it.
+    /// A \c "soft" claim on an ancestor doesn't lower a descendant's
+    /// implication. Authored entries that don't correspond to an implied
+    /// capability are kept.
+    ///
+    /// The result doesn't depend on whether \c PopulateCapabilityUsages()
+    /// has already been run on some of the walked prims.
     ///
     /// Returns the merged \c VtDictionary.
     USDPROFILES_API
@@ -362,7 +385,15 @@ public:
     /// applied schemas / used file formats survive the round-trip. Authored
     /// entries that no longer correspond to any implied capability also
     /// survive: callers wanting to prune them must do so explicitly via
-    /// \c SetCapabilityUsages.
+    /// \c SetCapabilityUsages. For the same reason a stored class is never
+    /// lowered: if the prim that made a capability \c "hard" is removed,
+    /// the stored \c "hard" stays until it is changed or cleared.
+    ///
+    /// If this prim is an instance proxy, or a prototype or a prim in one,
+    /// it can't be authored, so nothing is written and a warning is posted;
+    /// the merged dictionary is still returned. Populate the claims on the
+    /// instance prim or one of its ancestors instead. An instance prim itself
+    /// can be populated; that doesn't affect instancing.
     ///
     /// Returns the merged \c VtDictionary that was written.
     USDPROFILES_API
@@ -372,6 +403,14 @@ public:
     /// \p profile, taking into account any exception set stored for that
     /// profile via \c SetProfileCompatibleWithExceptions.
     ///
+    /// The prim must declare compatibility with \p profile, or with a
+    /// profile that \p profile reaches. A newer profile builds on the
+    /// profiles it reaches, so a declaration for \c studio.vfx.26.08 also
+    /// counts for a later profile that lists it as a predecessor. If
+    /// \p profile itself is declared, its own exception set is used;
+    /// otherwise the exception sets of every declared profile it reaches are
+    /// combined.
+    ///
     /// This is a convenience that calls
     /// \c UsdProfileRegistry::CoversCapabilities() with:
     /// - \p profile as the perspective
@@ -380,14 +419,90 @@ public:
     ///   \p excepted
     ///
     /// If \p results is non-null it is populated with per-capability detail,
-    /// following the same contract as \c CoversCapabilities.
+    /// following the same contract as \c CoversCapabilities. It is cleared at
+    /// entry, including on early \c NoPath returns.
     ///
-    /// Returns \c QueryStatus::NoPath if \p profile is not a declared
-    /// compatible profile on this prim, or if no capability usages have been
-    /// recorded.
+    /// Every authored capability usage is treated as required, regardless of
+    /// its degradation class. \c "hard", \c "soft", and \c "enhancement" are
+    /// policy data for the caller: they are available through
+    /// \c GetCapabilityUsage() / \c GetCapabilityUsages(). An accommodative
+    /// consumer can inspect them and choose to warn, degrade, or continue when
+    /// a soft or enhancement capability is missing; this strict query does not
+    /// make that policy choice.
+    ///
+    /// An exception applies only to a capability that \p profile doesn't
+    /// reach; an excepted capability the profile does reach keeps its own
+    /// status. By default a stored exception does not excuse a capability: a
+    /// prim is not compatible with \p profile while it uses anything the
+    /// profile doesn't support. If \p allowExceptions is true, excepted
+    /// capabilities are excused, and a prim that is compatible only because
+    /// of them returns \c QueryStatus::Excepted.
+    ///
+    /// Returns \c QueryStatus::NoPath if neither \p profile nor any profile
+    /// it reaches is declared compatible on this prim, or if no capability
+    /// usages have been recorded.
+    /// \sa IsSupportedBy
     USDPROFILES_API
     UsdProfileRegistry::QueryStatus IsCompatibleWith(
         const TfToken &profile,
+        std::set<UsdProfileRegistry::CapabilityResult> *results = nullptr,
+        bool allowExceptions = false) const;
+
+    /// Returns the \c QueryStatus representing whether \p profile supports
+    /// every capability this prim uses, regardless of what the prim declares.
+    ///
+    /// This is the consumer's question: can a runtime whose profile is
+    /// \p profile handle this prim? Unlike \c IsCompatibleWith, it needs no
+    /// compatibility declaration and uses no stored exceptions. A runtime
+    /// older than the capabilities the prim uses doesn't know them, so it
+    /// gets \c NoPath, with those capabilities reported as \c NoPath in
+    /// \p results.
+    ///
+    /// This is a convenience that calls
+    /// \c UsdProfileRegistry::CoversCapabilities() with \p profile as the
+    /// perspective and the capability tokens from \c GetCapabilityUsages()
+    /// as \p required. If \p results is non-null it is populated with
+    /// per-capability detail; it is cleared at entry.
+    ///
+    /// Returns \c QueryStatus::NoPath if no capability usages have been
+    /// recorded.
+    /// \sa IsCompatibleWith
+    USDPROFILES_API
+    UsdProfileRegistry::QueryStatus IsSupportedBy(
+        const TfToken &profile,
+        std::set<UsdProfileRegistry::CapabilityResult> *results = nullptr)
+        const;
+
+    /// Returns the \c QueryStatus representing whether this prim provides
+    /// every capability that \p capability requires.
+    ///
+    /// \p capability is the token of a registered capability, such as
+    /// \c usd.physics, or of a profile, which is a capability declared with
+    /// \c "isProfile": true, such as \c studio.vfx.26.08.
+    ///
+    /// This is the converse of \c IsCompatibleWith: \c IsCompatibleWith
+    /// asks whether a profile supports everything the prim uses, while
+    /// \c Satisfies asks whether the prim has every prerequisite of
+    /// \p capability. Unlike \c IsCompatibleWith, no compatibility entry
+    /// needs to be authored for \p capability.
+    ///
+    /// This is a convenience that calls
+    /// \c UsdProfileRegistry::SatisfiesCapabilities() with the capability
+    /// tokens from \c GetCapabilityUsages() as \p provided, so the rules
+    /// described there apply: a usage also provides the capabilities it
+    /// depends on, so claiming \c usd.physics provides \c usd.geom and
+    /// \c usd without claiming them; an unversioned usage means its latest
+    /// registered version; and a profile with no requirements is satisfied
+    /// by any prim.
+    ///
+    /// If \p results is non-null it is populated with per-requirement detail;
+    /// missing requirements are reported as \c NoPath. It is cleared at entry.
+    ///
+    /// This compares capability tokens as a set; degradation classes are not
+    /// consulted.
+    USDPROFILES_API
+    UsdProfileRegistry::QueryStatus Satisfies(
+        const TfToken &capability,
         std::set<UsdProfileRegistry::CapabilityResult> *results = nullptr)
         const;
 

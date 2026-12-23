@@ -78,6 +78,16 @@ class "ClaimsAPI"
     \\c UsdProfileRegistry::CoversCapabilities() under the hood, passing the
     stored exception set, and returns the aggregate \\c QueryStatus.
 
+    Both strict (adversarial) and accommodative (consumer-policy) readings of
+    degradation classes are valid. This query implements the strict reading:
+    every authored capability usage is required, regardless of class
+    (\\c hard, \\c soft, or \\c enhancement). The classes remain available
+    through \\c GetCapabilityUsage() and \\c GetCapabilityUsages() so a consumer
+    can choose to warn, degrade, or continue; \\c Satisfies() and
+    \\c CoversCapabilities() compare capability sets without consulting classes.
+    The \\p results set is cleared at entry, including on early \\c NoPath
+    returns.
+
     For bulk access, \\c GetProfilesInfo() / \\c SetProfilesInfo() expose the
     raw \\c VtDictionary so callers can read or write the full record at once.
 

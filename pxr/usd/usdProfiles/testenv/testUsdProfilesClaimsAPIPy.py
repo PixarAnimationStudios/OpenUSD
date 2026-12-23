@@ -197,6 +197,24 @@ class TestProfilesComposition(unittest.TestCase):
         self.assertEqual(list(api.GetProfileExceptions("profile.x")),
                          ["usd.b"])
 
+    def test_WrongTypedNestedValues(self):
+        stage, api = _makeApi()
+        api.SetProfilesInfo({
+            "capabilityUsages": "not-a-dictionary",
+            "profileCompatibility": 7,
+        })
+        self.assertEqual(api.GetCapabilityUsages(), {})
+        self.assertEqual(api.GetCompatibleProfiles(), [])
+        self.assertEqual(api.GetProfileExceptions("profile.a"), [])
+
+    def test_UnknownDegradationClassStored(self):
+        stage, api = _makeApi()
+        api.SetCapabilityUsage("usd.geom.mesh", "bogus")
+        self.assertEqual(api.GetCapabilityUsage("usd.geom.mesh"), "bogus")
+        self.assertEqual(
+            api.GetProfilesInfo()["capabilityUsages"]["usd.geom.mesh"],
+            "bogus")
+
 
 if __name__ == '__main__':
     unittest.main()
