@@ -24,13 +24,12 @@
 #include "pxr/imaging/hd/schemaTypeDefs.h"
 #include "pxr/imaging/hd/tokens.h"
 #include "pxr/imaging/hd/xformSchema.h"
-
 #include "pxr/imaging/hdsi/backPlateSceneIndex.h"
+#include "pxr/imaging/hio/image.h"
+#include "pxr/imaging/hio/types.h"
 #include "pxr/imaging/pxOsd/tokens.h"
-
 #include "pxr/base/plug/plugin.h"
 #include "pxr/base/plug/thisPlugin.h"
-
 PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DEFINE_PRIVATE_TOKENS(
@@ -41,6 +40,7 @@ TF_DEFINE_PRIVATE_TOKENS(
 TF_DEFINE_PRIVATE_TOKENS(_materialNodeNamesTokens,
     (UsdPrimvarReader_float2)
     (UsdUVTexture)
+    (AlphaTexture)
     (DepthTexture)
     (UnlitSurface)
 );
@@ -480,6 +480,39 @@ _BuildConnection(const TfToken outputNodeName, const TfToken upstreamNodeName)
     );
 }
 
+// Returns the UsdUVTexture's alpha channel or an empty token.
+// The channel returned depends on the number of channels in the texture file as
+// according to the UsdUVTexture documentation: 
+// https://openusd.org/release/spec_usdpreviewsurface.html
+TfToken
+_GetAlphaOutputName(const SdfAssetPath &assetPath)
+{
+    std::string path = assetPath.GetResolvedPath();
+    if (path.empty()) {
+        path = assetPath.GetAssetPath();
+    }
+    if (path.empty()) {
+        return TfToken();
+    }
+
+    HioImageSharedPtr const image = HioImage::OpenForReading(
+        path, /*subimage=*/0, /*mip=*/0,
+        HioImage::SourceColorSpace::Auto, /*suppressErrors=*/true);
+    if (!image) {
+        return TfToken();
+    }
+
+    const HioFormat format = image->GetFormat();
+    int channelCount = HioGetComponentCount(format);
+
+    if (channelCount == 1) {
+        return _materialNodeParamsTokens->r;
+    } else if (channelCount == 2 || channelCount == 4){ 
+        return _materialNodeParamsTokens->a;
+    }
+    return TfToken();
+}
+
 HdContainerDataSourceHandle
 _BuildMaterialNetworkDataSource (
     TfToken const &appliedInstanceName,
@@ -505,7 +538,7 @@ _BuildMaterialNetworkDataSource (
             .Build();
 
     /// USD UVTextureNode Params
-    static const TfToken texParamNames[] = { 
+    static const std::vector<TfToken> texParamNames = { 
         _materialNodeParamsTokens->file, 
         _materialNodeParamsTokens->st, 
         _materialNodeParamsTokens->wrapS, 
@@ -520,7 +553,19 @@ _BuildMaterialNetworkDataSource (
             appliedInstanceName,
             HdsiBackPlateSceneIndexTokens->depthImage,
             primDS);
-    HdDataSourceBaseHandle texParams[] = {
+    HdAssetPathDataSource::Handle alphaAssetPathDs =
+        HdSt_BackPlateSceneIndex::_AssetPathDataSource::New(
+            appliedInstanceName,
+            HdsiBackPlateSceneIndexTokens->alphaImage,
+            primDS);
+    // USD UVTextureNode Connections
+    static const std::vector<TfToken> texConnectionNames =
+        {_materialNodeParamsTokens->st};
+    std::vector<HdDataSourceBaseHandle> texConnections = {
+        _BuildConnection(_materialNodeNamesTokens->UsdPrimvarReader_float2, 
+            _materialNodeParamsTokens->result)
+    };
+    std::vector<HdDataSourceBaseHandle> texParams = {
         HdMaterialNodeParameterSchema::Builder()
             .SetValue(assetPathDs)
             .Build(),
@@ -536,33 +581,59 @@ _BuildMaterialNetworkDataSource (
             .SetValue(HdRetainedTypedSampledDataSource<TfToken>::New(
                 _materialNodeParamsTokens->clamp))
             .Build()};
+    std::vector<HdDataSourceBaseHandle> alphaTexParams = {
+        HdMaterialNodeParameterSchema::Builder()
+            .SetValue(alphaAssetPathDs)
+            .Build(),
+        HdMaterialNodeParameterSchema::Builder()
+            .SetValue(HdRetainedTypedSampledDataSource<TfToken>::New(
+                _materialNodeParamsTokens->st))
+            .Build(),
+        HdMaterialNodeParameterSchema::Builder()
+            .SetValue(HdRetainedTypedSampledDataSource<TfToken>::New(
+                _materialNodeParamsTokens->clamp))
+            .Build(),
+        HdMaterialNodeParameterSchema::Builder()
+            .SetValue(HdRetainedTypedSampledDataSource<TfToken>::New(
+                _materialNodeParamsTokens->clamp))
+            .Build()};
 
-    // USD UVTextureNode Connections
-    static const TfToken texConnectionNames[] =
-        {_materialNodeParamsTokens->st};
-    HdDataSourceBaseHandle texConnections[] = {
-        _BuildConnection(_materialNodeNamesTokens->UsdPrimvarReader_float2, 
-            _materialNodeParamsTokens->result)
-    };
-    // USD UVTextureNode 
+    // UsdUvTexture Node for AlphaImage
+    const HdDataSourceBaseHandle alphaTextureNode =
+        HdMaterialNodeSchema::Builder()
+        .SetNodeIdentifier(
+            HdRetainedTypedSampledDataSource<TfToken>::New(
+                _materialNodeNamesTokens->UsdUVTexture))
+        .SetInputConnections(
+            HdRetainedContainerDataSource::New(texConnections.size(), 
+                texConnectionNames.data(), texConnections.data()))
+        .SetParameters(
+            HdRetainedContainerDataSource::New(texParamNames.size(), 
+                texParamNames.data(), alphaTexParams.data()))
+        .Build();
+    // USDUVTextureNode 
     const HdDataSourceBaseHandle textureNode =
         HdMaterialNodeSchema::Builder()
         .SetNodeIdentifier(
             HdRetainedTypedSampledDataSource<TfToken>::New(
                 _materialNodeNamesTokens->UsdUVTexture))
         .SetInputConnections(
-            HdRetainedContainerDataSource::New(
-                1, texConnectionNames, texConnections))
+            HdRetainedContainerDataSource::New(texConnections.size(), 
+                texConnectionNames.data(), texConnections.data()))
         .SetParameters(
-            HdRetainedContainerDataSource::New(4, texParamNames, texParams))
+            HdRetainedContainerDataSource::New(texParamNames.size(),
+                texParamNames.data(), texParams.data()))
         .Build();
+    
+    TfToken alphaChannelName = 
+        _GetAlphaOutputName(alphaAssetPathDs->GetTypedValue(0.0));
 
-    static const TfToken depthParamNames[] = { 
+    static const std::vector<TfToken> depthParamNames = { 
         _materialNodeParamsTokens->file, 
         _materialNodeParamsTokens->st
     };
 
-    HdDataSourceBaseHandle depthParams[] = {
+    std::vector<HdDataSourceBaseHandle> depthParams = {
         HdMaterialNodeParameterSchema::Builder()
             .SetValue(depthAssetPathDs)
             .Build(),
@@ -576,11 +647,11 @@ _BuildMaterialNetworkDataSource (
             HdRetainedTypedSampledDataSource<TfToken>::New(
                 _materialNodeNamesTokens->UsdUVTexture))
         .SetInputConnections(
-            HdRetainedContainerDataSource::New(
-                1, texConnectionNames, texConnections))
+            HdRetainedContainerDataSource::New(texConnections.size(),
+                texConnectionNames.data(), texConnections.data()))
         .SetParameters(
-            HdRetainedContainerDataSource::New(
-                2, depthParamNames, depthParams))
+            HdRetainedContainerDataSource::New(depthParams.size(),
+                depthParamNames.data(), depthParams.data()))
         .Build();
 
     // USD Unlit Surface Connections
@@ -594,20 +665,20 @@ _BuildMaterialNetworkDataSource (
             _materialNodeNamesTokens->UsdUVTexture,
             _materialNodeParamsTokens->rgb)
         };
-    static const HdDataSourceBaseHandle opacityConnection = {
+    const HdDataSourceBaseHandle opacityConnection = {
         _BuildConnection(
-            _materialNodeNamesTokens->UsdUVTexture,
-            _materialNodeParamsTokens->a)
+            _materialNodeNamesTokens->AlphaTexture,
+            alphaChannelName)
     };
-    static const TfToken usdUnlitSurfaceConnectionNames[] = {
+    static const std::vector<TfToken> usdUnlitSurfaceConnectionNames = {
         _materialNodeParamsTokens->backPlateColor,
         _materialNodeParamsTokens->displacement,
         _materialNodeParamsTokens->opacity
     };
-    static const HdDataSourceBaseHandle usdUnlitSurfaceConnections[] = {
+    const std::vector<HdDataSourceBaseHandle> usdUnlitSurfaceConnections = {
         surfaceConnection, depthConnection, opacityConnection
     };
-    static const TfToken usdUnlitSurfaceParamNames[] = {
+    static const std::vector<TfToken> usdUnlitSurfaceParamNames = {
         HdsiBackPlateSceneIndexTokens->offset,
         HdsiBackPlateSceneIndexTokens->slope,
         HdsiBackPlateSceneIndexTokens->power,
@@ -616,7 +687,7 @@ _BuildMaterialNetworkDataSource (
         HdsiBackPlateSceneIndexTokens->depthCameraSpaceOffset,
         _materialNodeParamsTokens->opacity
     };
-    const HdDataSourceBaseHandle usdUnlitSurfaceParams[] = {
+    const std::vector<HdDataSourceBaseHandle> usdUnlitSurfaceParams = {
         HdMaterialNodeParameterSchema::Builder()
             .SetValue(HdSt_BackPlateSceneIndex::_ColorGradingDataSource::New(
                 appliedInstanceName, 
@@ -667,13 +738,14 @@ _BuildMaterialNetworkDataSource (
                     SdfAssetPath(PlugFindPluginResource(PLUG_THIS_PLUGIN, 
                         _materialNodeParamsTokens->glslfxShader))));
     
-    // If the asset source contains opacity then we connect that input to the 
+    // If imageAlpha is valid then we connect that input to the 
     // displayed opacity. If not then we default the opacity to 1 via the 
     // usdUnlitSurfaceParameters.
-    bool assetHasOpacity = 
-        !assetPathDs->GetTypedValue(0.0).GetAssetPath().empty();
-    const int paramNum = assetHasOpacity ? 6 : 7;
-    const int connNum = assetHasOpacity ? 3 : 2;
+    bool assetHasOpacity = !alphaChannelName.IsEmpty();
+    const int paramSize =  usdUnlitSurfaceParams.size();
+    const int connSize = usdUnlitSurfaceConnections.size();
+    const int paramNum = assetHasOpacity ? paramSize - 1 : paramSize;
+    const int connNum = assetHasOpacity ? connSize : connSize-1;
 
     const HdDataSourceBaseHandle unlitSurfaceNode =
         HdMaterialNodeSchema::Builder()
@@ -681,13 +753,13 @@ _BuildMaterialNetworkDataSource (
             .SetParameters(
                 HdRetainedContainerDataSource::New(
                 paramNum,
-                usdUnlitSurfaceParamNames, 
-                usdUnlitSurfaceParams)
+                usdUnlitSurfaceParamNames.data(), 
+                usdUnlitSurfaceParams.data())
             )
             .SetInputConnections(HdRetainedContainerDataSource::New(
                 connNum,
-                usdUnlitSurfaceConnectionNames, 
-                usdUnlitSurfaceConnections))
+                usdUnlitSurfaceConnectionNames.data(), 
+                usdUnlitSurfaceConnections.data()))
             .Build();
     // USD Unlit Surface Nodes
     const HdContainerDataSourceHandle nodesDs = 
@@ -696,6 +768,7 @@ _BuildMaterialNetworkDataSource (
                 primvarReaderNode,
             _materialNodeNamesTokens->UnlitSurface, unlitSurfaceNode,
             _materialNodeNamesTokens->DepthTexture, depthTextureNode,
+            _materialNodeNamesTokens->AlphaTexture, alphaTextureNode,
             _materialNodeNamesTokens->UsdUVTexture, textureNode);
 
     // USD Unlit Surface Terminals

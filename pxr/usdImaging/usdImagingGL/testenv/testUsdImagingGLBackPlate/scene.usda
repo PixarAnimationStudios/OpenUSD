@@ -1,7 +1,7 @@
 #usda 1.0
 (
     defaultPrim = "cam"
-    endTimeCode = 3
+    endTimeCode = 4
     startTimeCode = 0
 )
 
@@ -61,10 +61,16 @@ def Camera "cam" (
         2: (0.2, 1.0, 1.5),
     }
 
-    # Test animated material
+    # Test opacity
     asset backPlate:p4:image.timeSamples = {
         0: @./redRect.png@,
         1: @./blueOval.png@
+    }
+    asset backPlate:p4:alpha:image.timeSamples = {
+        0: @./alphaMapRGBA.png@,
+        1: @./alphaMapRGB.png@,
+        2: @./alphaMapRA.png@,
+        3: @./alphaMapR.png@
     }
     float3 backPlate:p4:translate:tweak = (-10.0,-5.0,-100.0)
 }

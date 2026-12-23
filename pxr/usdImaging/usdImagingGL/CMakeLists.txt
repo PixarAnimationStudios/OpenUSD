@@ -172,11 +172,12 @@ endif()
 # (such as MaterialX, OpenVDB, PTEX).
 #
 pxr_register_test(testUsdImagingGLBackPlate
-    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -offscreen -camera /cam -times 0 1 2 -stage scene.usda -write testUsdImagingGLBackPlate_baseline.png"
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdImagingGLBasicDrawing -lighting -offscreen -camera /cam -times 0 1 2 3 -stage scene.usda -write testUsdImagingGLBackPlate_baseline.png"
     IMAGE_DIFF_COMPARE
         testUsdImagingGLBackPlate_baseline_000.png
         testUsdImagingGLBackPlate_baseline_001.png
         testUsdImagingGLBackPlate_baseline_002.png
+        testUsdImagingGLBackPlate_baseline_003.png
     FAIL 0.02
     FAIL_PERCENT 0.4
     EXPECTED_RETURN_CODE 0
