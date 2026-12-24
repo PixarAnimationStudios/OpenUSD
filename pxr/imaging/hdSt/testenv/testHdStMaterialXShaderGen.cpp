@@ -143,8 +143,24 @@ int main(int argc, char *argv[])
             mtlxFile = mx::FilePath(argv[++i]);
         }
         if (arg == "--textureName") {
-            const std::string textureName(argv[++i]);
-            mxHdInfo.textureNames.push_back(textureName);
+            const std::string textureNameMap(argv[++i]);
+            auto const& npos = textureNameMap.find(":");
+            // Input is of the form <textureName> or <textureName:UDIM> to 
+            // indicate a UDIM texture. When UDIM is present we use the dummy
+            // filename 'test.<UDIM>.png' otherwise we use 'test.png'. 
+            std::string textureName;
+            std::string filename = "test.png";
+            if (npos != std::string::npos) {
+                textureName = textureNameMap.substr(0, npos);
+                const std::string udim = textureNameMap.substr(npos + 1);
+                if (udim == "UDIM") {
+                    filename = "test.<UDIM>.png";
+                }
+            }
+            else {
+                textureName = textureNameMap;
+            }
+            mxHdInfo.textureNames[textureName] = filename;
         }
         if (arg == "--primvarMap") {
             const std::string primvarMap(argv[++i]);

@@ -353,7 +353,8 @@ class UsdImagingPiPrototypePropagatingSceneIndex final
 public:
     USDIMAGING_API
     static UsdImagingPiPrototypePropagatingSceneIndexRefPtr New(
-        HdSceneIndexBaseRefPtr const &inputSceneIndex);
+        const HdSceneIndexBaseRefPtr &inputSceneIndex,
+        const TfTokenVector &instancerDataSourceNames);
 
     USDIMAGING_API
     ~UsdImagingPiPrototypePropagatingSceneIndex() override;
@@ -372,7 +373,8 @@ public:
 
 private:
     UsdImagingPiPrototypePropagatingSceneIndex(
-        const HdSceneIndexBaseRefPtr &inputSceneIndex);
+        const HdSceneIndexBaseRefPtr &inputSceneIndex, 
+        const TfTokenVector &instancerDataSourceNames);
 
     friend class _MergingSceneIndexObserver;
     class _MergingSceneIndexObserver : public HdSceneIndexObserver

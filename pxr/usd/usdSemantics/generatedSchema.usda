@@ -5,14 +5,15 @@
 
 class "SemanticsLabelsAPI" (
     customData = {
-        string userDocBrief = """Application of labels for a prim for a taxonomy specified by the
-    schema's instance name."""
+        string userDocBrief = """Adds semantic labels to a prim for a named
+taxonomy, enabling tools to select and filter by meaning rather than by path."""
     }
 )
 {
     token[] semantics:labels:__INSTANCE_NAME__ = [] (
         customData = {
-            string userDocBrief = "Array of labels specified directly at this prim."
+            string userDocBrief = """Specifies the labels authored directly on
+this prim for this instance's taxonomy."""
         }
     )
 }

@@ -129,6 +129,11 @@ void Tf_PyFabricateTraceEvent(TfPyTraceInfo const &info)
         _InvokeTraceFns(info);
 }
 
+bool Tf_PyIsTraceFnInstalled()
+{
+    return _traceFnInstalled;
+}
+
 TfPyTraceFnId TfPyRegisterTraceFn(TfPyTraceFn const &f)
 {
     tbb::spin_mutex::scoped_lock lock(_traceFnMutex);

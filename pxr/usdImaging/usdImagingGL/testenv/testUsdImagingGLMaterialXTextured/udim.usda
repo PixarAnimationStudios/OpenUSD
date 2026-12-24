@@ -1,0 +1,76 @@
+#usda 1.0
+(
+    defaultPrim = "udims"
+    doc = "A quad with UDIMS."
+    upAxis = "Y"
+)
+
+def Xform "World" (
+)
+{
+    def Scope "Geometry" (
+        apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </World/Materials/UdimMaterial>
+
+        def Mesh "udims"
+        {
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+                interpolation = "vertex"
+            )
+            uniform token orientation = "leftHanded"
+            point3f[] points = [(1, -1, 0), (-1, -1, 0), (-1, 1, 0), (1, 1, 0)] (
+                interpolation = "vertex"
+            )
+            texCoord2f[] primvars:st = [(2, 0), (0, 0), (0, 2), (2, 2)] (
+                interpolation = "vertex"
+            )
+            int[] primvars:st:indices = None
+            uniform token subdivisionScheme = "none"
+        }
+    }
+
+    def Scope "Materials"
+    {
+        def Material "UdimMaterial"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/UdimMaterial/surface.outputs:out>
+
+            def Shader "surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Materials/UdimMaterial/image.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./mtlxFiles/udims.<UDIM>.png@
+                float2 inputs:texcoord.connect = </World/Materials/UdimMaterial/uv.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "uv"
+            {
+                uniform token info:id = "ND_texcoord_vector2"
+                float2 outputs:out
+            }
+        }
+    }
+}
+
+def Xform "lights" 
+{
+    def DomeLight "DomeLight"
+    {
+        asset inputs:texture:file = @./lightGray.png@
+        float inputs:intensity = 2.5
+        float xformOp:rotateX:Zup = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateX:Zup"]
+    }
+}

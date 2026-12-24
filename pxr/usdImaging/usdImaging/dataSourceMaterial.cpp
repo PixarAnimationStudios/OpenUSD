@@ -339,7 +339,9 @@ public:
                  input.GetValueProducingAttributes()) {
                 UsdShadeAttributeType attrType =
                     UsdShadeUtils::GetType(attr.GetName());
-                if (attrType == UsdShadeAttributeType::Output) {
+                // Connections to inactive nodes are dropped.
+                if (attrType == UsdShadeAttributeType::Output &&
+                    attr.GetPrim().IsActive()) {
                     // Found at least one connection on this input
                     result.push_back(input.GetBaseName());
                     // Proceed to next input
@@ -368,6 +370,12 @@ public:
         elements.reserve(attrs.size());
 
         for (const UsdAttribute &attr : attrs) {
+            // Inactive nodes are not part of the network, so neither are
+            // connections to them.
+            if (!attr.GetPrim().IsActive()) {
+                continue;
+            }
+
             const TfToken outputPath(
                 _RelativePath(_materialPrefix, attr.GetPrim().GetPath())
                 .GetToken());
@@ -382,6 +390,10 @@ public:
                         HdRetainedTypedSampledDataSource<TfToken>::New(
                             outputName))
                     .Build());
+        }
+
+        if (elements.empty()) {
+            return nullptr;
         }
 
         return HdRetainedSmallVectorDataSource::New(
@@ -704,6 +716,12 @@ _WalkGraph(
         return;
     }
 
+    // Inactive nodes are excluded from the network and are not walked
+    // through to reach their upstream nodes.
+    if (!shadeNode.GetPrim().IsActive()) {
+        return;
+    }
+
     // Check if path is incorrect
     SdfPath const nodePath = shadeNode.GetPath();
     if (nodePath == SdfPath::EmptyPath()) {
@@ -926,6 +944,12 @@ _BuildMaterial(
 
             const UsdShadeConnectableAPI upstreamShader = _ComputeOutputSource(
                 UsdShadeMaterial(usdMat), outputName, {renderContext}, sourceInfo);
+
+            // Skip terminals connected to an inactive node.
+            const UsdPrim upstreamPrim = upstreamShader.GetPrim();
+            if (upstreamPrim && !upstreamPrim.IsActive()) {
+                continue;
+            }
 
             const HdDataSourceLocator nodesLocatorPrefix =
                 locatorPrefix.IsEmpty()

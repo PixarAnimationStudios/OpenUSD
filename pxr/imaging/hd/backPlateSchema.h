@@ -50,7 +50,7 @@ PXR_NAMESPACE_OPEN_SCOPE
     (plateVisibility) \
     (all) \
     (solo) \
-    (none) \
+    (mute) \
 
 TF_DECLARE_PUBLIC_TOKENS(HdBackPlateSchemaTokens, HD_API,
     HD_BACK_PLATE_SCHEMA_TOKENS);
@@ -245,7 +245,7 @@ public:
     /// calls:
     /// - HdBackPlateSchemaTokens->all
     /// - HdBackPlateSchemaTokens->solo
-    /// - HdBackPlateSchemaTokens->none
+    /// - HdBackPlateSchemaTokens->mute
     HD_API
     static HdTokenDataSourceHandle BuildPlateVisibilityDataSource(
         const TfToken &plateVisibility);

@@ -36,7 +36,8 @@ class SdfAssetPath;
 ///
 /// Base class for volume field primitives.
 ///
-class UsdVolVolumeFieldBase : public UsdGeomXformable
+class USDVOL_API_TYPE UsdVolVolumeFieldBase
+    : public UsdGeomXformable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

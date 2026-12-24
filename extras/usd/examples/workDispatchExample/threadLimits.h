@@ -7,45 +7,34 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_THREAD_LIMITS_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_THREAD_LIMITS_H
 
-#include <thread>
+#include "workDispatchExample/api.h"
 
-static int _threadLimit = 0;
-
-inline int GetThreadLimit(){
-    return _threadLimit;
-}
+/// libdispatch Thread Limit Implementations
+///
+/// libdispatch manages its own thread pool and does not let clients limit its
+/// size, so this implementation does not support granular thread limits: the
+/// limit is either 1, meaning single-threaded, or the physical concurrency
+/// limit.
 
 /// Implements WorkGetPhysicalConcurrencyLimit
-inline unsigned
-WorkImpl_GetPhysicalConcurrencyLimit()
-{
-    return std::thread::hardware_concurrency();
-}
+WORK_DISPATCH_EXAMPLE_API
+unsigned
+WorkImpl_GetPhysicalConcurrencyLimit();
 
 /// Helps implement Work_InitializeThreading
-inline void 
-WorkImpl_InitializeThreading(unsigned threadLimit)
-{
-    return;
-}
+WORK_DISPATCH_EXAMPLE_API
+void
+WorkImpl_InitializeThreading(unsigned threadLimit);
 
 /// Implements WorkSetConcurrencyLimit
-inline void
-WorkImpl_SetConcurrencyLimit(unsigned threadLimit)
-{
-    unsigned numCores = std::thread::hardware_concurrency();
-    if (threadLimit != 1) {
-        _threadLimit = numCores;
-    } else {
-        _threadLimit = 1;
-    }
-}
+WORK_DISPATCH_EXAMPLE_API
+void
+WorkImpl_SetConcurrencyLimit(unsigned threadLimit);
 
-// Return the concurrency limit.
-inline int WorkImpl_GetConcurrencyLimit()
-{
-    return _threadLimit;
-}
+/// Implements WorkGetConcurrencyLimit
+WORK_DISPATCH_EXAMPLE_API
+unsigned
+WorkImpl_GetConcurrencyLimit();
 
 /// Implements WorkSupportsGranularThreadLimits
 inline bool
@@ -54,4 +43,4 @@ WorkImpl_SupportsGranularThreadLimits()
     return false;
 }
 
-#endif
+#endif // PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_THREAD_LIMITS_H

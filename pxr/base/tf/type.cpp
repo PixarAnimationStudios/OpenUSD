@@ -755,10 +755,11 @@ TfType::IsA(TfType queryType) const
     if (queryType.IsUnknown()) {
         // If queryType is unknown, it almost always means a previous
         // type lookup failed, and went unchecked.
-        TF_RUNTIME_ERROR("IsA() was given an Unknown base type.  "
+        TF_RUNTIME_ERROR("IsA() was given an Unknown base type for type '%s'.  "
                          "This probably means the attempt to look up the "
                          "base type failed.  (Note: to explicitly check if a "
-                         "type is unknown, use IsUnknown() instead.)");
+                         "type is unknown, use IsUnknown() instead.)",
+                         GetTypeName().c_str());
         return false;
     }
     if (IsUnknown()) {

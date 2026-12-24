@@ -144,19 +144,34 @@ private:
         TfSpan<const ExecValueKey> valueKeys,
         const std::vector<const EfLeafNode*> &leafNodes);
 
-    // Turns invalid leaf nodes into a set of requested - and not previously
-    // invalidated - indices.
-    // 
+    // Turns invalid leaf nodes into a set of request indices.
+    //
+    // Leaf nodes not relevant to this request are ignored. Indices that have
+    // were previously invalidated are ignored.
+
     void _InvalidateLeafOutputs(
         bool isNewlyInvalidInterval,
         TfSpan<const VdfNode *const> leafNodes,
         ExecRequestIndexSet *invalidIndices);
 
+    void _InvalidateLeafOutputs(
+        bool isNewlyInvalidInterval,
+        TfSpan<const VdfId> leafNodeIds,
+        ExecRequestIndexSet *invalidIndices);
+
+    void _InvalidateLeafOutput(
+        bool isNewlyInvalidInterval,
+        VdfId leafNodeId,
+        ExecRequestIndexSet *invalidIndices);
+
     // Resets the schedule if any there are any topological network edits to 
     // leaf nodes that are referenced in this request. 
-    //
+
     void _InvalidateScheduleForLeafNodes(
         TfSpan<const VdfNode *const> disconnectedLeafNodes);
+
+    void _InvalidateScheduleForLeafNodes(
+        TfSpan<const VdfId> leafNodeIds);
 
 private:
     // The system that issued this request.

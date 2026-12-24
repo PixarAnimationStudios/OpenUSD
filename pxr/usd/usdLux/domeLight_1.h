@@ -80,7 +80,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdLuxTokens->rightHanded
 /// as the value.
 ///
-class UsdLuxDomeLight_1 : public UsdLuxNonboundableLightBase
+class USDLUX_API_TYPE UsdLuxDomeLight_1
+    : public UsdLuxNonboundableLightBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

@@ -1,0 +1,26 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "cycle.a": {
+                            "predecessors": ["usd", "cycle.b"],
+                            "name": "Cycle A"
+                        },
+                        "cycle.b": {
+                            "predecessors": ["cycle.a"],
+                            "name": "Cycle B"
+                        }
+                    }
+                }
+            },
+            "Name": "TestCycleIsolated",
+            "Type": "resource"
+        }
+    ]
+}

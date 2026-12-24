@@ -10,7 +10,7 @@
 #include "pxr/usd/usd/property.h"
 
 #include "pxr/base/tf/pyResultConversions.h"
-#include "pxr/base/tf/pyContainerConversions.h"
+#include "pxr/base/tf/pySpan.h"
 
 #include "pxr/external/boost/python/class.hpp"
 #include "pxr/external/boost/python/enum.hpp"
@@ -41,9 +41,21 @@ void wrapUsdNamespaceEditor()
         .def(init<const UsdStagePtr &>())
         .def(init<const UsdStagePtr &, const This::EditOptions &>())
 
-        .def("AddDependentStage", &This::AddDependentStage)
-        .def("RemoveDependentStage", &This::RemoveDependentStage)
-        .def("SetDependentStages", &This::SetDependentStages)
+        // These take UsdStagePtr rather than UsdStageRefPtr so that passing a stage
+        // from python does not transfer its ownership to the editor.
+        .def("AddDependentStage",
+             +[](This &self, const UsdStagePtr &stage) {
+                 self.AddDependentStage(stage);
+             })
+        .def("RemoveDependentStage",
+             +[](This &self, const UsdStagePtr &stage) {
+                 self.RemoveDependentStage(stage);
+             })
+        .def("SetDependentStages",
+             +[](This &self, const TfSpan<const UsdStagePtr> &stages) {
+                 self.SetDependentStages(
+                     UsdStageRefPtrVector(stages.begin(), stages.end()));
+             })
 
         .def("DeletePrimAtPath", &This::DeletePrimAtPath)
         .def("MovePrimAtPath", &This::MovePrimAtPath)

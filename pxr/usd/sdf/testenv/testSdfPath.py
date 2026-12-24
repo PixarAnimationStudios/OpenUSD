@@ -5,7 +5,6 @@
 # Licensed under the terms set forth in the LICENSE.txt file available at
 # https://openusd.org/license.
 
-from __future__ import print_function
 
 import sys, unittest
 from pxr import Sdf, Tf
@@ -1055,7 +1054,57 @@ class TestSdfPath(unittest.TestCase):
              Sdf.Path("..")])
 
         print('\tPassed')
-        
+
+    def test_GetAncestor(self):
+        print("Test GetAncestor")
+
+        paths = [
+            "/", "/foo", "/foo/bar", "/foo/bar.prop", "/foo{v=s}",
+            "/foo{v=s}bar", "/foo{v=s}bar.prop", "/foo/bar.rel[/targ]",
+            "/foo/bar.rel[/targ].attr", "/foo/bar.attr.mapper[/targ]",
+            "/foo/bar.attr.mapper[/targ].arg", "/foo/bar.attr.expression",
+            ".", "foo", "foo/bar", "foo/bar.prop", "foo/bar.rel[/targ].attr",
+            "..", "../..", "../bar", "../../bar.prop",
+            "../bar.rel[/targ].attr", ".prop",
+        ]
+        for pathStr in paths:
+            path = Sdf.Path(pathStr)
+            count = path.pathElementCount
+            root = (Sdf.Path.absoluteRootPath if path.IsAbsolutePath()
+                    else Sdf.Path.reflexiveRelativePath)
+            # Within the path's elements, match the ancestors range.  The range
+            # can also hold a root: '/' and '.' yield themselves, and '.prop'
+            # yields '.'.
+            ancestors = list(path.GetAncestorsRange())
+            self.assertGreaterEqual(len(ancestors), count, pathStr)
+            for n in range(count):
+                self.assertEqual(path.GetAncestor(n), ancestors[n],
+                                 (pathStr, n))
+            self.assertEqual(path.GetAncestor(0), path)
+            self.assertEqual(path.GetAncestor(count), root, pathStr)
+            self.assertEqual(path.GetAncestor(count + 1), Sdf.Path(), pathStr)
+            self.assertEqual(path.GetAncestor(count + 100), Sdf.Path(),
+                             pathStr)
+            # Absolute paths have no '..' elements, so this matches repeated
+            # GetParentPath().
+            if path.IsAbsolutePath():
+                parent = path
+                for n in range(count + 1):
+                    self.assertEqual(path.GetAncestor(n), parent, (pathStr, n))
+                    parent = parent.GetParentPath()
+
+        # Relative paths differ from repeated GetParentPath() at '..'.
+        self.assertEqual(Sdf.Path("../a").GetAncestor(2),
+                         Sdf.Path.reflexiveRelativePath)
+        self.assertEqual(
+            Sdf.Path("../a").GetParentPath().GetParentPath(), Sdf.Path("../.."))
+
+        # The empty path has no ancestors other than itself.
+        self.assertEqual(Sdf.Path().GetAncestor(0), Sdf.Path())
+        self.assertEqual(Sdf.Path().GetAncestor(1), Sdf.Path())
+
+        print('\tPassed')
+
 
 if __name__ == "__main__":
     unittest.main()

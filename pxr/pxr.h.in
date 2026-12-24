@@ -9,11 +9,46 @@
 
 /// \file pxr/pxr.h
 
-#define PXR_MAJOR_VERSION @PXR_MAJOR_VERSION@
-#define PXR_MINOR_VERSION @PXR_MINOR_VERSION@
-#define PXR_PATCH_VERSION @PXR_PATCH_VERSION@
+/// \name Versioning
+///
+/// @{
 
+/// Year component of version, specified using two-digit values.
+#define PXR_VERSION_YEAR @PXR_VERSION_YEAR@
+
+/// Month component of version.
+#define PXR_VERSION_MONTH @PXR_VERSION_MONTH@
+
+/// Patch component of version.
+#define PXR_VERSION_PATCH @PXR_VERSION_PATCH@
+
+/// OpenUSD version number. This value contains the year and month components
+/// of the version encoded as a two-digit year and a two-digit month, like 2702
+/// for version 27.02. Use PXR_VERSION_FULL if the patch number is required.
 #define PXR_VERSION @PXR_VERSION@
+
+/// Full OpenUSD version number. This value contains the year, month, and patch
+/// components of the version encoded as a two-digit year, two-digit month, and
+/// a three-digit patch number, like 2702001 for version 27.02.1.
+#define PXR_VERSION_FULL @PXR_VERSION_FULL@
+
+/// @}
+
+/// \name Versioning (deprecated)
+///
+/// \deprecated
+/// @{
+
+/// \deprecated 
+#define PXR_MAJOR_VERSION 0
+
+/// \deprecated 
+#define PXR_MINOR_VERSION @PXR_VERSION_YEAR@
+
+/// \deprecated 
+#define PXR_PATCH_VERSION @PXR_VERSION_MONTH@
+
+/// @}
 
 #define PXR_USE_NAMESPACES @PXR_USE_NAMESPACES@
 

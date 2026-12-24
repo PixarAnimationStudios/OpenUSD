@@ -576,8 +576,8 @@ UsdComputePathExpressionFromCollectionMembershipQueryRuleMap(
             addUnion(
                 rule == Exclude ? explicitExcludes : explicitIncludes, path);
         }
-        // Other rules for prim-like paths are handled by the shift/reduce
-        // builder.
+        // Other rules for prim-like paths are handled by the chain builder
+        // below.
         else {
             TF_AXIOM(path.IsAbsoluteRootOrPrimPath());
             entries.emplace_back(path, rule);
@@ -585,121 +585,85 @@ UsdComputePathExpressionFromCollectionMembershipQueryRuleMap(
     }
     std::sort(entries.begin(), entries.end());
 
-    // Build the expression shift-reduce style, merging the most descendant
-    // expressions into ancestral expressions.
-    
-    // Each stack entry contains the path for this rule as 'self', its
-    // accumulated subexpression thus far (incorporating descendant rules), and
-    // finally the rule for this path.
-    struct StackEntry {
-        StackEntry(SdfPath const &self_, Rule rule_)
-            : StackEntry(SdfPath(self_), rule_) {}
-        StackEntry(SdfPath &&self_, Rule rule_)
-            : self(std::move(self_)), rule(rule_) {
-            // Note that this cannot be a property path.  Those are handled in
-            // explicitIncludes/Excludes.
-            TF_AXIOM(self.IsAbsoluteRootOrPrimPath());
-
-            // If this is an exclude of the absolute root path, our expression
-            // is just Nothing.
-            if (self.IsAbsoluteRootPath() && rule == Exclude) {
-                return;
-            }
-            // Otherwise build the initial expression for this path's rule,
-            // starting with the path itself.
-            Expr::PathPattern pattern(self);
-            pattern.AppendChild({}); // tack on '//'
-            expr = Expr::MakeAtom(std::move(pattern));
-            // If the rule is ExpandPrims (not properties) subtract properties.
-            if (rule == ExpandPrims) {
-                static Expr const &allPropsExpr = *(new Expr("//*.*"));
-                expr = Expr::MakeOp(Expr::Difference,
-                                    std::move(expr), Expr{allPropsExpr});
-            }
-            // Finally, to get correct precedence, we insert a weaker reference
-            // '%_' on the left hand side joined with the operator for our rule.
-            // So for an include it's like '%_ /self//' and for an exclude it's
-            // like '%_ - /self//'.  The parent will compose this expression
-            // over its own as the weaker reference to insert in the correct
-            // spot.  But if this rule is for the absolute root, we do not
-            // include a weaker reference since it's the final rule.
-            if (!self.IsAbsoluteRootPath()) {
-                expr = Expr::MakeOp(
-                    rule == Exclude ? Expr::Difference : Expr::Union,
-                    Expr::WeakerRef(), std::move(expr));
-            }
+    // Build the hierarchical part as a single left-deep chain of the form 'base
+    // op_1 term_1 op_2 term_2 ...', where each term is '/path//' (or '/path// -
+    // //*.*' for ExpandPrims), each op is '+' for an include or '-' for an
+    // exclude, and 'base' is the term for '/', or Nothing if '/' is excluded.
+    // In a left-deep chain later terms take precedence over earlier ones.  The
+    // terms appear in lexicographic path order, so each term follows the terms
+    // of its ancestors, and only sibling subtrees, which are disjoint, appear
+    // in arbitrary relative order.  So the deepest rule wins, matching the rule
+    // map.
+    //
+    // MakeOp() reuses the chain's storage and appends each term, so building
+    // the chain takes time linear in the number of terms.
+    auto makeTerm = [](SdfPath const &path, Rule rule) {
+        Expr::PathPattern pattern(path);
+        pattern.AppendChild({}); // tack on '//'
+        Expr term = Expr::MakeAtom(std::move(pattern));
+        // If the rule is ExpandPrims (not properties) subtract properties.
+        if (rule == ExpandPrims) {
+            static Expr const &allPropsExpr = *(new Expr("//*.*"));
+            term = Expr::MakeOp(Expr::Difference,
+                                std::move(term), Expr{allPropsExpr});
         }
-        SdfPath self;
-        Expr expr;
-        Rule rule;
+        return term;
     };
-    std::vector<StackEntry> stack;
 
-    // Helper function to reduce the stack top (back()) into the next
-    // (ancestral) stack entry by merging its accumulated expression into the
-    // ancestor, reducing the stack size by one. If the stack is not empty,
-    // return the empty expression.  If the stack has only one element, return
-    // the final expression and leave the stack empty.
-    auto reduce = [](std::vector<StackEntry> &stack) {
-        Expr topExpr = std::move(stack.back().expr);
-        stack.pop_back();
-        // If the stack is empty, return the final expression.
-        if (stack.empty()) {
-            return topExpr;
-        }
-        // Otherwise combine into the next entry by composing the oldTop's
-        // expression over the newTop's -- replacing the oldTop's weaker
-        // reference '%_' with the newTop's expression.
-        StackEntry &newTop = stack.back();
-        newTop.expr = topExpr.ComposeOver(newTop.expr);
-        // Return empty since the expression is not yet complete.
-        topExpr = {};
-        return topExpr;
-    };
-    
-    // For uniformity we want the stack top to always be '/'.  If the first
-    // entry in 'entries' is not '/', it means that '/' is implicitly excluded,
-    // so in that case we push an exclude of '/' manually.  Otherwise the loop
-    // over entries below will push the '/' on its first iteration.  If entries
-    // is empty here, it means that all paths were explicit and there are no
-    // other rules.
-    if (!entries.empty() && !entries.front().first.IsAbsoluteRootPath()) {
-        stack.emplace_back(SdfPath::AbsoluteRootPath(), Exclude);
-    }
-
-    // Process each entry in lexicographical order, which ensures we process
-    // ancestors prior to descendants.
-    for (Entry &curEntry: entries) {
-        // Reduce the stack until we find an ancestor of 'curEntry'.  Note that
-        // this loop will never reduce stack to empty() -- it is only possibly
-        // empty the first time through.
-        while (!stack.empty() && !curEntry.first.HasPrefix(stack.back().self)) {
-            reduce(stack);
-        }
-        // Push/shift this new descendant, unless it is redundant.  The rule map
-        // computation sometimes produces redundant entries, like
-        // excludes=[/foo, /foo/bar].  So skip this entry if it is subsumed by
-        // the stack top.  This is true when top=exclude and cur=exclude, or
-        // when top=expandPrims and cur=expandPrims, or when
-        // top=expandPrimsAndProps and cur!=exclude.
-        if (!stack.empty()) {
-            Rule topRule = stack.back().rule, curRule = curEntry.second;
-            if ((topRule == Exclude && curRule == Exclude) ||
-                (topRule == ExpandPrims && curRule == ExpandPrims) ||
-                (topRule == ExpandPrimsAndProps && curRule != Exclude)) {
-                // This entry is redundant with the stack top, so skip it.  Any
-                // descendant entries of this curEntry will still be processed.
-                continue;
-            }
-        }
-        // Push new descendant.
-        stack.emplace_back(std::move(curEntry.first), curEntry.second);
-    }
-    
-    // Reduce the remainder of the stack to complete building the expression.
+    // The stack holds the chain of ancestor entries that contributed terms,
+    // used to detect redundant entries.  Its bottom is always the entry for
+    // '/'.  If the first entry in 'entries' is not '/', it means that '/' is
+    // implicitly excluded, so in that case we push an exclude of '/' manually.
+    // If entries is empty here, it means that all paths were explicit and there
+    // are no other rules.
+    static const Entry implicitRootExclude(SdfPath::AbsoluteRootPath(),
+                                           Exclude);
+    std::vector<Entry const *> stack;
     Expr result;
-    while (!stack.empty()) {
-        result = reduce(stack);
+    if (!entries.empty()) {
+        if (entries.front().first.IsAbsoluteRootPath()) {
+            stack.push_back(&entries.front());
+        }
+        else {
+            stack.push_back(&implicitRootExclude);
+        }
+        if (stack.back()->second != Exclude) {
+            result = makeTerm(SdfPath::AbsoluteRootPath(),
+                              stack.back()->second);
+        }
+        else {
+            result = Expr::Nothing();
+        }
+    }
+
+    // Process each remaining entry in lexicographical order, which ensures we
+    // process ancestors prior to descendants.
+    for (Entry const &curEntry: entries) {
+        if (curEntry.first.IsAbsoluteRootPath()) {
+            continue; // already handled above.
+        }
+        // Pop the stack until we find an ancestor of 'curEntry'.  This never
+        // pops the entry for '/'.
+        while (!curEntry.first.HasPrefix(stack.back()->first)) {
+            stack.pop_back();
+        }
+        // Append this entry, unless it is redundant.  The rule map computation
+        // sometimes produces redundant entries, like excludes=[/foo, /foo/bar].
+        // So skip this entry if it is subsumed by the stack top.  This is true
+        // when top=exclude and cur=exclude, or when top=expandPrims and
+        // cur=expandPrims, or when top=expandPrimsAndProps and cur!=exclude.
+        Rule topRule = stack.back()->second, curRule = curEntry.second;
+        if ((topRule == Exclude && curRule == Exclude) ||
+            (topRule == ExpandPrims && curRule == ExpandPrims) ||
+            (topRule == ExpandPrimsAndProps && curRule != Exclude)) {
+            // This entry is redundant with the stack top, so skip it.  Any
+            // descendant entries of this curEntry will still be processed.
+            continue;
+        }
+        result = Expr::MakeOp(
+            curRule == Exclude ? Expr::Difference : Expr::Union,
+            std::move(result), makeTerm(curEntry.first, curRule));
+        stack.push_back(&curEntry);
     }
 
     // Put it all together.  The overall final form of the expression is:
@@ -708,9 +672,9 @@ UsdComputePathExpressionFromCollectionMembershipQueryRuleMap(
     //  ~~~~~~~~~~~~~~~~~~~~~       ~~~~~~~~~~~~~~~~~~~~~
     //  ^ explicitIncludes ^        ^ explicitExcludes ^
     //
-    // Where 'result' is the previously shift/reduce-computed expression dealing
-    // with hierarchical include/exclude rules, and 'incl/excl_1..N' are the
-    // explicit includes & excludes.
+    // Where 'result' is the previously computed chain dealing with hierarchical
+    // include/exclude rules, and 'incl/excl_1..N' are the explicit includes &
+    // excludes.
 
     return Expr::MakeOp(Expr::ImpliedUnion,
                         std::move(explicitIncludes),

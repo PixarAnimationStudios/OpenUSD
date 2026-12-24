@@ -28,17 +28,20 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DECLARE_WEAK_AND_REF_PTRS(HdSceneIndexBase);
 
+/// \class HdSceneIndexPrim
+/// \ingroup group_hd_SceneIndexes
 ///
 /// Small struct representing a 'prim' in the Hydra scene index. A prim is
-/// represented by a container data source which contains a tree of properties.
+/// represented by an HdContainerDataSource which contains a tree of properties.
 ///
 struct HdSceneIndexPrim
 {
+    /// The type of primitive.  See HdPrimTypeTokens.
     TfToken primType;
+    /// The container data source providing data for this prim.
     HdContainerDataSourceHandle dataSource;
 
-    /// Does this prim returned by \ref HdSceneIndex::GetPrim exist in the
-    /// scene index?
+    /// A prim is defined if it has a non-null data source.
     bool IsDefined() const { return bool(dataSource); }
     /// Same as IsDefined.
     explicit operator bool() const { return IsDefined(); }
@@ -46,6 +49,7 @@ struct HdSceneIndexPrim
 
 ///
 /// \class HdSceneIndexBase
+/// \ingroup group_hd_SceneIndexes
 ///
 /// Abstract interface to scene data. This class can be queried for scene
 /// data directly, and it can also register observers to be notified about
@@ -61,7 +65,8 @@ public:
     ~HdSceneIndexBase() override;
 
     // ------------------------------------------------------------------------
-    // Scene Observer API
+    /// \name Scene Observer API
+    /// @{
     // ------------------------------------------------------------------------
 
     /// Adds an observer to this scene index. The given observer will be sent
@@ -81,8 +86,11 @@ public:
     HD_API
     void RemoveObserver(const HdSceneIndexObserverPtr &observer);
 
+    /// @}
+
     // ------------------------------------------------------------------------
-    // Scene Data API
+    /// \name Scene Data API
+    /// @{
     // ------------------------------------------------------------------------
 
     /// Returns a pair of (prim type, datasource). A prim exists at
@@ -90,12 +98,15 @@ public:
     /// In particular, we consider the prim to exist even if the prim type
     /// or the container that datasource points to is empty.
     ///
+    /// primPath must be either a prim path or the absolute root path,
+    /// according to SdfPath::IsAbsoluteRootOrPrimPath().
+    ///
     /// Note that we require \ref GetChildPrimPaths to be consistent with this
     /// notion of prim existence. That is, unless \a primPath is the absolute
     /// root path, the prim at \p primPath exists if and only if \p primPath is
     /// contained in \ref GetChildPrimPaths of the parent path.
     ///
-    /// This function is expected to be threadsafe.
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual HdSceneIndexPrim GetPrim(const SdfPath &primPath) const = 0;
 
     /// Returns the paths of all scene index prims located immediately below
@@ -106,7 +117,14 @@ public:
     /// to give the same set of prims as the flattening of the scene index's
     /// \p PrimsAdded and \p PrimsRemoved messages.
     ///
-    /// This function is expected to be threadsafe.
+    /// Entries in the returned vector must be prim paths, according to
+    /// SdfPath::IsPrimPath(), and have the provided primPath as their
+    /// parent path via SdfPath::GetParentPath().
+    ///
+    /// Order of the entries is not significant.
+    /// Entries in the returned vector are expected to be unique.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual SdfPathVector GetChildPrimPaths(const SdfPath &primPath) const = 0;
 
     /// A convenience function: look up the object at \a primPath, and if
@@ -121,6 +139,8 @@ public:
                 GetPrim(primPath).dataSource, locator);
     }
 
+    /// @}
+
     // ------------------------------------------------------------------------
     // System-wide API
     // ------------------------------------------------------------------------
@@ -134,7 +154,8 @@ public:
         const HdDataSourceBaseHandle &args);
 
     // ------------------------------------------------------------------------
-    // User Interface Utilities
+    /// \name User Interface Utilities
+    /// @{
     // ------------------------------------------------------------------------
 
     /// Returns a value previously set by SetDisplayName. If no value (or an
@@ -173,6 +194,8 @@ public:
     /// index chain or graph.
     HD_API
     TfTokenVector GetTags() const;
+
+    /// @}
 
 protected:
 

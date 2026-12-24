@@ -23,10 +23,26 @@
                             "docstring": "Support for the phony test file format.",
                             "style": "core",
                             "subgraph": "Foundation"
+                        },
+                        "test.phony.typed": {
+                            "predecessors": ["test.phony"],
+                            "name": "Phony Typed Schema",
+                            "docstring": "Support for the phony test typed schema.",
+                            "style": "core",
+                            "subgraph": "Foundation"
                         }
                     }
                 },
                 "Types": {
+                    "UsdProfilesTestPhonyTyped": {
+                        "alias": {
+                            "UsdSchemaBase": "PhonyTyped"
+                        },
+                        "bases": [
+                            "UsdTyped"
+                        ],
+                        "impliesCapabilities": ["test.phony.typed"]
+                    },
                     "UsdProfilesTestPhonyFileFormat": {
                         "bases": [
                             "SdfFileFormat"

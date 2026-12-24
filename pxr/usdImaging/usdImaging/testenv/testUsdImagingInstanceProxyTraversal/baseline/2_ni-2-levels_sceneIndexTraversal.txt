@@ -6,6 +6,10 @@
 /Cam type=camera
 /World type=<empty>
 /World/Chars type=<empty>
+/World/Chars/Humanoids_Group type=<empty>
+/World/Chars/Humanoids_Group/I1 type=<empty>
+/World/Chars/Humanoids_Group/I2 type=<empty>
+/World/Chars/Humanoids_Group/I3 type=<empty>
 /World/Chars/Group_1 type=<empty>
 /World/Chars/Group_1/Humanoids type=<empty>
 /World/Chars/Group_2 type=<empty>

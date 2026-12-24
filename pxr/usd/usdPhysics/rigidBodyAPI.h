@@ -17,7 +17,8 @@
 #include "pxr/usd/usdPhysics/tokens.h"
 
 #include "pxr/base/gf/matrix3f.h"
-#include "pxr/base/gf/quatf.h" 
+#include "pxr/base/gf/quatf.h"
+#include <vector> 
 
 #include "pxr/base/vt/value.h"
 
@@ -45,7 +46,8 @@ class SdfAssetPath;
 /// prim has its own UsdPhysicsRigidBodyAPI (marking a separate rigid body
 /// subtree which moves independently of the parent rigid body).
 ///
-class UsdPhysicsRigidBodyAPI : public UsdAPISchemaBase
+class USDPHYSICS_API_TYPE UsdPhysicsRigidBodyAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -317,10 +319,23 @@ public:
     /// \p com Computed center of mass for the rigid body.
     /// \p principalAxes Inertia tensor's principal axes orienttion for the rigid body.
     /// \p massInfoFn Callback function to get collision mass information.
-    /// \return Computed mass of the rigid body
+    /// \return Computed mass of the rigid body, or a negative value if the
+    /// rigid body does not specify a mass and none of its colliders
+    /// contributes one.
     USDPHYSICS_API
     float ComputeMassProperties(GfVec3f* diagonalInertia, GfVec3f* com, GfQuatf* principalAxes, 
         const MassInformationFn& massInfoFn) const;
+
+    /// Get the enabled colliders that belong to this rigid body.
+    ///
+    /// The body's subtree is traversed, including instance proxies. The
+    /// subtree of a nested enabled rigid body is skipped, since its colliders
+    /// belong to the nested rigid body. These are the colliders that
+    /// ComputeMassProperties() accumulates.
+    ///
+    /// \return The enabled collider prims belonging to this rigid body.
+    USDPHYSICS_API
+    std::vector<UsdPrim> GetCollisionPrims() const;
 
 };
 

@@ -84,21 +84,6 @@ void _SetKnotDataValues(
     if (segment.p1[0] != +inf) {
         data.nextInterp = segment.GetInterpMode();
     }
-    if (data.nextInterp == TsInterpCurve) {
-        switch (segment.interp)
-        {
-            case Ts_SegmentInterp::Hermite:
-                data.curveType = TsCurveTypeHermite;
-                break;
-            case Ts_SegmentInterp::Bezier:
-                data.curveType = TsCurveTypeBezier;
-                break;
-            default:
-                TF_VERIFY(false,
-                            "Unable to set knot data curve type from "
-                            "unknown segment curve type.");
-        }
-    }
 
     data.value = segment.p0[1];
 }
@@ -116,12 +101,8 @@ TsSplineSampleSource _GetSegmentSource(
     const Ts_Segment* segment,
     const Ts_SplineData* const data)
 {
-    GfInterval knotInterval(data->times.front(), data->times.back(),
-                            CLOSED, OPEN);
-    GfInterval loopedInterval = data->loopParams.GetLoopedInterval();
-    GfInterval splineInterval = data->HasInnerLoops()
-        ? knotInterval | loopedInterval
-        : knotInterval;
+    GfInterval splineInterval(data->times.front(), data->times.back(),
+                              CLOSED, OPEN);
 
     const TsTime& segmentStartTime = segment->p0[0];
     const TsTime& segmentEndTime = segment->p1[0];
@@ -138,20 +119,6 @@ TsSplineSampleSource _GetSegmentSource(
             : TsSourcePostExtrap;
     }
 
-    if (!data->HasInnerLoops()) {
-        return TsSourceKnotInterp;
-    }
-
-    GfInterval segmentInterval =
-        GfInterval(segmentStartTime, segmentEndTime, CLOSED, OPEN);
-    GfInterval protoInterval = data->loopParams.GetPrototypeInterval();
-    if (protoInterval.Contains(segmentInterval)) {
-        return TsSourceInnerLoopProto;
-    } else if (loopedInterval.Contains(segmentInterval)) {
-        return segmentStartTime < protoInterval.GetMin()
-            ? TsSourceInnerLoopPreEcho
-            : TsSourceInnerLoopPostEcho;
-    }
     return TsSourceKnotInterp;
 }
 
@@ -295,7 +262,7 @@ _SimplifyOuterLooping(
         } else if (!found) {
             return TsExtrapolation(TsExtrapValueBlock);
         }
-    } else if (data->times.size() == 1 && !data->HasInnerLoops()) {
+    } else if (data->times.size() == 1) {
         return TsExtrapolation(TsExtrapHeld);
     }
 
@@ -478,43 +445,29 @@ _BakeAndShiftExtrapLoopBoundary(
     // Get the num segments that are looped over.
     size_t numSegments = 0;
     double loopBoundaryTime = isPre ? times.back() : times.front();
-    if (data->HasInnerLoops()) {
-        // Inner looping being present indicates that looping extrap doesn't
-        // specifiy loopBoundaryTime. We need to count the number of segments.
-        Ts_SegmentKnotIterator it(data, GfInterval::GetFullInterval());
-        while (!it.AtEnd()) {
-            numSegments++;
-            ++it;
-        }
-        TF_VERIFY(numSegments > 0,
-                  "The number of segments in correctly looping "
-                  "extrapolation should be positive. Ensure that "
-                  "_SimplifyOuterLooping was run.");
-    } else {
-        // Because we ran _SimplifyOuterLooping earlier, the
-        // loopBoundaryTime is guaranteed to exist in the times vec.
-        if (extrap->loopBoundaryTime.has_value()) {
-            loopBoundaryTime = extrap->loopBoundaryTime.value();
-        }
-        const auto& it = std::lower_bound(times.begin(),
-                                          times.end(),
-                                          loopBoundaryTime);
-        TF_VERIFY(it != times.end() && *it == loopBoundaryTime,
-                  "The value of loopBoundaryTime must correspond to a knot "
-                  "time. Ensure that _SimplifyOuterLooping was run.");
-
-        // In the post-extrapolation case, subtract one to get the number
-        // of segments, because times.end() is one step beyond the actual
-        // looping range covered.
-        std::ptrdiff_t dist = isPre ? std::distance(times.begin(), it)
-                                    : std::distance(it, times.end()) - 1;
-        TF_VERIFY(dist >= 1,
-                  "The number of segments in correctly looping "
-                  "extrapolation should be positive. Ensure that "
-                  "_SimplifyOuterLooping was run.");
-
-        numSegments = (size_t) dist;
+    // Because we ran _SimplifyOuterLooping earlier, the loopBoundaryTime is
+    // guaranteed to exist in the times vec.
+    if (extrap->loopBoundaryTime.has_value()) {
+        loopBoundaryTime = extrap->loopBoundaryTime.value();
     }
+    const auto& it = std::lower_bound(times.begin(),
+                                      times.end(),
+                                      loopBoundaryTime);
+    TF_VERIFY(it != times.end() && *it == loopBoundaryTime,
+              "The value of loopBoundaryTime must correspond to a knot "
+              "time. Ensure that _SimplifyOuterLooping was run.");
+
+    // In the post-extrapolation case, subtract one to get the number of
+    // segments, because times.end() is one step beyond the actual looping
+    // range covered.
+    std::ptrdiff_t dist = isPre ? std::distance(times.begin(), it)
+                                : std::distance(it, times.end()) - 1;
+    TF_VERIFY(dist >= 1,
+              "The number of segments in correctly looping "
+              "extrapolation should be positive. Ensure that "
+              "_SimplifyOuterLooping was run.");
+
+    numSegments = (size_t) dist;
 
     // When we are handling infinitely looping pre extrapolation, the max
     // side of the interval is finite. Vice versa for post extrapolation.
@@ -552,8 +505,6 @@ _BakeAndShiftExtrapLoopBoundary(
 
     return resultData;
 }
-
-// _ReparameterizeExtrapLoop()
 
 } // anonymous namespace
 
@@ -698,7 +649,7 @@ Ts_SplineData* Ts_Bake(
 
     // Only a finite number of knots allowed.
     if (includeExtrapLoops &&
-        (data->times.size() > 1 || data->HasInnerLoops()) &&
+        data->times.size() > 1 &&
         ((data->preExtrapolation.IsLooping() && !timeInterval.IsMinFinite()) ||
          (data->postExtrapolation.IsLooping() && !timeInterval.IsMaxFinite())))
     {
@@ -714,9 +665,7 @@ Ts_SplineData* Ts_Bake(
     // looping and other parameters from data.
     bakedData = Ts_SplineData::Create(data->GetValueType(), data);
     if (data->times.empty()) {
-        // Nothing to bake, just reset the inner loop params. Baked data no
-        // longer has inner loops.
-        bakedData->loopParams = Ts_LoopParams();
+        // Nothing to bake.
         return bakedData;
     }
 
@@ -726,9 +675,6 @@ Ts_SplineData* Ts_Bake(
     if (!includeExtrapLoops) {
         GfInterval knotSpan = GfInterval(data->times.front(),
                                          data->times.back());
-        if (data->HasInnerLoops()) {
-            knotSpan |= data->loopParams.GetLoopedInterval();
-        }
         inputInterval &= knotSpan;
     }
 
@@ -757,6 +703,16 @@ Ts_SplineData* Ts_Bake(
         TF_VERIFY(success,
                   "Ts_SegmentIterator should be able to step forward "
                   "when the current segment's end time is not +inf");
+    }
+
+    // If we're already at the end of the iterator, the interval's max
+    // is before the first knot. We can finish the first knot and return.
+    if (it.AtEnd()) {
+        segment = *it;
+        _SetKnotDataValues(segment, d);
+        _FinalizeKnotData(d);
+        bakedData->SetKnotFromDouble(&d, VtDictionary());
+        return bakedData;
     }
 
     while (!it.AtEnd()) {
@@ -792,9 +748,6 @@ Ts_SplineData* Ts_Bake(
         bakedData->SetKnotFromDouble(&d, VtDictionary());
     }
 
-    // reset the inner loop params. Baked data no longer has inner loops.
-    bakedData->loopParams = Ts_LoopParams();
-
     return bakedData;
 }
 
@@ -815,13 +768,8 @@ Ts_Truncate(
         return nullptr;
     }
 
-    double firstTime = data->times.front();
-    double lastTime = data->times.back();
-    if (data->HasInnerLoops()) {
-        const GfInterval lpInterval = data->loopParams.GetLoopedInterval();
-        firstTime = std::min(firstTime, lpInterval.GetMin());
-        lastTime = std::max(lastTime, lpInterval.GetMax());
-    }
+    const double firstTime = data->times.front();
+    const double lastTime = data->times.back();
     const bool minFinite = interval.IsMinFinite();
     const bool maxFinite = interval.IsMaxFinite();
 
@@ -889,7 +837,24 @@ Ts_Truncate(
         TF_VERIFY(false, "Ts_Truncate failed bake of input spline data");
         return nullptr;
     }
-    resultData->loopParams = Ts_LoopParams();
+    // Linear extrapolation computes its slope from its two adjacent knots.
+    // But depending on the truncation interval, baking may result in less
+    // than two knots. In these cases, compute the slope and swap the extrap
+    // mode to sloped
+    if (resultData->times.size() < 2) {
+        if (preExtrap.mode == TsExtrapLinear) {
+            preExtrap = TsExtrapolation(TsExtrapSloped);
+            preExtrap.slope = Ts_Eval(data, firstTime,
+                                      Ts_EvalDerivative,
+                                      Ts_EvalPre).value_or(0.0);
+        }
+        if (postExtrap.mode == TsExtrapLinear) {
+            postExtrap = TsExtrapolation(TsExtrapSloped);
+            postExtrap.slope = Ts_Eval(data, lastTime,
+                                       Ts_EvalDerivative,
+                                       Ts_EvalAtTime).value_or(0.0);
+        }
+    }
 
     // Write back simplified extrapolation. This ensures we don't
     // breakdown in a looped section that actually behaves like held

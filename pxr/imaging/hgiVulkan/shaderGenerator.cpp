@@ -10,6 +10,7 @@
 #include "pxr/imaging/hgiVulkan/descriptorSetLayouts.h"
 #include "pxr/imaging/hgiVulkan/hgi.h"
 #include "pxr/imaging/hgi/tokens.h"
+#include "pxr/base/tf/diagnostic.h"
 
 #include "pxr/base/trace/trace.h"
 
@@ -47,7 +48,6 @@ HgiVulkanShaderGenerator::HgiVulkanShaderGenerator(
     const HgiShaderFunctionDesc &descriptor)
   : HgiShaderGenerator(descriptor)
   , _hgi(hgi)
-  , _textureBindIndexStart(0)
   , _inLocationIndex(0)
   , _outLocationIndex(0)
   , _descriptorSetLayoutsAdded(false)
@@ -171,6 +171,7 @@ HgiVulkanShaderGenerator::HgiVulkanShaderGenerator(
     _WriteInOutBlocks(descriptor.stageInputBlocks, "in");
     _WriteInOuts(descriptor.stageOutputs, "out");
     _WriteInOutBlocks(descriptor.stageOutputBlocks, "out");
+    _WriteWorkGroupLocals(descriptor.stageWorkGroupLocalMembers);
 }
 
 void
@@ -203,6 +204,8 @@ HgiVulkanShaderGenerator::_WriteExtensions(std::ostream &ss)
                 "\t#define HGI_COMPILER_ATTR_FLATTEN\n"
                 "\t#define HGI_COMPILER_ATTR_DONT_FLATTEN\n"
             "#endif\n";
+
+    ss << _GetShaderCodeExtensions() << "\n";
 
     if (_GetShaderStage() & HgiShaderStageVertex) {
         if (glslVersion < 460 && shaderDrawParametersEnabled) {
@@ -272,10 +275,13 @@ HgiVulkanShaderGenerator::_WriteTextures(
     const HgiShaderFunctionTextureDescVector& textures)
 {
     for (const HgiShaderFunctionTextureDesc& desc : textures) {
+        const uint32_t textureBindIndex =
+            HgiVulkanTextureBindIndexBase + desc.bindIndex;
+
         HgiShaderSectionAttributeVector attrs = {
             HgiShaderSectionAttribute{
                 "binding",
-                std::to_string(_textureBindIndexStart + desc.bindIndex)}};
+                std::to_string(textureBindIndex)}};
 
         if (desc.writable) {
             attrs.insert(attrs.begin(), HgiShaderSectionAttribute{
@@ -283,9 +289,6 @@ HgiVulkanShaderGenerator::_WriteTextures(
                     desc.format), 
                 ""});
         }
-
-        const uint32_t textureBindIndex =
-            _textureBindIndexStart + desc.bindIndex;
 
         CreateShaderSection<HgiVulkanTextureShaderSection>(
             desc.nameInShader,
@@ -360,11 +363,9 @@ HgiVulkanShaderGenerator::_WriteBuffers(
                 attrs);
         }
 
-        // In Vulkan, buffers and textures cannot have the same binding index.
-        // Start textures right after the last buffer. 
-        // See HgiVulkanResourceBindings for details.
-        _textureBindIndexStart =
-            std::max(_textureBindIndexStart, bindIndex + 1);
+        TF_VERIFY(bindIndex < HgiVulkanTextureBindIndexBase,
+            "Buffer binding index %u overlaps the texture binding range",
+            bindIndex);
 
         const VkDescriptorType descriptorType =
             isUniformBufferBinding
@@ -374,6 +375,22 @@ HgiVulkanShaderGenerator::_WriteBuffers(
 
         _AddDescriptorSetLayoutBinding(
             bindIndex, descriptorType, descriptorCount);
+    }
+}
+
+void
+HgiVulkanShaderGenerator::_WriteWorkGroupLocals(
+    const HgiShaderFunctionParamDescVector &parameters)
+{
+    if (parameters.size() < 1) {
+        return;
+    }
+
+    for(const HgiShaderFunctionParamDesc &param : parameters) {
+        CreateShaderSection<HgiVulkanWorkGroupLocalShaderSection>(
+            param.nameInShader,
+            param.type,
+            param.arraySize);
     }
 }
 
@@ -416,6 +433,11 @@ HgiVulkanShaderGenerator::_WriteInOuts(
         { HgiShaderKeywordTokens->hdLayer, "gl_Layer"},
         { HgiShaderKeywordTokens->hdViewportIndex, "gl_ViewportIndex"},
         { HgiShaderKeywordTokens->hdGlobalInvocationID, "gl_GlobalInvocationID"},
+        { HgiShaderKeywordTokens->hdLocalInvocationID, "gl_LocalInvocationID"},
+        { HgiShaderKeywordTokens->hdWorkGroupID, "gl_WorkGroupID"},
+        { HgiShaderKeywordTokens->hdWorkGroupSize, "gl_WorkGroupSize"},
+        { HgiShaderKeywordTokens->hdNumWorkGroups, "gl_NumWorkGroups"},
+        { HgiShaderKeywordTokens->hdBaryCoord, "gl_BaryCoordEXT"},
         { HgiShaderKeywordTokens->hdBaryCoordNoPersp, "gl_BaryCoordNoPerspEXT"},
         { HgiShaderKeywordTokens->hdSampleMaskIn, "gl_SampleMaskIn[0]"}
     };
@@ -604,6 +626,12 @@ HgiVulkanShaderGenerator::_Execute(std::ostream &ss)
     for (const std::unique_ptr<HgiVulkanShaderSection>
             &shaderSection : *shaderSections) {
         shaderSection->VisitGlobalMemberDeclarations(ss);
+    }
+
+    ss << "\n// //////// WorkGroup Shared Declarations ////////\n";
+    for (const std::unique_ptr<HgiVulkanShaderSection>
+            &shaderSection : *shaderSections) {
+        shaderSection->VisitWorkGroupLocalDeclarations(ss);
     }
 
     ss << "\n// //////// Global Function Definitions ////////\n";

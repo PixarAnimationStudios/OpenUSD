@@ -33,15 +33,21 @@ public:
     USDIMAGING_API
     virtual ~UsdImagingPluginLightFilterAdapter();
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual SdfPath Populate(UsdPrim const& prim,
                      UsdImagingIndexProxy* index,
                      UsdImagingInstancerContext const* instancerContext = NULL);
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual bool IsSupported(UsdImagingIndexProxy const* index) const;
 
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     virtual void _RemovePrim(SdfPath const& cachePath,
                              UsdImagingIndexProxy* index) final;
 

@@ -1,0 +1,19 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "bad.entry": 3
+                    }
+                }
+            },
+            "Name": "TestInvalidCapabilityEntry",
+            "Type": "resource"
+        }
+    ]
+}

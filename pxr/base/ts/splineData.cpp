@@ -59,46 +59,12 @@ Ts_SplineData* Ts_SplineData::Create(
         result->curveType = overallParamSource->curveType;
         result->preExtrapolation = overallParamSource->preExtrapolation;
         result->postExtrapolation = overallParamSource->postExtrapolation;
-        result->loopParams = overallParamSource->loopParams;
     }
 
     return result;
 }
 
 Ts_SplineData::~Ts_SplineData() = default;
-
-bool Ts_SplineData::HasInnerLoops(
-    size_t* const firstProtoIndexOut) const
-{
-    // Must have nonzero, positive prototype interval width.
-    if (loopParams.protoEnd <= loopParams.protoStart)
-    {
-        return false;
-    }
-
-    // Must have nonzero loop count in at least one direction.
-    if (!loopParams.numPreLoops && !loopParams.numPostLoops)
-    {
-        return false;
-    }
-
-    // Must have a knot at the prototype start time.
-    const auto it =
-        std::lower_bound(times.begin(), times.end(), loopParams.protoStart);
-    if (it == times.end() || *it != loopParams.protoStart)
-    {
-        return false;
-    }
-
-    // Return the start knot index if requested.
-    if (firstProtoIndexOut)
-    {
-        *firstProtoIndexOut = it - times.begin();
-    }
-
-    // Inner looping is valid.
-    return true;
-}
 
 TsTime Ts_SplineData::GetPreExtrapTime() const
 {
@@ -107,16 +73,7 @@ TsTime Ts_SplineData::GetPreExtrapTime() const
         return 0.0;
     }
 
-    TsTime result = times.front();
-
-    if (HasInnerLoops()) {
-        const double loopSpan = loopParams.protoEnd - loopParams.protoStart;
-        const TsTime loopBegin = loopParams.protoStart -
-                                 loopParams.numPreLoops * loopSpan;
-        result = std::min(result, loopBegin);
-    }
-
-    return result;
+    return times.front();
 }
 
 TsTime Ts_SplineData::GetPostExtrapTime() const
@@ -126,16 +83,7 @@ TsTime Ts_SplineData::GetPostExtrapTime() const
         return 0.0;
     }
 
-    TsTime result = times.back();
-
-    if (HasInnerLoops()) {
-        const double loopSpan = loopParams.protoEnd - loopParams.protoStart;
-        const TsTime loopBegin = loopParams.protoEnd +
-                                 loopParams.numPostLoops * loopSpan;
-        result = std::max(result, loopBegin);
-    }
-
-    return result;
+    return times.back();
 }
 
 double Ts_SplineData::GetPreExtrapValue() const
@@ -143,17 +91,6 @@ double Ts_SplineData::GetPreExtrapValue() const
     if (times.empty()) {
         TF_CODING_ERROR("GetPreExtrapValue called on spline with no knots.");
         return 0.0;
-    }
-
-    size_t firstProtoIndex;
-    if (HasInnerLoops(&firstProtoIndex)) {
-        const double loopSpan = loopParams.protoEnd - loopParams.protoStart;
-        const TsTime loopBegin = loopParams.protoStart -
-                                 loopParams.numPreLoops * loopSpan;
-        if (loopBegin <= times.front()) {
-            return (GetKnotPreValueAsDouble(firstProtoIndex) -
-                    loopParams.numPreLoops * loopParams.valueOffset);
-        }
     }
 
     return GetKnotPreValueAsDouble(0);
@@ -164,17 +101,6 @@ double Ts_SplineData::GetPostExtrapValue() const
     if (times.empty()) {
         TF_CODING_ERROR("GetPostExtrapValue called on spline with no knots.");
         return 0.0;
-    }
-
-    size_t firstProtoIndex;
-    if (HasInnerLoops(&firstProtoIndex)) {
-        const double loopSpan = loopParams.protoEnd - loopParams.protoStart;
-        const TsTime loopEnd = loopParams.protoEnd +
-                               loopParams.numPostLoops * loopSpan;
-        if (loopEnd >= times.back()) {
-            return (GetKnotValueAsDouble(firstProtoIndex) +
-                    (loopParams.numPostLoops + 1) * loopParams.valueOffset);
-        }
     }
 
     return GetKnotValueAsDouble(times.size() - 1);

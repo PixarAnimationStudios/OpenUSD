@@ -15,6 +15,7 @@ if (use_tbb)
         workTBB/detachedTask_impl
         workTBB/dispatcher_impl
         workTBB/isolatingDispatcher_impl
+        workTBB/sort_impl
         workTBB/taskGraph_impl
         workTBB/threadLimits_impl
     )
@@ -22,7 +23,6 @@ if (use_tbb)
         workTBB/impl.h
         workTBB/loops_impl.h
         workTBB/reduce_impl.h
-        workTBB/sort_impl.h
         workTBB/tbb_version.h
         workTBB/withScopedParallelism_impl.h
     )   
@@ -106,6 +106,12 @@ pxr_build_test(testWorkDispatcher
     CPPFILES
         testenv/testWorkDispatcher.cpp
 ) 
+pxr_build_test(testWorkExceptions
+    LIBRARIES
+        work
+    CPPFILES
+        testenv/testWorkExceptions.cpp
+)
 pxr_build_test(testWorkLoops
     LIBRARIES
         work
@@ -133,7 +139,14 @@ pxr_build_test(testWorkThreadLimits
 
 pxr_register_test(testWorkDispatcher
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testWorkDispatcher"
-    LABELS $<IF:$<PLATFORM_ID:Windows>,flaky,>
+    LABELS $<$<PLATFORM_ID:Windows>:flaky>
+)
+pxr_register_test(testWorkExceptions
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testWorkExceptions"
+)
+pxr_register_test(testWorkExceptions1
+    ENV PXR_WORK_THREAD_LIMIT=1
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testWorkExceptions"
 )
 pxr_register_test(testWorkLoops
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testWorkLoops"

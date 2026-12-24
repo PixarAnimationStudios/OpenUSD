@@ -13,10 +13,12 @@
 #include "pxr/base/tf/instantiateSingleton.h"
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/token.h"
+#include "pxr/usd/usd/schemaRegistry.h"
 
 #include <algorithm>
 #include <memory>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -34,10 +36,25 @@ TF_DEFINE_PRIVATE_TOKENS(
 
 UsdValidationRegistry::UsdValidationRegistry()
 {
-    // Do any plugin processing before subscription starts.
-    _PopulateMetadataFromPlugInfo();
+    // GetAllPlugins() may register plugins for the first time and send
+    // PlugNotice::DidRegisterPlugins on this thread, re-entering
+    // _DidRegisterPlugins, whose notice listeners may call GetInstance().
+    // That only succeeds on this thread after SetInstanceConstructed().
     TfSingleton<UsdValidationRegistry>::SetInstanceConstructed(*this);
+
+    // Listen for plugin registration before taking the snapshot of all
+    // plugins, so a plugin registered while the registry initializes is seen
+    // by the snapshot, the listener, or both; _PopulateMetadataFromPlugInfo
+    // skips plugins it has already seen.
+    TfNotice::Register(TfCreateWeakPtr(this),
+                       &UsdValidationRegistry::_DidRegisterPlugins);
+    _PopulateMetadataFromPlugInfo(PlugRegistry::GetInstance().GetAllPlugins());
+
+    // Subscribe to TF_REGISTRY_FUNCTIONs after parsing plugInfo, as they
+    // register validators whose metadata must already be present.
     TfRegistryManager::GetInstance().SubscribeTo<UsdValidationRegistry>();
+
+    _initialized = true;
 }
 
 // Helper to return a TfTokenVector from a json string array
@@ -51,6 +68,17 @@ _FillTokenVector(const JsValue &value)
         tokens.emplace_back(a);
     }
     return tokens;
+}
+
+// schemaTypes metadata may name a schema by its TfType name (UsdGeomSphere) or
+// by its schema identifier (Sphere). Returns the TfType name, which is used as
+// the canonical key for schema types. If \p schemaType does not name a known
+// schema type, it is returned unchanged.
+static TfToken
+_GetCanonicalSchemaTypeName(const TfToken &schemaType)
+{
+    const TfType type = UsdSchemaRegistry::GetTypeFromName(schemaType);
+    return type ? TfToken(type.GetTypeName()) : schemaType;
 }
 
 // Helper to return common keywords associated with all validators in plugInfo
@@ -73,12 +101,10 @@ _ParseStringArrayValue(const JsObject &object, const TfToken &token,
     return TfTokenVector {};
 }
 
-void
-UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
+TfTokenVector
+UsdValidationRegistry::_PopulateMetadataFromPlugInfo(
+    const PlugPluginPtrVector &plugins)
 {
-    const PlugPluginPtrVector &plugins
-        = PlugRegistry::GetInstance().GetAllPlugins();
-
     auto _GetKey
         = [](const JsObject &dict, const std::string &key, JsObject *value) {
               const JsObject::const_iterator i = dict.find(key);
@@ -88,6 +114,15 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
               }
               return false;
           };
+
+    // Parse without holding _mutex, so that parsing errors are not posted
+    // under the lock. Every plugin with a Validators dict is recorded, even
+    // when none of its entries parse, so that it is skipped if seen again.
+    struct _PluginMetadata {
+        TfToken pluginName;
+        std::vector<UsdValidationValidatorMetadata> metadata;
+    };
+    std::vector<_PluginMetadata> parsedPlugins;
 
     for (const PlugPluginPtr &plugin : plugins) {
         JsObject validators;
@@ -102,7 +137,9 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
             = _ParseStringArrayValue(validators, _tokens->Keywords);
 
         const TfToken pluginName = TfToken(plugin->GetName());
-        TfTokenVector validatorNames;
+        std::vector<UsdValidationValidatorMetadata> &pluginMetadata
+            = parsedPlugins.emplace_back(_PluginMetadata { pluginName, {} })
+                  .metadata;
         // Parse all validator names and respective plugMetadata
         for (const auto &validatorEntry : validators) {
             // Skip keywords, move to validator entries
@@ -135,7 +172,6 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
                 = TfToken(pluginName.GetString()
                           + _tokens->PluginValidatorNameDelimiter.GetString()
                           + validatorName.GetString());
-            validatorNames.push_back(metadata.name);
 
             metadata.doc = doc->GetString();
 
@@ -177,15 +213,77 @@ UsdValidationRegistry::_PopulateMetadataFromPlugInfo()
                 metadata.isSuite = false;
             }
 
-            // we need no protection of shared resource here, because this
-            // member function is only called from within the constructor, and
-            // that's guaranteed to run only once by TfSingleton initialization.
-            _AddValidatorMetadata(metadata);
+            // A suite is expanded into its contained validators when
+            // validating, so only their schemaTypes are used. Skip a suite
+            // which provides schemaTypes, as it can never be registered.
+            if (metadata.isSuite && !metadata.schemaTypes.empty()) {
+                TF_RUNTIME_ERROR("Cannot provide schemaTypes metadata for "
+                                 "validator suite '%s'; provide it on the "
+                                 "contained validators instead.",
+                                 metadata.name.GetText());
+                continue;
+            }
+
+            pluginMetadata.push_back(std::move(metadata));
         }
-        if (!validatorNames.empty()) {
-            _pluginNameToValidatorNames.emplace(plugin->GetName(),
-                                                validatorNames);
+    }
+
+    // Validator names whose plugInfo metadata was dropped because the name
+    // was already taken, paired with the plugin declaring them. Errors are
+    // posted after releasing _mutex.
+    std::vector<std::pair<TfToken, TfToken>> collisions;
+    TfTokenVector addedValidatorNames;
+    {
+        std::unique_lock lock(_mutex);
+        for (_PluginMetadata &parsed : parsedPlugins) {
+            // A plugin may be delivered more than once, by the initial parse
+            // and by a DidRegisterPlugins notice; only the first is used.
+            const auto [itr, inserted]
+                = _pluginNameToValidatorNames.try_emplace(parsed.pluginName);
+            if (!inserted) {
+                continue;
+            }
+            TfTokenVector &pluginValidatorNames = itr->second;
+            for (const UsdValidationValidatorMetadata &metadata :
+                 parsed.metadata) {
+                if (!_AddValidatorMetadata(metadata)) {
+                    collisions.emplace_back(metadata.name, parsed.pluginName);
+                    continue;
+                }
+                pluginValidatorNames.push_back(metadata.name);
+                addedValidatorNames.push_back(metadata.name);
+            }
         }
+    }
+
+    for (const auto &[validatorName, pluginName] : collisions) {
+        TF_CODING_ERROR("Ignoring validator metadata for '%s' from plugin "
+                        "'%s': a validator or suite with this name is already "
+                        "registered (for example by RegisterValidator using "
+                        "the plugin's namespace).",
+                        validatorName.GetText(), pluginName.GetText());
+    }
+
+    return addedValidatorNames;
+}
+
+void
+UsdValidationRegistry::_DidRegisterPlugins(
+    const PlugNotice::DidRegisterPlugins &notice)
+{
+    TfTokenVector validatorNames
+        = _PopulateMetadataFromPlugInfo(notice.GetNewPlugins());
+
+    // Skip the notice for metadata added during registry initialization,
+    // either re-entrantly from the constructor's GetAllPlugins() or by
+    // another thread. If _initialized is still false here, the metadata was
+    // added before the constructor finished, and so before GetInstance()
+    // returns on any other thread. Checking after parsing, with sequentially
+    // consistent ordering, ensures every added name is either present when
+    // clients can first query the registry or reported by the notice.
+    if (!validatorNames.empty() && _initialized) {
+        UsdValidationNotice::DidRegisterPluginValidatorMetadata(
+            std::move(validatorNames)).Send();
     }
 }
 
@@ -480,48 +578,15 @@ UsdValidationRegistry::_RegisterValidatorSuite(
         return;
     }
 
-    // Make sure containedValidators are conforming if suite has schemaTypes.
-    // That is, validators have PrimTaskFn, otherwise, do not register this
-    // validator. And contained validators's schemaType is a subset of Suite's
-    // schemaTypes metadata.
-    if (!metadata.schemaTypes.empty()) {
-        for (const UsdValidationValidator *const validator :
-             containedValidators) {
-            if (!validator) {
-                // Possible clients try to register a validator which is
-                // invalid/nullptr
-                TF_CODING_ERROR(
-                    "Validator Suite '%s' not registered, one of the contained "
-                    "validator is invalid.",
-                    metadata.name.GetText());
-                return;
-            }
-            if (!validator->_GetValidatePrimTask()) {
-                TF_CODING_ERROR(
-                    "ValidatorSuite '%s' cannot be registered, as it provides "
-                    "schemaTypes, but at least one of its contained validator "
-                    "'%s' does not provide a UsdValidatePrimTaskFn",
-                    metadata.name.GetText(),
-                    validator->GetMetadata().name.GetText());
-                return;
-            }
-            // We also need to make sure the contained validator's schemaTypes
-            // is a subset of validatorSuite's schemaTypes
-            // NB: The size of the vectors here should be small.
-            for (const TfToken &schemaType :
-                 validator->GetMetadata().schemaTypes) {
-                if (std::find(metadata.schemaTypes.begin(),
-                              metadata.schemaTypes.end(), schemaType)
-                    == metadata.schemaTypes.end()) {
-                    TF_CODING_ERROR(
-                        "schemaType '%s' provided by a contained validator "
-                        "'%s' is not in schemaTypes for '%s' validator suite",
-                        schemaType.GetText(),
-                        validator->GetMetadata().name.GetText(),
-                        metadata.name.GetText());
-                    return;
-                }
-            }
+    // Contained validators are dereferenced when a validation context expands
+    // the suite, so do not register a suite which contains an invalid one.
+    for (const UsdValidationValidator *const validator : containedValidators) {
+        if (!validator) {
+            TF_CODING_ERROR(
+                "Validator Suite '%s' not registered, one of the contained "
+                "validator is invalid.",
+                metadata.name.GetText());
+            return;
         }
     }
 
@@ -734,9 +799,9 @@ UsdValidationValidatorMetadataVector
 UsdValidationRegistry::GetValidatorMetadataForPlugins(
     const TfTokenVector &pluginNames) const
 {
-    // Since the _pluginNameToValidatorNames is created during registry
-    // initialization this method is inherently thread safe, as
-    // _pluginNameToValidatorNames is already populated and never updated.
+    // _pluginNameToValidatorNames and _validatorNameToMetadata are updated as
+    // plugins and validators are registered, so hold a shared lock on _mutex.
+    std::shared_lock lock(_mutex);
     return _GetValidatorMetadataForToken(_pluginNameToValidatorNames,
                                          pluginNames);
 }
@@ -753,9 +818,20 @@ UsdValidationValidatorMetadataVector
 UsdValidationRegistry::GetValidatorMetadataForSchemaTypes(
     const TfTokenVector &schemaTypes) const
 {
+    // Clients may query by TfType name or schema identifier, so look up by
+    // the same canonical names used to key _schemaTypeToValidatorNames.
+    const TfTokenVector canonicalizedSchemaTypes = [&]() {
+        TfTokenVector result;
+        result.reserve(schemaTypes.size());
+        for (const TfToken &schemaType : schemaTypes) {
+            result.push_back(_GetCanonicalSchemaTypeName(schemaType));
+        }
+        return result;
+    }();
+
     std::shared_lock lock(_mutex);
     return _GetValidatorMetadataForToken(_schemaTypeToValidatorNames,
-                                         schemaTypes);
+                                         canonicalizedSchemaTypes);
 }
 
 UsdValidationValidatorMetadataVector
@@ -763,14 +839,22 @@ UsdValidationRegistry::_GetValidatorMetadataForToken(
     const _TokenToValidatorNamesMap &tokenToValidatorNames,
     const TfTokenVector &tokens) const
 {
+    // Callers hold a shared lock on _mutex.
+ 
+    // A validator may be found through more than one of the tokens, or more
+    // than once through one token, so only add its metadata the first time it
+    // is found.
     UsdValidationValidatorMetadataVector result;
+    std::unordered_set<TfToken, TfToken::HashFunctor> addedValidatorNames;
     for (const TfToken &token : tokens) {
         const auto &itr = tokenToValidatorNames.find(token);
         if (itr == tokenToValidatorNames.end()) {
             continue;
         }
-        std::shared_lock lock(_mutex);
         for (const TfToken &validatorName : itr->second) {
+            if (!addedValidatorNames.insert(validatorName).second) {
+                continue;
+            }
             // If we have a validatorName in tokenToValidatorNames, we
             // must have a validatorMetadata for this validatorName, because
             // that's how these are added in _AddValidatorMetadata
@@ -795,8 +879,30 @@ UsdValidationRegistry::_AddValidatorMetadata(
         // Callers are required to hold a lock on `_mutex`, so
         // _schemaTypeToValidatorNames and _keywordToValidatorNames are
         // protected here.
+        //
+        // schemaTypes are keyed by their canonical TfType name. Entries
+        // naming the same schema collapse to a single key; a linear find
+        // suffices as schemaTypes lists are small.
+        // Entries that do not resolve are kept under their authored name, so
+        // they can still be queried, but no context will match them to a prim.
+        TfTokenVector schemaTypes;
+        schemaTypes.reserve(metadata.schemaTypes.size());
+        for (const TfToken &schemaType : metadata.schemaTypes) {
+            const TfType type = UsdSchemaRegistry::GetTypeFromName(schemaType);
+            if (!type) {
+                TF_WARN("schemaType '%s' for validator '%s' is not a known "
+                        "schema TfType name or schema identifier.",
+                        schemaType.GetText(), metadata.name.GetText());
+            }
+            const TfToken canonicalName
+                = type ? TfToken(type.GetTypeName()) : schemaType;
+            if (std::find(schemaTypes.begin(), schemaTypes.end(),
+                          canonicalName) == schemaTypes.end()) {
+                schemaTypes.push_back(canonicalName);
+            }
+        }
         _UpdateValidatorNamesMappings(_schemaTypeToValidatorNames,
-                                      metadata.name, metadata.schemaTypes);
+                                      metadata.name, schemaTypes);
         _UpdateValidatorNamesMappings(_keywordToValidatorNames, metadata.name,
                                       metadata.keywords);
     }
@@ -809,6 +915,18 @@ UsdValidationRegistry::_CheckMetadata(
     const UsdValidationValidatorMetadata &metadata, bool checkForPrimTask,
     bool expectSuite)
 {
+    // return false if we are trying to register a suite which is associated
+    // with schemaTypes. A suite is expanded into its contained validators when
+    // validating, so only their schemaTypes are used.
+    if (expectSuite && !metadata.schemaTypes.empty()) {
+        TF_CODING_ERROR(
+            "Invalid metadata for ('%s') validator suite. Cannot provide "
+            "schemaTypes metadata for a validator suite; provide it on the "
+            "contained validators instead.",
+            metadata.name.GetText());
+        return false;
+    }
+
     // return false if we are trying to register a validator which is
     // associated with schemaTypes, and testing task is not
     // UsdValidatePrimTaskFn!
@@ -856,9 +974,10 @@ UsdValidationRegistry::_UpdateValidatorNamesMappings(
         if (tokenMap.find(token) == tokenMap.end()) {
             tokenMap.emplace(token, TfTokenVector { validatorName });
         } else {
-            // Since this method is only called from the
-            // _PopulateMetadataFromPlugInfo, its guaranteed that
-            // validatorNames will be unique in this vector.
+            // validatorName may already be in this vector, if \p tokens
+            // contains the same token more than once, e.g. a keyword provided
+            // both for all validators in a plugInfo and for this validator.
+            // _GetValidatorMetadataForToken skips repeated validator names.
             tokenMap[token].push_back(validatorName);
         }
     }

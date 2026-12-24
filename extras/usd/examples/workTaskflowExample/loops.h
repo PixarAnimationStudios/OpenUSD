@@ -7,9 +7,13 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_LOOPS_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_LOOPS_H
 
+#include "workTaskflowExample/executor.h"
+
 #include <taskflow/taskflow.hpp> 
 #include <taskflow/algorithm/for_each.hpp>
 #include <taskflow/utility/iterator.hpp>
+
+#include <utility>
 
 /// Implements WorkParallelForN
 template <typename Fn>
@@ -17,12 +21,13 @@ void
 WorkImpl_ParallelForN(size_t n, Fn &&callback, size_t grainSize)
 {
     tf::Taskflow taskflow;
-    tf::Executor executor;
-    tf::IndexRange<size_t> range(0, n, 1);
-    taskflow.for_each_by_index(range, [&](tf::IndexRange<size_t> subrange){
-        std::forward<Fn>(callback)(subrange.begin(),subrange.end());
-    });
-    executor.run(taskflow).wait();
+    taskflow.for_each_by_index(
+        tf::IndexRange<size_t>(0, n, 1),
+        [&callback](tf::IndexRange<size_t> subrange) {
+            callback(subrange.begin(), subrange.end());
+        },
+        tf::GuidedPartitioner(grainSize));
+    WorkTaskflow_RunAndWait(taskflow);
 }
 
 /// Implements WorkParallelForEach
@@ -32,12 +37,10 @@ WorkImpl_ParallelForEach(
     InputIterator first, InputIterator last, Fn &&fn)
 {
     tf::Taskflow taskflow;
-    // TODO: Currently, spawning more than 1 thread to apply fn to when the 
-    // InputIterator contains UsdPrims causes those prims to becom invalid in the 
-    // body of the function. Better if we could spawn more. 
-    tf::Executor executor(1);
-    taskflow.for_each(first, last, std::forward<Fn>(fn));
-    executor.run(taskflow).wait();
+    taskflow.for_each(first, last, [&fn](auto &&elem) {
+        fn(std::forward<decltype(elem)>(elem));
+    });
+    WorkTaskflow_RunAndWait(taskflow);
 }
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_LOOPS_H

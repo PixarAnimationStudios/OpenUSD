@@ -11,4 +11,9 @@ def "ModelInClip"
         6: 700,
         7: 800
     }
+
+    asset assetAttrNotInMiddleClips.timeSamples = {
+        6: @c.png@,
+        7: @d.png@
+    }
 }

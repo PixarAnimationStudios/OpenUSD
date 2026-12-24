@@ -49,16 +49,6 @@
                     "CapabilityStyles": {
                         "core": "fill:#cce5ff,stroke:#004085",
                         "extra": "fill:#d4edda,stroke:#155724"
-                    },
-                    "CapabilityGroups": {
-                        "Foundation": {
-                            "label": "Foundation Capabilities",
-                            "order": 1
-                        },
-                        "Extensions": {
-                            "label": "Extension Capabilities",
-                            "order": 2
-                        }
                     }
                 }
             },

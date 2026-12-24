@@ -112,19 +112,21 @@ vec3 normal;
 float displacement;
 float occlusion;
 
+// Define MaterialX to Hydra Dome Light texture mappings
+#ifdef HD_HAS_domeLightIrradiance
+#define u_envRadiance HdGetSampler_domeLightPrefilter()
+#define u_envIrradiance HdGetSampler_domeLightIrradiance()
+#else
+#define u_envRadiance HdGetSampler_domeLightFallback()
+#define u_envIrradiance HdGetSampler_domeLightFallback()
+#endif
 
+// Overload lookup function for dome light cubemaps
 vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, samplerCube envSampler)
 {
     vec3 envDir = normalize((transform * vec4(dir,0.0)).xyz);
     return textureLod(envSampler, envDir, lod).rgb;
 }
-#ifdef HD_HAS_domeLightIrradiance
-#define u_envRadiance HdGetSampler_domeLightPrefilter() 
-#define u_envIrradiance HdGetSampler_domeLightIrradiance() 
-#else
-#define u_envRadiance HdGetSampler_domeLightFallback()
-#define u_envIrradiance HdGetSampler_domeLightFallback()
-#endif
 
 struct LightData
 {
@@ -193,7 +195,7 @@ void mxInit(vec4 Peye, vec3 Neye)
     displacement = HdGet_displacement();
     occlusion = HdGet_occlusion();
 
-    // Initialize Indirect Light Textures and values
+    // Initialize Indirect Light Texture values
     u_envRadianceMips = textureQueryLevels(u_envRadiance);
 
     mat4 hdTransformationMatrix = mat4(1.0);

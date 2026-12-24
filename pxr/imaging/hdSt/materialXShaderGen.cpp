@@ -6,6 +6,7 @@
 //
 #include "pxr/imaging/hdSt/materialXShaderGen.h"
 #include "pxr/imaging/hdSt/materialXFilter.h"
+#include "pxr/imaging/hdSt/udimTextureObject.h"
 #include "pxr/imaging/hdMtlx/combinedMtlxVersion.h"
 #include "pxr/base/tf/stringUtils.h"
 
@@ -135,12 +136,134 @@ R"(#if NUM_LIGHTS > 0
 #endif
 )";
 
+static const std::string MxHdDomeLightTextureMappingsGlsl = 
+R"(#ifdef HD_HAS_domeLightIrradiance
+#define u_envRadiance HdGetSampler_domeLightPrefilter()
+#define u_envIrradiance HdGetSampler_domeLightIrradiance()
+#else
+#define u_envRadiance HdGetSampler_domeLightFallback()
+#define u_envIrradiance HdGetSampler_domeLightFallback()
+#endif
+)";
+
 static const std::string MxHdLatLongLookupCubemapGlsl = 
-R"(
-vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, samplerCube envSampler)
+R"(vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, samplerCube envSampler)
 {
     vec3 envDir = normalize((transform * vec4(dir,0.0)).xyz);
     return textureLod(envSampler, envDir, lod).rgb;
+}
+)";
+
+static const std::string MxHdUdimToImageGlsl = 
+R"(// Image Nodes
+vec2 mx_transform_uv(vec2 uv, vec2 uv_scale, vec2 uv_offset);
+
+void mx_image_float(sampler2DArray tex_array, int layer, float defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out float result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).r;
+}
+void mx_image_color3(sampler2DArray tex_array, int layer, vec3 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec3 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rgb;
+}
+void mx_image_color4(sampler2DArray tex_array, int layer, vec4 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec4 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv));
+}
+void mx_image_vector2(sampler2DArray tex_array, int layer, vec2 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec2 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rg;
+}
+void mx_image_vector3(sampler2DArray tex_array, int layer, vec3 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec3 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rgb;
+}
+void mx_image_vector4(sampler2DArray tex_array, int layer, vec4 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec4 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv));
+}
+
+// TiledImage Nodes
+void NG_tiledimage_float(sampler2DArray file, float default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out float out1)
+{
+    vec2 N_mult_float_out = texcoord * uvtiling;
+    vec2 N_sub_float_out = N_mult_float_out - uvoffset;
+    vec2 N_divtilesize_float_out = N_sub_float_out / realworldimagesize;
+    vec2 N_multtilesize_float_out = N_divtilesize_float_out * realworldtilesize;
+    float N_img_float_out = 0.0;
+    mx_image_float(file, 0, default1, N_multtilesize_float_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_float_out);
+    out1 = N_img_float_out;
+}
+
+void NG_tiledimage_color3(sampler2DArray file, vec3 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec3 out1)
+{
+    vec2 N_mult_color3_out = texcoord * uvtiling;
+    vec2 N_sub_color3_out = N_mult_color3_out - uvoffset;
+    vec2 N_divtilesize_color3_out = N_sub_color3_out / realworldimagesize;
+    vec2 N_multtilesize_color3_out = N_divtilesize_color3_out * realworldtilesize;
+    vec3 N_img_color3_out = vec3(0.0);
+    mx_image_color3(file, 0, default1, N_multtilesize_color3_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_color3_out);
+    out1 = N_img_color3_out;
+}
+void NG_tiledimage_color4(sampler2DArray file, vec4 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec4 out1)
+{
+    vec2 N_mult_color4_out = texcoord * uvtiling;
+    vec2 N_sub_color4_out = N_mult_color4_out - uvoffset;
+    vec2 N_divtilesize_color4_out = N_sub_color4_out / realworldimagesize;
+    vec2 N_multtilesize_color4_out = N_divtilesize_color4_out * realworldtilesize;
+    vec4 N_img_color4_out = vec4(0.0);
+    mx_image_color4(file, 0, default1, N_multtilesize_color4_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_color4_out);
+    out1 = N_img_color4_out;
+}
+void NG_tiledimage_vector2(sampler2DArray file, vec2 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec2 out1)
+{
+    vec2 N_mult_vector2_out = texcoord * uvtiling;
+    vec2 N_sub_vector2_out = N_mult_vector2_out - uvoffset;
+    vec2 N_divtilesize_vector2_out = N_sub_vector2_out / realworldimagesize;
+    vec2 N_multtilesize_vector2_out = N_divtilesize_vector2_out * realworldtilesize;
+    vec2 N_img_vector2_out = vec2(0.0);
+    mx_image_vector2(file, 0, default1, N_multtilesize_vector2_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector2_out);
+    out1 = N_img_vector2_out;
+}
+void NG_tiledimage_vector3(sampler2DArray file, vec3 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec3 out1)
+{
+    vec2 N_mult_vector3_out = texcoord * uvtiling;
+    vec2 N_sub_vector3_out = N_mult_vector3_out - uvoffset;
+    vec2 N_divtilesize_vector3_out = N_sub_vector3_out / realworldimagesize;
+    vec2 N_multtilesize_vector3_out = N_divtilesize_vector3_out * realworldtilesize;
+    vec3 N_img_vector3_out = vec3(0.0);
+    mx_image_vector3(file, 0, default1, N_multtilesize_vector3_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector3_out);
+    out1 = N_img_vector3_out;
+}
+void NG_tiledimage_vector4(sampler2DArray file, vec4 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec4 out1)
+{
+    vec2 N_mult_vector4_out = texcoord * uvtiling;
+    vec2 N_sub_vector4_out = N_mult_vector4_out - uvoffset;
+    vec2 N_divtilesize_vector4_out = N_sub_vector4_out / realworldimagesize;
+    vec2 N_multtilesize_vector4_out = N_divtilesize_vector4_out * realworldtilesize;
+    vec4 N_img_vector4_out = vec4(0.0);
+    mx_image_vector4(file, 0, default1, N_multtilesize_vector4_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector4_out);
+    out1 = N_img_vector4_out;
+}
+
+// UsdUVTexture Node
+void IMP_UsdUVTexture_22(sampler2DArray file, vec2 st, int wrapS, int wrapT, vec4 fallback, vec4 scale, vec4 bias, out float r, out float g, out float b, out float a, out vec3 rgb, out vec4 rgba)
+{
+    vec4 image_reader_out = vec4(0.0);
+    mx_image_color4(file, 0, fallback, st, wrapS, wrapT, 1, 0, 0, 0, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), image_reader_out);
+    vec4 image_scale_out = image_reader_out * scale;
+    vec4 image_bias_out = image_scale_out + bias;
+    r = image_bias_out[0];
+    g = image_bias_out[1];
+    b = image_bias_out[2];
+    a = image_bias_out[3];
+    rgb = vec3(r,g,b);
 }
 )";
 
@@ -244,15 +367,14 @@ HdStMaterialXShaderGen<Base>::_EmitGlslfxHeader(
     if (!_mxHdPrimvarMap.empty()) {
         Base::emitString(R"(    "attributes": {)" "\n", mxStage);
         std::string line = ""; unsigned int i = 0;
-        for (mx::StringMap::const_reference primvarPair : _mxHdPrimvarMap) {
-            const std::string type =
-                _GetGlslfxPrimvarTypeName(primvarPair.second);
+        for (auto const& [primvarName, primvarType] : _mxHdPrimvarMap) {
+            const std::string type = _GetGlslfxPrimvarTypeName(primvarType);
             if (type.empty() ) {
                 TF_WARN("MaterialX geomprop '%s' has unknown type '%s'",
-                        primvarPair.first.c_str(), primvarPair.second.c_str());
+                        primvarName.c_str(), primvarType.c_str());
             }
 
-            line += "        \"" + primvarPair.first + "\": {\n";
+            line += "        \"" + primvarName + "\": {\n";
             line += "            \"type\": \"" + type + "\"\n";
             line += "        }";
             line += (i < _mxHdPrimvarMap.size() - 1) ? ",\n" : "\n";
@@ -265,7 +387,7 @@ HdStMaterialXShaderGen<Base>::_EmitGlslfxHeader(
     if (!_mxHdTextureNames.empty()) {
         Base::emitString(R"(    "textures": {)" "\n", mxStage);
         std::string line = ""; unsigned int i = 0;
-        for (std::string const& textureName : _mxHdTextureNames) {
+        for (auto const& [textureName, textureFilePath] : _mxHdTextureNames) {
             line += "        \"" + textureName + "\": {\n        }";
             line += (i < _mxHdTextureNames.size() - 1) ? ",\n" : "\n";
             i++;
@@ -511,35 +633,11 @@ HdStMaterialXShaderGen<Base>::_EmitMxInitFunction(
     Base::emitLineBreak(mxStage);
 
     // Initialize the Indirect Light Textures
-    // Note: only need to initialize textures when bindlessTextures are enabled,
-    // when bindlessTextures are not enabled, mappings are defined in 
-    // HdStMaterialXShaderGen*::_EmitMxFunctions
-    Base::emitComment("Initialize Indirect Light Textures and values", mxStage);
-    if (_bindlessTexturesEnabled) {
-        emitLine("#ifdef HD_HAS_domeLightIrradiance", mxStage, false);
-        emitLine("u_envIrradiance = HdGetSampler_domeLightIrradiance()", mxStage);
-        emitLine("u_envRadiance = HdGetSampler_domeLightPrefilter()", mxStage);
-        emitLine("#else", mxStage, false);
-        emitLine("u_envIrradiance = HdGetSampler_domeLightFallback()", mxStage);
-        emitLine("u_envRadiance = HdGetSampler_domeLightFallback()", mxStage);
-        emitLine("#endif", mxStage, false);
-    }
+    // Note: the dome light samplers, and other textures are always mapped in
+    // HdStMaterialXShaderGen*::_EmitMxFunctions.
+    Base::emitComment("Initialize Indirect Light Texture values", mxStage);
     emitLine("u_envRadianceMips = textureQueryLevels(u_envRadiance)", mxStage);
     Base::emitLineBreak(mxStage);
-
-    // Initialize MaterialX Texture samplers with HdGetSampler equivalents
-    if (_bindlessTexturesEnabled && !_mxHdTextureNames.empty()) {
-        Base::emitComment("Initialize Material Textures", mxStage);
-        for (std::string const& textureName : _mxHdTextureNames) {
-            if (textureName == "domeLightFallback") {
-                continue;
-            }
-            emitLine(TfStringPrintf("%s = HdGetSampler_%s()",
-                    textureName.c_str(), _GetSamplerName(textureName).c_str()),
-                mxStage);
-        }
-        Base::emitLineBreak(mxStage);
-    }
 
     // Gather Direct light data from Hydra and assign the Hydra transformation 
     // matrix to the environment map matrix (u_envMatrix) to account for the
@@ -701,11 +799,8 @@ HdStMaterialXShaderGen<Base>::emitVariableDeclarations(
     // Mx variables that need to be initialized with Hd Values
     static const mx::StringSet MxHdVariables = {
         mx::HW::T_VIEW_POSITION, 
-        mx::HW::T_ENV_IRRADIANCE,   // Irradiance texture
-        mx::HW::T_ENV_RADIANCE,     // Environment map OR prefilter texture
         mx::HW::T_ENV_RADIANCE_MIPS,
         mx::HW::T_ENV_RADIANCE_SAMPLES,
-        mx::HW::T_ALBEDO_TABLE      // BRDF texture
     };
 
     // Most public uniforms are set from outside the shader
@@ -717,23 +812,24 @@ HdStMaterialXShaderGen<Base>::emitVariableDeclarations(
         const mx::ShaderPort* variable = block[i];
         const mx::TypeDesc varType = HdStMaterialXHelpers::GetMxTypeDesc(variable);
 
-        // If bindlessTextures are not enabled the Mx Smpler names are mapped 
-        // to the Hydra equivalents in HdStMaterialXShaderGen*::_EmitMxFunctions
-        if (!_bindlessTexturesEnabled && 
-            HdStMaterialXHelpers::MxTypeDescIsFilename(varType)) {
+        // The texture samplers are never declared as variables since MaterialX
+        // always uses 2D textures, but we use cubemaps for dome light textures
+        // and 2DArrays for UDIMS. These mappings are #defined to the 
+        // appropriate HdGetSampler call instead in _EmitMxFunctions
+        if (HdStMaterialXHelpers::MxTypeDescIsFilename(varType)) {
             continue;
         }
 
         // Only declare the variables that we need to initialize with Hd Data
         if ( (isPublicUniform && !_IsHardcodedPublicUniform(varType))
             || MxHdVariables.count(variable->getName()) ) {
-            Base::emitVariableDeclaration(variable, mx::EMPTY_STRING,
-                                    context, stage, false /* assignValue */);
+            Base::emitVariableDeclaration(variable,
+                mx::EMPTY_STRING, context, stage, false /* assignValue */);
         }
         // Otherwise assign the value from MaterialX
         else {
-            Base::emitVariableDeclaration(variable, qualifier,
-                                    context, stage, assignValue);
+            Base::emitVariableDeclaration(
+                variable, qualifier, context, stage, assignValue);
         }
         Base::emitString(separator, stage);
         Base::emitLineEnd(stage, false);
@@ -989,41 +1085,48 @@ HdStMaterialXShaderGenBaseGlsl<Base>::_EmitMxFunctions(
     this->_EmitConstantsUniformsAndTypeDefs(
         mxContext, mxStage, this->_syntax->getConstantQualifier());
 
+    // Define mappings for the DomeLight Textures. This is done whether or not
+    // bindless textures are enabled since the dome light textures are cubemaps
+    // and cannot be assigned to the (2D) MaterialX sampler variables.
+    this->emitComment(
+        "Define MaterialX to Hydra Dome Light texture mappings", mxStage);
+    this->emitString(MxHdDomeLightTextureMappingsGlsl, mxStage);
+    this->emitLineBreak(mxStage);
+
+    // Define mappings for the MaterialX Textures. This is similarly done 
+    // whether or not bindless textures are enabled since UDIMs use 
+    // sampler2DArrays and cannot be assigned to the MaterialX sampler2D 
+    // variables. 
+    bool emitUdimOverloads = false;
+    if (!this->_mxHdTextureNames.empty()) {
+        this->emitComment("Define MaterialX to Hydra Sampler mappings", mxStage);
+        for (auto const& [textureName, filePath] : this->_mxHdTextureNames) {
+            if (textureName == "domeLightFallback") {
+                continue;
+            }
+            this->emitLine(TfStringPrintf("#define %s HdGetSampler_%s()",
+                textureName.c_str(), _GetSamplerName(textureName).c_str()),
+                mxStage, false);
+            
+            if (HdStIsSupportedUdimTexture(filePath)) {
+                emitUdimOverloads = true;
+            }
+        }
+        this->emitLineBreak(mxStage);
+    }
+
     // Emit an overload of mx_latlong_map_lookup that is able to query the
     // cubemaps generated for the dome light.
+    Base::emitComment("Overload lookup function for dome light cubemaps", mxStage);
     Base::emitString(MxHdLatLongLookupCubemapGlsl, mxStage);
-
-    // If bindlessTextures are not enabled, the above for loop skips
-    // initializing textures. Initialize them here by defining mappings
-    // to the appropriate HdGetSampler function.
-    if (!this->_bindlessTexturesEnabled) {
-        // Define mappings for the DomeLight Textures
-        this->emitLine("#ifdef HD_HAS_domeLightIrradiance", mxStage, false);
-        this->emitLine("#define u_envRadiance "
-                 "HdGetSampler_domeLightPrefilter() ", mxStage, false);
-        this->emitLine("#define u_envIrradiance "
-                "HdGetSampler_domeLightIrradiance() ", mxStage, false);
-        this->emitLine("#else", mxStage, false);
-        this->emitLine("#define u_envRadiance "
-                "HdGetSampler_domeLightFallback()", mxStage, false);
-        this->emitLine("#define u_envIrradiance "
-                "HdGetSampler_domeLightFallback()", mxStage, false);
-        this->emitLine("#endif", mxStage, false);
-        this->emitLineBreak(mxStage);
-
-        // Define mappings for the MaterialX Textures
-        if (!this->_mxHdTextureNames.empty()) {
-            this->emitComment("Define MaterialX to Hydra Sampler mappings", mxStage);
-            for (std::string const& textureName : this->_mxHdTextureNames) {
-                if (textureName == "domeLightFallback") {
-                    continue;
-                }
-                this->emitLine(TfStringPrintf("#define %s HdGetSampler_%s()",
-                    textureName.c_str(), _GetSamplerName(textureName).c_str()),
-                    mxStage, false);
-            }
-            this->emitLineBreak(mxStage);
-        }
+    Base::emitLineBreak(mxStage);
+    
+    // Emit overloads of mx_image_xxx that are able to query the
+    // sampler2DArray generated for UDIMS.
+    if (emitUdimOverloads) {
+        Base::emitComment("Overload image functions for UDIMs", mxStage);
+        Base::emitString(MxHdUdimToImageGlsl, mxStage);
+        Base::emitLineBreak(mxStage);
     }
 
     this->_EmitDataStructsAndFunctionDefinitions(
@@ -1119,6 +1222,16 @@ HdStMaterialXShaderGenVkGlsl::HdStMaterialXShaderGenVkGlsl(
 // HdSt MaterialX ShaderGen Metal
 // ----------------------------------------------------------------------------
 
+static const std::string MxHdDomeLightTextureMappingsMsl = R"(
+#ifdef HD_HAS_domeLightIrradiance
+#define u_envRadiance MetalTextureCube{HdGetSampler_domeLightPrefilter(), samplerBind_domeLightPrefilter}
+#define u_envIrradiance MetalTextureCube{HdGetSampler_domeLightIrradiance(), samplerBind_domeLightIrradiance}
+#else
+#define u_envRadiance MetalTexture{HdGetSampler_domeLightFallback(), samplerBind_domeLightFallback}
+#define u_envIrradiance MetalTexture{HdGetSampler_domeLightFallback(), samplerBind_domeLightFallback}
+#endif
+)";
+
 static const std::string MxHdLatLongLookupCubemapMsl = R"(
 #if !defined(HDST_MTLX_METAL_TEXURE_CUBE)
 struct MetalTextureCube
@@ -1159,6 +1272,152 @@ vec3 mx_latlong_map_lookup(vec3 dir, mat4 transform, float lod, MetalTextureCube
     return textureLod(envSampler, envDir, lod).rgb;
 }
 )";
+
+static const std::string MxHdUdimToImageMsl = R"(
+struct MetalTextureArray
+{
+    texture2d_array<float> tex;
+    sampler s;
+
+    // needed for Storm
+    int get_width() { return tex.get_width(); }
+    int get_height() { return tex.get_height(); }
+    int get_num_mip_levels() { return tex.get_num_mip_levels(); }
+};
+
+float4 texture(MetalTextureArray mtlTex, float3 coord)
+{
+    return mtlTex.tex.sample(mtlTex.s, coord.xy, coord.z);
+}
+
+float4 textureLod(MetalTextureArray mtlTex, float3 coord, float lod)
+{
+    return mtlTex.tex.sample(mtlTex.s, coord.xy, coord.z, level(lod));
+}
+
+float4 textureGrad(MetalTextureArray mtlTex, float3 coord, float2 dx, float2 dy)
+{
+    return mtlTex.tex.sample(mtlTex.s, coord.xy, coord.z, gradient2d(dx, dy));
+}
+
+int2 textureSize(MetalTextureArray mtlTex, int mipLevel)
+{
+    return int2(mtlTex.tex.get_width(), mtlTex.tex.get_height());
+}
+
+
+// Image Nodes
+void mx_image_float(MetalTextureArray tex_array, int layer, float defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out float result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).r;
+}
+void mx_image_color3(MetalTextureArray tex_array, int layer, vec3 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec3 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rgb;
+}
+void mx_image_color4(MetalTextureArray tex_array, int layer, vec4 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec4 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv));
+}
+void mx_image_vector2(MetalTextureArray tex_array, int layer, vec2 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec2 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rg;
+}
+void mx_image_vector3(MetalTextureArray tex_array, int layer, vec3 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec3 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv)).rgb;
+}
+void mx_image_vector4(MetalTextureArray tex_array, int layer, vec4 defaultval, vec2 texcoord, int uaddressmode, int vaddressmode, int filtertype, int framerange, int frameoffset, int frameendaction, vec2 uv_scale, vec2 uv_offset, out vec4 result)
+{
+    vec2 uv = mx_transform_uv(texcoord, uv_scale, uv_offset);
+    result = texture(tex_array, hd_sample_udim(uv));
+}
+
+
+// TiledImage Nodes
+void NG_tiledimage_float(MetalTextureArray file, float default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out float out1)
+{
+    vec2 N_mult_float_out = texcoord * uvtiling;
+    vec2 N_sub_float_out = N_mult_float_out - uvoffset;
+    vec2 N_divtilesize_float_out = N_sub_float_out / realworldimagesize;
+    vec2 N_multtilesize_float_out = N_divtilesize_float_out * realworldtilesize;
+    float N_img_float_out = 0.0;
+    mx_image_float(file, 0, default1, N_multtilesize_float_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_float_out);
+    out1 = N_img_float_out;
+}
+
+void NG_tiledimage_color3(MetalTextureArray file, vec3 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec3 out1)
+{
+    vec2 N_mult_color3_out = texcoord * uvtiling;
+    vec2 N_sub_color3_out = N_mult_color3_out - uvoffset;
+    vec2 N_divtilesize_color3_out = N_sub_color3_out / realworldimagesize;
+    vec2 N_multtilesize_color3_out = N_divtilesize_color3_out * realworldtilesize;
+    vec3 N_img_color3_out = vec3(0.0);
+    mx_image_color3(file, 0, default1, N_multtilesize_color3_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_color3_out);
+    out1 = N_img_color3_out;
+}
+void NG_tiledimage_color4(MetalTextureArray file, vec4 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec4 out1)
+{
+    vec2 N_mult_color4_out = texcoord * uvtiling;
+    vec2 N_sub_color4_out = N_mult_color4_out - uvoffset;
+    vec2 N_divtilesize_color4_out = N_sub_color4_out / realworldimagesize;
+    vec2 N_multtilesize_color4_out = N_divtilesize_color4_out * realworldtilesize;
+    vec4 N_img_color4_out = vec4(0.0);
+    mx_image_color4(file, 0, default1, N_multtilesize_color4_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_color4_out);
+    out1 = N_img_color4_out;
+}
+void NG_tiledimage_vector2(MetalTextureArray file, vec2 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec2 out1)
+{
+    vec2 N_mult_vector2_out = texcoord * uvtiling;
+    vec2 N_sub_vector2_out = N_mult_vector2_out - uvoffset;
+    vec2 N_divtilesize_vector2_out = N_sub_vector2_out / realworldimagesize;
+    vec2 N_multtilesize_vector2_out = N_divtilesize_vector2_out * realworldtilesize;
+    vec2 N_img_vector2_out = vec2(0.0);
+    mx_image_vector2(file, 0, default1, N_multtilesize_vector2_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector2_out);
+    out1 = N_img_vector2_out;
+}
+void NG_tiledimage_vector3(MetalTextureArray file, vec3 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec3 out1)
+{
+    vec2 N_mult_vector3_out = texcoord * uvtiling;
+    vec2 N_sub_vector3_out = N_mult_vector3_out - uvoffset;
+    vec2 N_divtilesize_vector3_out = N_sub_vector3_out / realworldimagesize;
+    vec2 N_multtilesize_vector3_out = N_divtilesize_vector3_out * realworldtilesize;
+    vec3 N_img_vector3_out = vec3(0.0);
+    mx_image_vector3(file, 0, default1, N_multtilesize_vector3_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector3_out);
+    out1 = N_img_vector3_out;
+}
+void NG_tiledimage_vector4(MetalTextureArray file, vec4 default1, vec2 texcoord, vec2 uvtiling, vec2 uvoffset, vec2 realworldimagesize, vec2 realworldtilesize, int filtertype, int framerange, int frameoffset, int frameendaction, out vec4 out1)
+{
+    vec2 N_mult_vector4_out = texcoord * uvtiling;
+    vec2 N_sub_vector4_out = N_mult_vector4_out - uvoffset;
+    vec2 N_divtilesize_vector4_out = N_sub_vector4_out / realworldimagesize;
+    vec2 N_multtilesize_vector4_out = N_divtilesize_vector4_out * realworldtilesize;
+    vec4 N_img_vector4_out = vec4(0.0);
+    mx_image_vector4(file, 0, default1, N_multtilesize_vector4_out, 2, 2, filtertype, framerange, frameoffset, frameendaction, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), N_img_vector4_out);
+    out1 = N_img_vector4_out;
+}
+
+// UsdUVTexture Node
+void IMP_UsdUVTexture_22(MetalTextureArray file, vec2 st, int wrapS, int wrapT, vec4 fallback, vec4 scale, vec4 bias, out float r, out float g, out float b, out float a, out vec3 rgb, out vec4 rgba)
+{
+    vec4 image_reader_out = vec4(0.0);
+    mx_image_color4(file, 0, fallback, st, wrapS, wrapT, 1, 0, 0, 0, vec2(1.000000, 1.000000), vec2(0.000000, 0.000000), image_reader_out);
+    vec4 image_scale_out = image_reader_out * scale;
+    vec4 image_bias_out = image_scale_out + bias;
+    r = image_bias_out[0];
+    g = image_bias_out[1];
+    b = image_bias_out[2];
+    a = image_bias_out[3];
+    rgb = vec3(r,g,b);
+    rgba = image_bias_out;
+}
+)";
+
 namespace {
     // Create a customized version of the class mx::SurfaceNodeMsl
     // to be able to notify the shader generator when we start/end
@@ -1307,49 +1566,52 @@ HdStMaterialXShaderGenMsl::_EmitMxFunctions(
     _EmitConstantsUniformsAndTypeDefs(
         mxContext, mxStage,_syntax->getConstantQualifier());
 
+    // Define mappings for the DomeLight Textures. This is done whether or not 
+    // bindless textures are enabled since the dome light textures are cubemaps
+    // and cannot be assigned to the (2D) MaterialX sampler variables. 
+    emitComment("Define MaterialX to Hydra Dome Light texture mappings", mxStage);
+    emitString(MxHdDomeLightTextureMappingsMsl, mxStage);
+    emitLineBreak(mxStage);
+
+    // Define mappings for the MaterialX Textures. This is similarly done 
+    // whether or not bindless textures are enabled since UDIMs use 
+    // sampler2DArrays and cannot be assigned to the MaterialX sampler2D 
+    // variables. 
+    bool emitUdimOverloads = false;
+    if (!_mxHdTextureNames.empty()) {
+        emitComment("Define MaterialX to Hydra Sampler mappings", mxStage);
+        for (auto const& [textureName, filePath] : _mxHdTextureNames) {
+            if (textureName == "domeLightFallback") {
+                continue;
+            }
+            
+            std::string metalTextureType = "MetalTexture";
+            if (HdStIsSupportedUdimTexture(filePath)) {
+                metalTextureType = "MetalTextureArray";
+                emitUdimOverloads = true;
+            }
+            emitLine(TfStringPrintf(
+                "#define %s %s{HdGetSampler_%s(), samplerBind_%s}",
+                    textureName.c_str(), metalTextureType.c_str(),
+                    _GetSamplerName(textureName).c_str(),
+                    textureName.c_str()),
+                mxStage, false);
+        }
+        emitLineBreak(mxStage);
+    }
+
     // Emit an overload of mx_latlong_map_lookup that is able to query the
     // cubemaps generated for the dome light.
+    emitComment("Overload lookup function for dome light cubemaps", mxStage);
     emitString(MxHdLatLongLookupCubemapMsl, mxStage);
+    emitLineBreak(mxStage);
 
-    // If bindlessTextures are not enabled, the above for loop skips
-    // initializing textures. Initialize them here by defining mappings
-    // to the appropriate HdGetSampler function.
-    if (!_bindlessTexturesEnabled) {
-
-        // Define mappings for the DomeLight Textures
-        emitLine("#ifdef HD_HAS_domeLightIrradiance", mxStage, false);
-        emitLine("#define u_envRadiance "
-                "MetalTextureCube{HdGetSampler_domeLightPrefilter(), "
-                "samplerBind_domeLightPrefilter} ", mxStage, false);
-        emitLine("#define u_envIrradiance "
-                "MetalTextureCube{HdGetSampler_domeLightIrradiance(), "
-                "samplerBind_domeLightIrradiance} ", mxStage, false);
-        emitLine("#else", mxStage, false);
-        emitLine("#define u_envRadiance "
-                "MetalTexture{HdGetSampler_domeLightFallback(), "
-                "samplerBind_domeLightFallback}", mxStage, false);
-        emitLine("#define u_envIrradiance "
-                "MetalTexture{HdGetSampler_domeLightFallback(), "
-                "samplerBind_domeLightFallback}", mxStage, false);
-        emitLine("#endif", mxStage, false);
+    // Emit overloads of mx_image_xxx that are able to query the
+    // sampler2DArray generated for UDIMS.
+    if (emitUdimOverloads) {
+        emitComment("Overload image functions for UDIMs", mxStage);
+        emitString(MxHdUdimToImageMsl, mxStage);
         emitLineBreak(mxStage);
-
-        // Define mappings for the MaterialX Textures
-        if (!_mxHdTextureNames.empty()) {
-            emitComment("Define MaterialX to Hydra Sampler mappings", mxStage);
-            for (std::string const &textureName : _mxHdTextureNames) {
-                if (textureName == "domeLightFallback") {
-                    continue;
-                }
-                emitLine(TfStringPrintf(
-                    "#define %s MetalTexture{HdGetSampler_%s(), samplerBind_%s}",
-                        textureName.c_str(),
-                        _GetSamplerName(textureName).c_str(),
-                        textureName.c_str()),
-                    mxStage, false);
-            }
-            emitLineBreak(mxStage);
-        }
     }
 
     _EmitDataStructsAndFunctionDefinitions(

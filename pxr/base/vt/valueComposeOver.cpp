@@ -11,7 +11,10 @@
 #include "pxr/base/vt/value.h"
 #include "pxr/base/vt/valueRef.h"
 
+#include "pxr/base/arch/demangle.h"
+#include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/hash.h"
+#include "pxr/base/tf/safeTypeCompare.h"
 #include "pxr/base/tf/spinRWMutex.h"
 
 #include <typeindex>
@@ -96,8 +99,17 @@ struct Vt_ValueComposeRegistry
         return inserted;
     }
 
+    // Record that a missing registration for \p strong has been reported.
+    // Return true if this is the first such report for \p strong.
+    bool
+    MarkMissingReported(std::type_index const &strong) {
+        TfSpinRWMutex::ScopedLock lock(_rwMutex);
+        return _missingReported.insert(strong).second;
+    }
+
     mutable TfSpinRWMutex _rwMutex;
     std::unordered_set<std::type_index> _allStrongTypes;
+    std::unordered_set<std::type_index> _missingReported;
     std::unordered_map<Types, ComposeFunc, TfHash> _composeFns;
 };
 
@@ -114,6 +126,28 @@ static Vt_ValueComposeRegistry const &
 _GetComposeRegistry()
 {
     return _GetMutableComposeRegistry();
+}
+
+// Every VtArrayEdit<T> reports that it can compose, but its compose-over
+// functions exist only if someone called VtRegisterArrayEditComposeOver<T>().
+// A missing registration silently produces wrong results, so issue a coding
+// error, once per array edit type.
+static void
+_ReportMissingArrayEditComposeOver(VtValueRef stronger, VtValueRef weaker)
+{
+    if (!stronger.IsArrayEditValued() ||
+        !(weaker.IsHolding<VtBackgroundType>() ||
+          TfSafeTypeCompare(weaker.GetElementTypeid(),
+                            stronger.GetElementTypeid()))) {
+        return;
+    }
+    if (_GetMutableComposeRegistry()
+        .MarkMissingReported(stronger.GetTypeid())) {
+        TF_CODING_ERROR("No compose-over functions registered for '%s'; call "
+                        "VtRegisterArrayEditComposeOver<%s>()",
+                        ArchGetDemangled(stronger.GetTypeid()).c_str(),
+                        ArchGetDemangled(stronger.GetElementTypeid()).c_str());
+    }
 }
 
 } // anon
@@ -154,6 +188,9 @@ VtValueTryComposeOver(VtValueRef stronger, VtValueRef weaker)
                                              weaker.GetTypeid())) {
         ret = (*fn)(stronger, weaker);
     }
+    else {
+        _ReportMissingArrayEditComposeOver(stronger, weaker);
+    }
     return ret;
 }
 
@@ -176,6 +213,10 @@ VtValueComposeOver(VtValueRef stronger, VtValueRef weaker)
              fn = _GetComposeRegistry().Find(stronger.GetTypeid(),
                                              weaker.GetTypeid())) {
         ret = (*fn)(stronger, weaker);
+    }
+    else {
+        _ReportMissingArrayEditComposeOver(stronger, weaker);
+        ret = stronger;
     }
     return ret;
 }

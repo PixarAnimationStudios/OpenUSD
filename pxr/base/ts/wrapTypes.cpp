@@ -83,25 +83,6 @@ void wrapTypes()
     TfPyWrapEnum<TsSplineSampleSource>();
     TfPyWrapEnum<TsTangentAlgorithm>();
 
-    class_<Ts_LoopParams>("_LoopParams")
-
-        // Default init is not suppressed, so automatically generated.
-
-        .def(init<const Ts_LoopParams &>())
-        .def(self == self)
-        .def(self != self)
-
-        .def_readwrite("protoStart", &Ts_LoopParams::protoStart)
-        .def_readwrite("protoEnd", &Ts_LoopParams::protoEnd)
-        .def_readwrite("numPreLoops", &Ts_LoopParams::numPreLoops)
-        .def_readwrite("numPostLoops", &Ts_LoopParams::numPostLoops)
-        .def_readwrite("valueOffset", &Ts_LoopParams::valueOffset)
-
-        .def("GetPrototypeInterval", &Ts_LoopParams::GetPrototypeInterval)
-        .def("GetLoopedInterval", &Ts_LoopParams::GetLoopedInterval)
-
-        ;
-
     class_<TsExtrapolation>("Extrapolation")
 
         // Default init is not suppressed, so automatically generated.

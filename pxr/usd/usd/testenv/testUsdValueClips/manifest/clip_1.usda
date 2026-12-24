@@ -12,5 +12,10 @@ def "Clip"
         1: -1.0,
     }
 
+    double inManifestAndInClipNotInRef.timeSamples = {
+        0: 0.0,
+        1: -1.0,
+    }
+
     uniform double uniformInManifestAndInClip = 0.0
 }

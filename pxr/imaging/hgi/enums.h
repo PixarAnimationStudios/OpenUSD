@@ -63,6 +63,9 @@ using HgiBits = uint32_t;
 /// <li>HgiDeviceCapabilitiesForceEarlyFragmentTest:
 ///   Supports enforcing early fragment test(https://www.khronos.org/opengl/wiki/Early_Fragment_Test),
 ///   regardless of the body of the shader</li>
+/// <li>HgiDeviceCapabilitiesBitsConcurrentShaderCreation:
+///   CreateShaderFunction, CreateShaderProgram, CreateGraphicsPipeline and
+///   CreateComputePipeline may be called concurrently from multiple threads.</li>
 /// </ul>
 ///
 enum HgiDeviceCapabilitiesBits : HgiBits
@@ -88,6 +91,7 @@ enum HgiDeviceCapabilitiesBits : HgiBits
     HgiDeviceCapabilitiesBitsRoundPoints              = 1 << 18,
     HgiDeviceCapabilitiesBitsSingleSlotResourceArrays = 1 << 19,
     HgiDeviceCapabilitiesForceEarlyFragmentTest       = 1 << 20,
+    HgiDeviceCapabilitiesBitsConcurrentShaderCreation = 1 << 21,
 };
 
 using HgiDeviceCapabilities = HgiBits;

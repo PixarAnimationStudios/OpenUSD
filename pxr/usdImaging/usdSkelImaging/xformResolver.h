@@ -42,16 +42,29 @@ class UsdSkelImagingDataSourceXformResolver
 {
 public:
     /// Construct from data source of relevant prim.
+    ///
+    /// If computeAnimationSources is false, the instance animation
+    /// sources/offsets are not computed (they're empty). Prims that only need
+    /// the transform and instancer paths (e.g. skinned meshes) should pass
+    /// false: computing them visits every instance of the instancer.
     UsdSkelImagingDataSourceXformResolver(
-        HdSceneIndexBaseRefPtr const &sceneIndex,
-        HdContainerDataSourceHandle const &primSource);
+        const HdSceneIndexBaseRefPtr &sceneIndex,
+        const HdContainerDataSourceHandle &primSource,
+        bool computeAnimationSources = true);
 
     /// Data source for the transform.
     HdMatrixDataSourceHandle GetPrimLocalToCommonSpace() const;
 
-    /// Get skel:animationSource instance primvar value from the immediate
-    /// instancer.
-    VtArray<SdfPath> GetInstanceAnimationSource() const;
+    /// Get the UsdSkelImagingAnimationSourcesSchema sources attribute from the 
+    /// immediate instancer.
+    const VtArray<SdfPath> &GetInstanceAnimationSources() const {
+        return _instanceAnimationSources;
+    }
+    /// Get the UsdSkelImagingAnimationSourcesSchema offsets attribute from the 
+    /// immediate instancer.
+    HdDurationArrayDataSourceHandle GetInstanceAnimationOffsets() const {
+        return _instanceAnimationOffsets;
+    }
 
     /// Paths of instancer contributing to the transform. They
     /// need to be observed for invalidation.
@@ -69,14 +82,34 @@ public:
     /// If a dirty message for any instancer includes this locator,
     /// we need to refetch the transform data source.
     static const HdDataSourceLocator &GetInstanceXformLocator();
-    /// If a dirty message for any instancer includes this locator,
-    /// we need to refresh XXXXX
+    /// If a dirty message for any instancer includes this locator (the
+    /// skelInstancedAnimationSources schema, i.e. sources or offsets),
+    /// we need to reconstruct UsdSkelImagingDataSourceXformResolver.
     static const HdDataSourceLocator &GetInstanceAnimationSourceLocator();
 
 private:
-    HdSceneIndexBaseRefPtr const _sceneIndex;
-    HdContainerDataSourceHandle const _primSource;
+    /// Helper struct for initializing const VtArray member variables
+    struct _InstancerData {
+        VtArray<SdfPath> paths;
+        VtArray<SdfPath> animSources;
+        HdDurationArrayDataSourceHandle animOffsets;
+
+        _InstancerData(
+            const HdSceneIndexBaseRefPtr &sceneIndex,
+            HdContainerDataSourceHandle primSource,
+            bool computeAnimationSources);
+    };
+    UsdSkelImagingDataSourceXformResolver(
+        const HdSceneIndexBaseRefPtr &sceneIndex,
+        const HdContainerDataSourceHandle &primSource,
+        _InstancerData&& instancerData);
+
+    const HdSceneIndexBaseRefPtr _sceneIndex;
+    const HdContainerDataSourceHandle _primSource;
+
     const VtArray<SdfPath> _instancerPaths;
+    const VtArray<SdfPath> _instanceAnimationSources;
+    const HdDurationArrayDataSourceHandle _instanceAnimationOffsets;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

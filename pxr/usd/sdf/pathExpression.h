@@ -17,7 +17,6 @@
 
 #include <iosfwd>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -86,7 +85,7 @@ public:
 
         friend bool
         operator==(ExpressionReference const &l, ExpressionReference const &r) {
-            return std::tie(l.path, l.name) == std::tie(r.path, r.name);
+            return l.path == r.path && l.name == r.name;
         }
         
         friend bool
@@ -95,9 +94,9 @@ public:
         }
 
         friend void swap(ExpressionReference &l, ExpressionReference &r) {
-            auto lt = std::tie(l.path, l.name);
-            auto rt = std::tie(r.path, r.name);
-            swap(lt, rt);
+            using std::swap;
+            swap(l.path, r.path);
+            swap(l.name, r.name);
         }
     };
 
@@ -161,17 +160,19 @@ public:
     /// Produce a new expression representing the set-algebraic operation \p op
     /// with operands \p left and \p right.  The \p op must be one of
     /// ImpliedUnion, Union, Intersection, or Difference.
+    ///
+    /// The result reuses the storage of \p left and appends \p right to it, so
+    /// this takes time linear in the size of \p right.  Pass \p left as an
+    /// rvalue to avoid copying it.  When building a large expression, keep
+    /// the larger operand on the left: a left-deep chain, such as repeatedly
+    /// combining an accumulated expression with an atom, takes linear time
+    /// overall.  Union and Intersection are commutative, and A - B can be built
+    /// as ~B & A, so any expression can be built this way in O(n log n) time
+    /// for n atoms, at the cost of a different GetText().  Parsing takes
+    /// linear time regardless of the expression's shape.
     SDF_API
     static SdfPathExpression
-    MakeOp(Op op, SdfPathExpression &&left, SdfPathExpression &&right);
-
-    /// \overload
-    static SdfPathExpression
-    MakeOp(Op op,
-           SdfPathExpression const &left,
-           SdfPathExpression const &right) {
-        return MakeOp(op, SdfPathExpression(left), SdfPathExpression(right));
-    }
+    MakeOp(Op op, SdfPathExpression left, SdfPathExpression right);
 
     /// Produce a new expression containing only the reference \p ref.
     SDF_API
@@ -255,6 +256,19 @@ public:
         TfFunctionRef<void (std::vector<std::pair<Op, int>> const &)> logic,
         TfFunctionRef<void (ExpressionReference const &)> ref,
         TfFunctionRef<void (PathPattern const &)> pattern) const;
+
+    /// Return a new expression created by replacing each ExpressionReference
+    /// with the subexpression returned by calling \p ref with it, and each
+    /// PathPattern with the subexpression returned by calling \p pattern with
+    /// it.  The logical operations are kept and simplified as MakeOp() and
+    /// MakeComplement() do, so for example a pattern replaced by Nothing()
+    /// drops out of a union.  To leave an atom unchanged, return an expression
+    /// containing the passed argument by calling MakeAtom().
+    SDF_API
+    SdfPathExpression
+    TransformAtoms(
+        TfFunctionRef<SdfPathExpression (ExpressionReference const &)> ref,
+        TfFunctionRef<SdfPathExpression (PathPattern const &)> pattern) const;
 
     /// Return a new expression created by replacing literal path prefixes that
     /// start with \p oldPrefix with \p newPrefix. If \p newPrefix is an empty
@@ -377,6 +391,8 @@ public:
     }
 
 private:
+    friend class Sdf_PathExpressionBuilder;
+
     template <class HashState>
     friend void TfHashAppend(HashState &h, SdfPathExpression const &expr) {
         h.Append(expr._ops, expr._refs, expr._patterns, expr._parseError);
@@ -388,8 +404,10 @@ private:
 
     friend bool
     operator==(SdfPathExpression const &l, SdfPathExpression const &r) {
-        return std::tie(l._ops, l._refs, l._patterns, l._parseError) ==
-               std::tie(r._ops, r._refs, r._patterns, r._parseError);
+        return l._ops == r._ops &&
+            l._refs == r._refs &&
+            l._patterns == r._patterns &&
+            l._parseError == r._parseError;
     }
 
     friend bool
@@ -398,11 +416,16 @@ private:
     }
 
     friend void swap(SdfPathExpression &l, SdfPathExpression &r) {
-        auto lt = std::tie(l._ops, l._refs, l._patterns, l._parseError);
-        auto rt = std::tie(r._ops, r._refs, r._patterns, r._parseError);
-        swap(lt, rt);
+        using std::swap;
+        swap(l._ops, r._ops);
+        swap(l._refs, r._refs);
+        swap(l._patterns, r._patterns);
+        swap(l._parseError, r._parseError);
     }
 
+    // Operations are stored in postfix order, so each subexpression occupies a
+    // contiguous range ending with its operation.  References and patterns are
+    // stored in the order they appear in the expression.
     std::vector<Op> _ops;
     std::vector<ExpressionReference> _refs;
     std::vector<PathPattern> _patterns;

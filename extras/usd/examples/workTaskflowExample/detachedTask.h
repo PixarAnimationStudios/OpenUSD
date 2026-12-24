@@ -7,24 +7,21 @@
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_DETACHED_TASK_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_DETACHED_TASK_H
 
-#include "workTaskflowExample/api.h"
-#include "workTaskflowExample/dispatcher.h"
+#include "workTaskflowExample/executor.h"
 
-WORK_TASKFLOW_EXAMPLE_API
-WorkImpl_Dispatcher &
-WorkTaskflow_GetDetachedDispatcher();
+#include <utility>
 
-WORK_TASKFLOW_EXAMPLE_API
-void
-WorkTaskflow_EnsureDetachedTaskProgress();
-
+/// Implements WorkRunDetachedTask
+///
+/// The global executor always has worker threads, so detached tasks make
+/// progress without anyone waiting for them.  The executor is never destroyed,
+/// so detached tasks may still run after main() returns.
 template <typename Fn>
 void
 WorkImpl_RunDetachedTask(Fn &&fn)
 {
-    WorkImpl_Dispatcher &dispatcher = WorkTaskflow_GetDetachedDispatcher();
-    dispatcher.RunWithGlobal(std::forward<Fn>(fn));
-    WorkTaskflow_EnsureDetachedTaskProgress();
-};
+    WorkTaskflow_GetGlobalExecutor().silent_async(
+        WorkTaskflow_MakeCopyable(std::forward<Fn>(fn)));
+}
 
 #endif // PXR_EXTRAS_USD_EXAMPLES_WORK_TASKFLOW_EXAMPLE_DETACHED_TASK_H

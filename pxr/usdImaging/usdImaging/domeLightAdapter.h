@@ -58,15 +58,21 @@ public:
 
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(UsdPrim const& prim,
          UsdImagingIndexProxy* index,
          UsdImagingInstancerContext const* instancerContext = NULL) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsSupported(UsdImagingIndexProxy const* index) const override;
     
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                              UsdImagingIndexProxy* index) override final ;

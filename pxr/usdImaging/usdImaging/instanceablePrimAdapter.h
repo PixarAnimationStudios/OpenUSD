@@ -19,6 +19,10 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// An abstract adapter class for prims that are instanceable. Adapters for
 /// instanceable prims should derive from this class instead of
 /// UsdImaginggPrimAdapter.
+///
+/// \deprecated Hydra 1.0 scene delegate API; this interface class
+/// will be removed in the future
+///
 class UsdImagingInstanceablePrimAdapter : public UsdImagingPrimAdapter
 {
 public:
@@ -33,6 +37,8 @@ protected:
     
     // Given the USD path for a prim of this adapter's type, returns
     // the prim's Hydra cache path.
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath
     ResolveCachePath(
@@ -41,6 +47,8 @@ protected:
             instancerContext = nullptr) const override;
     
     // Given the cachePath and instancerContext, resolve the proxy prim path
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath
     ResolveProxyPrimPath(

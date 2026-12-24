@@ -104,6 +104,67 @@ bool TsSpline::operator!=(const TsSpline &other) const
 ////////////////////////////////////////////////////////////////////////////////
 // Value types
 
+bool TsSpline::CanSetValueType(
+    TfType valueType,
+    std::string* const reasonOut) const
+{
+    // This is essentially the same as CanSetKnot() for a knot of the given
+    // valueType, but it also checks for supported value types and has more
+    // specific error messages.
+
+    // If the spline is already of valueType then succeed.
+    if (_GetData()->isTyped && valueType == GetValueType()) {
+        return true;
+    }
+
+    // Fail if this is not a supported value type.
+    if (!TsSpline::IsSupportedValueType(valueType)) {
+        if (reasonOut) {
+            *reasonOut = TfStringPrintf(
+                "The value type '%s' is not supported by TsSpline.",
+                valueType.GetTypeName().c_str());
+        }
+        return false;
+    }
+
+    // If the data is typed and matches the spline then we've already returned
+    // true above, so any typed data is a mismatch. Fail.
+    if (_GetData()->isTyped)
+    {
+        if (reasonOut)
+        {
+            *reasonOut = TfStringPrintf(
+                "Cannot change spline of value type '%s' into a spline of"
+                " value type '%s'",
+                GetValueType().GetTypeName().c_str(),
+                valueType.GetTypeName().c_str());
+        }
+        return false;
+    }
+
+    // The valueType is supported and data is untyped, return true.
+    return true;
+}
+
+bool TsSpline::SetValueType(TfType valueType)
+{
+    std::string errorMsg;
+
+    if (!CanSetValueType(valueType, &errorMsg)) {
+        TF_CODING_ERROR(errorMsg);
+        return false;
+    }
+
+    // _PrepareForWrite does two things: it sets the valueType if the value is
+    // not yet typed, and it ensures that the _data pointer is not shared. We
+    // don't want to unshare _data unecessarily so only call _PrepareForWrite if
+    // we're actually setting the valueType on an untyped spline.
+    if (!_GetData()->isTyped) {
+        _PrepareForWrite(valueType);
+    }
+    return true;
+}
+
 TfType TsSpline::GetValueType() const
 {
     return _GetData()->GetValueType();
@@ -145,14 +206,6 @@ void TsSpline::SetPreExtrapolation(
     const TsExtrapolation &extrap)
 {
     _PrepareForWrite();
-    if (extrap.IsLooping() && extrap.loopBoundaryTime.has_value() &&
-        _data->loopParams != Ts_LoopParams())
-    {
-        TF_CODING_ERROR("Cannot set extrapolation looping with a non-null "
-                        "loopBoundaryTime when inner loops are possibly "
-                        "present.");
-        return;
-    }
     _data->preExtrapolation = extrap;
 }
 
@@ -165,14 +218,6 @@ void TsSpline::SetPostExtrapolation(
     const TsExtrapolation &extrap)
 {
     _PrepareForWrite();
-    if (extrap.IsLooping() && extrap.loopBoundaryTime.has_value() &&
-        _data->loopParams != Ts_LoopParams())
-    {
-        TF_CODING_ERROR("Cannot set extrapolation looping with a non-null "
-                        "loopBoundaryTime when inner loops are possibly "
-                        "present.");
-        return;
-    }
     _data->postExtrapolation = extrap;
 }
 
@@ -210,69 +255,6 @@ TsSpline::IsPostExtrapolationValid() const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Inner Loops
-
-void TsSpline::SetInnerLoopParams(
-    const Ts_LoopParams &params)
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set()) {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    _SetInnerLoopParams(params);
-}
-                               
-void TsSpline::_SetInnerLoopParams(
-    const Ts_LoopParams &params)
-{
-    _PrepareForWrite();
-
-    // Don't set inner looping if it causes non-default inner looping and
-    // extrapolation looping with loopBoundaryTime to be active simultaneously.
-    if (params != Ts_LoopParams()) {
-        const TsExtrapolation& preExtrap = GetPreExtrapolation();
-        const TsExtrapolation& postExtrap = GetPostExtrapolation();
-        if ((preExtrap.IsLooping() && preExtrap.loopBoundaryTime.has_value()) ||
-            (postExtrap.IsLooping() && postExtrap.loopBoundaryTime.has_value()))
-        {
-            TF_CODING_ERROR("Cannot set non-default inner loop params when "
-                            "spline has extrapolation looping with non-null "
-                            "loopBoundaryTime.");
-            return;
-        }
-    }
-
-    // Store a copy.
-    _data->loopParams = params;
-
-    // Ignore negative loop counts.
-    if (_data->loopParams.numPreLoops < 0)
-    {
-        _data->loopParams.numPreLoops = 0;
-    }
-    if (_data->loopParams.numPostLoops < 0)
-    {
-        _data->loopParams.numPostLoops = 0;
-    }
-}
-
-Ts_LoopParams TsSpline::GetInnerLoopParams() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set()) {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _GetInnerLoopParams();
-}
-
-Ts_LoopParams TsSpline::_GetInnerLoopParams() const
-{
-    return _GetData()->loopParams;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 // Knots
 
 void TsSpline::SetKnots(const TsKnotMap &knots)
@@ -305,6 +287,8 @@ bool TsSpline::CanSetKnot(
     const TsKnot &knot,
     std::string* const reasonOut) const
 {
+    // This is essentially the same as CanSetValueType(knot.GetValueType())
+    // but it returns a more specific error message.
     if (_GetData()->isTyped && knot.GetValueType() != GetValueType())
     {
         if (reasonOut)
@@ -412,75 +396,6 @@ void TsSpline::RemoveKnot(
 ////////////////////////////////////////////////////////////////////////////////
 // Loop Baking
 
-bool TsSpline::BakeInnerLoops()
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set()) {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _BakeInnerLoops();
-}
-
-bool TsSpline::_BakeInnerLoops()
-{
-    if (!_data || !_data->HasInnerLoops()) {
-        // No inner loops to bake, we're done.
-        return true;
-    }
-
-    const GfInterval allTime = GfInterval::GetFullInterval();
-    const bool noExtrapLoops = false;
-
-    Ts_SplineData* bakedData = Ts_Bake(_GetData(),
-                                       allTime,
-                                       noExtrapLoops);
-
-    if (bakedData) {
-        // It worked, store the baked results back in this spline, releasing the
-        // old data.
-        _data.reset(bakedData);
-
-        return true;
-    }
-
-    return false;
-}
-
-TsKnotMap TsSpline::GetKnotsWithInnerLoopsBaked() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set()) {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _GetKnotsWithInnerLoopsBaked();
-}
-
-TsKnotMap TsSpline::_GetKnotsWithInnerLoopsBaked() const
-{
-    TsKnotMap result;
-
-    if (_data && _data->HasInnerLoops()) {
-        const GfInterval allTime = GfInterval::GetFullInterval();
-        const bool noExtrapLoops = false;
-
-        Ts_SplineData* bakedData = Ts_Bake(_GetData(),
-                                           allTime,
-                                           noExtrapLoops);
-
-        if (bakedData) {
-            result = TsKnotMap(bakedData);
-            delete bakedData;
-
-            return result;
-        }
-    }
-
-    result = GetKnots();
-    return result;
-}
-
 TsKnotMap TsSpline::GetKnotsWithLoopsBaked(
     const GfInterval& timeInterval) const
 {
@@ -488,8 +403,7 @@ TsKnotMap TsSpline::GetKnotsWithLoopsBaked(
 
     if (_data &&
         !_data->times.empty() &&
-        (_data->HasInnerLoops() ||
-         _data->preExtrapolation.IsLooping() ||
+        (_data->preExtrapolation.IsLooping() ||
          _data->postExtrapolation.IsLooping()))
     {
         // We have looping somewhere.
@@ -519,9 +433,18 @@ bool TsSpline::DoSidesDiffer(
 {
     // Simple implementation.  Could probably be faster.
     double preValue = 0, value = 0;
-    EvalPreValue(time, &preValue);
-    Eval(time, &value);
-    return (value == preValue);
+    bool hasPreValue = EvalPreValue(time, &preValue);
+    bool hasValue = Eval(time, &value);
+    if (hasPreValue != hasValue) {
+        // One side has a value, the other does not. They differ.
+        return true;
+    } else if (hasValue) {
+        // Both sides have a value.
+        return (value != preValue);
+    } else {
+        // Neither side has a value. They do not differ.
+        return false;
+    }
 }
 
 
@@ -582,8 +505,8 @@ TsSpline::_Sample(
     // Make sure that splineSamples is empty.
     sampleData.Clear();
 
-    // Do not bother to sample empty data.
-    if (_data || !_data->times.empty()) {
+    // Only sample if there's something there.
+    if (_data && !_data->times.empty()) {
 
         Ts_Sample(_data.get(), timeInterval,
                   timeScale, valueScale, tolerance,
@@ -620,15 +543,15 @@ TF_PP_SEQ_FOR_EACH(_INSTANTIATE_SAMPLE_METHOD,
 TsSpline
 TsSpline::GetTruncated(
     const GfInterval& interval,
-    TsExtrapolation preFallback,
-    TsExtrapolation postFallback) const
+    TsExtrapolation preExtrap,
+    TsExtrapolation postExtrap) const
 {
     if (interval.IsEmpty() || _data == nullptr || _data->times.empty()) {
         return TsSpline();
     }
 
     Ts_SplineData* truncatedData = Ts_Truncate(_GetData(), interval,
-                                               preFallback, postFallback);
+                                               preExtrap, postExtrap);
 
     if (truncatedData) {
         return TsSpline(truncatedData);
@@ -651,15 +574,8 @@ TsSpline::GetTimeScaled(double timeScale, double timeOffset) const
         return TsSpline(GetValueType());
     }
 
-    Ts_SplineData* scaledData;
-    if (timeScale < 0 && _HasInnerLoops()) {
-        scaledData = Ts_Bake(_GetData(), GfInterval::GetFullInterval(),
-                             /* includeExtrapLoops */ false);
-    } else {
-        scaledData = _GetData()->Clone();
-    }
-
-    if (!TF_VERIFY(scaledData, "Failed to clone or bake spline data")) {
+    Ts_SplineData* scaledData = _GetData()->Clone();
+    if (!TF_VERIFY(scaledData, "Failed to clone spline data")) {
         return TsSpline();
     }
 
@@ -705,12 +621,6 @@ TsSpline::Concatenate(const std::vector<TsSpline>& splines)
         if (spline.GetValueType() != valueType) {
             TF_CODING_ERROR("Concatenation of splines with varying value types "
                             "is not supported, returning empty spline.");
-            return TsSpline();
-        }
-
-        if (spline._HasInnerLoops()) {
-            TF_CODING_ERROR("Concatenation of splines with inner loops is "
-                            "not supported, returning empty spline.");
             return TsSpline();
         }
 
@@ -807,22 +717,7 @@ bool TsSpline::HasValueBlocks() const
 
 bool TsSpline::HasLoops() const
 {
-    return _HasInnerLoops() || HasExtrapolatingLoops();
-}
-
-bool TsSpline::HasInnerLoops() const
-{
-    static std::atomic_flag warned = ATOMIC_FLAG_INIT;
-    if (!warned.test_and_set()) {
-        TF_WARN("TsSpline inner looping is deprecated.");
-    }
-
-    return _HasInnerLoops();
-}
-
-bool TsSpline::_HasInnerLoops() const
-{
-    return _GetData()->HasInnerLoops();
+    return HasExtrapolatingLoops();
 }
 
 bool TsSpline::HasExtrapolatingLoops() const
@@ -873,18 +768,6 @@ std::ostream& operator<<(std::ostream& out, const TsSpline &spline)
         << _ExtrapDesc(spline.GetPreExtrapolation()) << std::endl
         << "  post extrap "
         << _ExtrapDesc(spline.GetPostExtrapolation()) << std::endl;
-
-    if (spline._HasInnerLoops())
-    {
-        const Ts_LoopParams lp = spline._GetInnerLoopParams();
-        out << "Loop:" << std::endl
-            << "  start " << TfStringify(lp.protoStart)
-            << ", end " << TfStringify(lp.protoEnd)
-            << ", numPreLoops " << lp.numPreLoops
-            << ", numPostLoops " << lp.numPostLoops
-            << ", valueOffset " << TfStringify(lp.valueOffset)
-            << std::endl;
-    }
 
     for (const TsKnot &knot : spline.GetKnots())
         out << knot;

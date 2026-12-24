@@ -1,0 +1,18 @@
+{
+    "Plugins": [
+        {
+            "Type": "python",
+            "Name": "lateCollidePlugin",
+            "Info": {
+                "Validators": {
+                    "CollideValidator": {
+                        "doc": "Validator whose name is already registered dynamically."
+                    },
+                    "OtherValidator": {
+                        "doc": "Validator whose name is not taken."
+                    }
+                }
+            }
+        }
+    ]
+}

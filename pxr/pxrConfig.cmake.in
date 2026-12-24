@@ -1,20 +1,26 @@
 # - Configuration file for the pxr project
 # Defines the following variables:
-# PXR_MAJOR_VERSION - Major version number.
-# PXR_MINOR_VERSION - Minor version number.
-# PXR_PATCH_VERSION - Patch version number.
-# PXR_VERSION       - Complete pxr version string.
+# PXR_VERSION_YEAR  - Year component of version number.
+# PXR_VERSION_MONTH - Month component of version number.
+# PXR_VERSION_PATCH - Patch component of version number.
+# PXR_VERSION       - pxr version string containing only year and month components
+# PXR_VERSION_FULL  - Full pxr version string containing all version components
 # PXR_INCLUDE_DIRS  - Root include directory for the installed project.
 # PXR_LIBRARIES     - List of all libraries, by target name.
 # PXR_foo_LIBRARY   - Absolute path to individual libraries.
 # The preprocessor definition PXR_STATIC will be defined if appropriate
 
-get_filename_component(PXR_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" PATH)
+set(PXR_VERSION_YEAR "@PXR_VERSION_YEAR@")
+set(PXR_VERSION_MONTH "@PXR_VERSION_MONTH@")
+set(PXR_VERSION_PATCH "@PXR_VERSION_PATCH@")
+set(PXR_VERSION "@PXR_VERSION@")
+set(PXR_VERSION_FULL "@PXR_VERSION_FULL@")
 
+# These version numbers are deprecated in favor of
+# PXR_VERSION_YEAR, PXR_VERSION_MONTH, and PXR_VERSION_PATCH above.
 set(PXR_MAJOR_VERSION "@PXR_MAJOR_VERSION@")
 set(PXR_MINOR_VERSION "@PXR_MINOR_VERSION@")
 set(PXR_PATCH_VERSION "@PXR_PATCH_VERSION@")
-set(PXR_VERSION "@PXR_VERSION@")
 
 include(CMakeFindDependencyMacro)
 
@@ -70,8 +76,12 @@ else()
     _add_property(IMPORTED_LOCATION "@tbb_IMPORTED_LOCATION@")
 endif()
 
-if (@PXR_BUILD_IMAGING@) # if PXR_BUILD_IMAGING
+if (@PXR_BUILD_IMAGING@) # if (PXR_BUILD_IMAGING)
+
     find_dependency(OpenSubdiv @OpenSubdiv_VERSION@ CONFIG)
+    if (@PXR_BUILD_OPENCOLORIO_PLUGIN@) # if (PXR_BUILD_OPENCOLORIO_PLUGIN)
+        find_dependency(OpenColorIO @OpenColorIO_VERSION@ CONFIG)
+    endif()
 endif()
 
 # If MaterialX support was enabled for this USD build, try to find the
@@ -101,6 +111,18 @@ if(@Imath_FOUND@)
     find_dependency(Imath)
 endif()
 
+# OpenUSD's cmake setup has no notion of `PRIVATE` libraries. When plugins are
+# folded into a monolithic or static build, the transitive targets come along as well
+# and must be located via `CONFIG`.
+if (@PXR_BUILD_MONOLITHIC@ OR NOT @BUILD_SHARED_LIBS@)
+    if (@PXR_BUILD_ALEMBIC_PLUGIN@)
+        find_dependency(Alembic @Alembic_VERSION@ CONFIG)
+    endif()
+    if (@PXR_BUILD_DRACO_PLUGIN@)
+        find_dependency(Draco @Draco_VERSION@ CONFIG)
+    endif()
+endif()
+
 # If this build is using a custom work implementation, find the package
 # providing that implementation.
 if(NOT "@PXR_WORK_IMPL_PACKAGE@" STREQUAL "")
@@ -112,14 +134,14 @@ if(NOT "@PXR_WORK_IMPL_PACKAGE@" STREQUAL "")
     find_dependency(@PXR_WORK_IMPL_PACKAGE@)
 endif()
 
-include("${PXR_CMAKE_DIR}/cmake/pxrTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/pxrTargets.cmake")
 if (TARGET usd_m)
     set(libs "usd_m")
 else()
     set(libs "@PXR_ALL_LIBS@")
 endif()
 set(PXR_LIBRARIES "")
-set(PXR_INCLUDE_DIRS "${PXR_CMAKE_DIR}/include")
+cmake_path(SET PXR_INCLUDE_DIRS NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../../../include")
 string(REPLACE " " ";" libs "${libs}")
 foreach(lib ${libs})
     get_target_property(location ${lib} LOCATION)

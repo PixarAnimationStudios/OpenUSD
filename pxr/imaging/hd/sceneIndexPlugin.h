@@ -14,6 +14,8 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \ingroup group_hd_SceneIndexes
+///
 /// A scene index plugin bundles one or more (typically filtering) scene indices 
 /// together and enables their runtime discovery and participation in the
 /// scene index graph construction process.

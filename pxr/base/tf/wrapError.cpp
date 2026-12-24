@@ -22,6 +22,7 @@
 #include "pxr/external/boost/python/class.hpp"
 #include "pxr/external/boost/python/def.hpp"
 #include "pxr/external/boost/python/errors.hpp"
+#include "pxr/external/boost/python/object/function.hpp"
 #include "pxr/external/boost/python/return_by_value.hpp"
 #include "pxr/external/boost/python/return_value_policy.hpp"
 #include "pxr/external/boost/python/scope.hpp"
@@ -188,6 +189,13 @@ void wrapError() {
     def("_RaiseRuntimeError", &_RaiseRuntimeError);
     def("_Fatal", &_Fatal);
     def("RepostErrors", &_RepostErrors, arg("exception"));
+    // RepostErrors either pushes errors back onto the error list or reports
+    // them if there are no active error marks.  It must not run under the
+    // error mark that python call error handling installs, or it could never
+    // report errors and would just reraise them as an exception.
+    static_cast<pxr_boost::python::objects::function *>(
+        object(scope().attr("RepostErrors")).ptr())
+        ->set_bypass_call_hook(true);
     def("ReportActiveErrorMarks", TfReportActiveErrorMarks);
     def("SetPythonExceptionDebugTracingEnabled",
         _SetPythonExceptionDebugTracingEnabled, arg("enabled"));

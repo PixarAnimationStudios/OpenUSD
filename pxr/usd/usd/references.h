@@ -81,6 +81,10 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// will be resolved to the root layer of the LayerStack containing the 
 /// layer where the reference was authored.  See AddInternalReference().
 ///
+/// An internal reference may also omit the target prim path, in which case
+/// it targets the 'defaultPrim' of that root layer.  In the usda text format
+/// such a reference is written as <tt>\<\></tt>.
+///
 /// \subsection Usd_Subroot_References Referencing sub-root prims
 ///
 /// References may target any prim in a layer. In the simplest and most

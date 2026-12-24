@@ -540,18 +540,8 @@ void DoTest(std::ostream& out, const std::string& sampleFunc)
 
         // Figure out the time and approximate value range of the spline
         const TsKnotMap knots = spline.GetKnots();
-        GfInterval knotSpan = knots.GetTimeSpan();
-
-        // Check for inner looping
-    
-        ARCH_PRAGMA_PUSH
-        ARCH_PRAGMA_DEPRECATED
-        if (spline._HasInnerLoops()) {
-            // The looped interval may or may not expand knotSpan
-            knotSpan |= spline.GetInnerLoopParams().GetLoopedInterval();
-        }
-        ARCH_PRAGMA_POP
-        double knotSpanSize = knotSpan.GetSize();
+        const GfInterval knotSpan = knots.GetTimeSpan();
+        const double knotSpanSize = knotSpan.GetSize();
 
         // Calculate an extended time range that will include at least one
         // extrapolating loop pre and post (if there are extrapolating loops).

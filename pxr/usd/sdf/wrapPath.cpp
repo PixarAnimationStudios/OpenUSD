@@ -304,6 +304,7 @@ void wrapPath() {
              return_value_policy<TfPySequenceToList>())
         
         .def("GetAncestorsRange", &This::GetAncestorsRange)
+        .def("GetAncestor", &This::GetAncestor, arg("n"))
 
         .def("GetParentPath", &This::GetParentPath)
         .def("GetPrimPath", &This::GetPrimPath)

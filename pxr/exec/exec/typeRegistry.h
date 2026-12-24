@@ -338,6 +338,10 @@ ExecTypeRegistry::_MakeExtractorFunction()
             const VdfVector::ReadAccessor access =
                 v.GetReadAccessor<ElementType>();
 
+            if (access.IsEmpty()) {
+                return VtValue(VtArray<ElementType>());
+            }
+
             const int offset = mask.GetFirstSet();
             const size_t numValues = access.IsBoxed()
                 ? access.GetNumValues()

@@ -37,6 +37,7 @@ pxr_library(arch
         hash
         library
         mallocHook
+        process
         regex
         stackTrace
         symbols
@@ -82,6 +83,24 @@ pxr_build_test(testArchAbi
         ${CMAKE_DL_LIBS}
     CPPFILES
         testenv/testArchAbi.cpp
+)
+pxr_build_test_plugin(testArchProcessPlugin
+    LIBRARIES
+        arch
+    CPPFILES
+        testenv/testArchProcessPlugin.cpp
+)
+pxr_build_test(testArchProcess
+    LIBRARIES
+        arch
+    CPPFILES
+        testenv/testArchProcess.cpp
+)
+pxr_build_test(testArchProcessSharedLib
+    LIBRARIES
+        ${CMAKE_DL_LIBS}
+    CPPFILES
+        testenv/testArchProcessSharedLib.cpp
 )
 pxr_build_test(testArchAttributes
     LIBRARIES
@@ -188,6 +207,11 @@ pxr_build_test(testArchVsnprintf
 # executable, where it also looks for the pdb, doesn't work)
 
 if (PXR_BUILD_TESTS AND WIN32)
+    # Because this test relies on a PDB use /DEBUG:FULL when linking to ensure
+    # we create a .pdb file, even if using embedded debug info.
+    target_link_options(testArchStackTrace PRIVATE
+        "$<$<CONFIG:Debug,RelWithDebInfo>:/DEBUG:FULL>")
+
     # This effectively creates a test-env dir and adds a single file,
     # testArchStackTrace.pdb, to it.  The test-env dir ensures that the .pdb
     # is copied into the temporary test dir, which is the PWD when the tests
@@ -209,6 +233,16 @@ if (NOT EMSCRIPTEN)
     )
     pxr_register_test(testArchError
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchError"
+    )
+    pxr_register_test(testArchProcess
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchProcess"
+    )
+    pxr_register_test(testArchProcessSharedLib
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchProcessSharedLib"
+        STDOUT_REDIRECT output.txt
+        DIFF_COMPARE output.txt
+        TESTENV testenv/baseline/testArchProcessSharedLib
+        TESTENV_DEST testArchProcessSharedLib/baseline
     )
     pxr_register_test(testArchStackTrace
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testArchStackTrace"

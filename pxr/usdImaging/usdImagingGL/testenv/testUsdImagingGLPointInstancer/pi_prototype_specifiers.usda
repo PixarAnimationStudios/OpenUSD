@@ -1,0 +1,80 @@
+#usda 1.0
+(
+    """Exercise UsdGeomPointInstancer prototypes under a variety of
+    parent scopes, including abstract ones such as over and class."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+over Sphere "OverSphere" (
+    "This 'over' should not be rendered."
+)
+{
+    float3 xformOp:translate = (-2,0,2)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+
+    color3f[] primvars:displayColor = [(1, 0, 1)]
+}
+
+class Cone "ClassCone" (
+    "This 'class' cone should not be rendered."
+)
+{
+    float3 xformOp:translate = (2,0,2)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    color3f[] primvars:displayColor = [(1, 0, 1)]
+}
+
+def Xform "World"
+{
+    def PointInstancer "InstancerDef"
+    {
+        point3f[] positions = [(-5, 0, 0), (-4, 0, 0), (-3, 0, 0)]
+        int[] protoIndices = [0, 0, 0]
+        rel prototypes = </World/InstancerDef/Prototype/Cube>
+
+        def "Prototype"
+        {
+            def Cube "Cube"
+            {
+                color3f[] primvars:displayColor = [(1, 0, 0)]
+                double size = 0.5
+            }
+        }
+    }
+
+    def PointInstancer "InstancerOver"
+    {
+        point3f[] positions = [(-1, 0, 0), (0, 0, 0), (1, 0, 0)]
+        int[] protoIndices = [0, 0, 0]
+        rel prototypes = </World/InstancerOver/Prototype/Sphere>
+
+        over "Prototype"
+        {
+            def Sphere "Sphere"
+            {
+                color3f[] primvars:displayColor = [(0, 1, 0)]
+                double radius = 0.25
+            }
+        }
+    }
+
+    def PointInstancer "InstancerClass"
+    {
+        point3f[] positions = [(3, 0, 0), (4, 0, 0), (5, 0, 0)]
+        int[] protoIndices = [0, 0, 0]
+        rel prototypes = </World/InstancerClass/Prototype/Cone>
+
+        class "Prototype"
+        {
+            def Cone "Cone"
+            {
+                double height = 0.5
+                color3f[] primvars:displayColor = [(0, 0, 1)]
+                double radius = 0.25
+            }
+        }
+    }
+}
+

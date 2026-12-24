@@ -1,0 +1,22 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "dangling.ref": {
+                            "predecessors": ["usd", "nonexistent.capability"],
+                            "name": "Dangling Reference"
+                        }
+                    }
+                }
+            },
+            "Name": "TestMissingPredecessorIsolated",
+            "Type": "resource"
+        }
+    ]
+}

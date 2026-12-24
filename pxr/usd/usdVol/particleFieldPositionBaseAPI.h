@@ -49,7 +49,8 @@ class SdfAssetPath;
 /// provided, or it is discarded then its default value will be used.
 /// 
 ///
-class UsdVolParticleFieldPositionBaseAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldPositionBaseAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

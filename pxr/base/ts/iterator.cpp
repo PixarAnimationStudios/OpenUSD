@@ -20,18 +20,6 @@ constexpr double inf = std::numeric_limits<double>::infinity();
 constexpr bool OPEN = false;
 constexpr bool CLOSED = true;
 
-// Get a looped interval that's open on the right-hand end. The one returned by
-// Ts_LoopParams::GetLoopedInterval() is closed on the right and changing that
-// breaks a couple of existing tests.
-// XXX: Revisit the possibility of changing Ts_LoopParams::GetLoopedInterval() once
-// our baking and sampling code has been converted to use these iterators.
-GfInterval _GetOpenLoopedInterval(const Ts_LoopParams& lp)
-{
-    GfInterval result = lp.GetLoopedInterval();
-    result.SetMax(result.GetMax(), OPEN);
-    return result;
-}
-
 bool _SegmentAtEnd(
     const GfInterval& interval,
     const Ts_Segment& segment,
@@ -65,352 +53,6 @@ bool _SegmentOverlapsInterval(
 
 
 ////////////////////////////////////////////////////////////////
-// Ts_SegmentPrototypeIterator
-
-Ts_SegmentPrototypeIterator::Ts_SegmentPrototypeIterator(
-    const TsSpline& spline,
-    const GfInterval& interval,
-    bool reversed /*= false*/)
-: Ts_SegmentPrototypeIterator(Ts_GetSplineData(spline),
-                              interval,
-                              reversed)
-{ }
-
-Ts_SegmentPrototypeIterator::Ts_SegmentPrototypeIterator(
-    const Ts_SplineData* data,
-    const GfInterval& interval,
-    bool reversed /*= false*/)
-: _data(data)
-, _interval(interval)
-, _reversed(reversed)
-, _atEnd(false)
-{
-    if (!_data || !_data->HasInnerLoops(&_firstProtoKnotIndex)) {
-        _atEnd = true;
-        return;
-    }
-
-    const GfInterval protoInterval = _data->loopParams.GetPrototypeInterval();
-    GfInterval iterInterval = interval & protoInterval;
-
-    if (iterInterval.IsEmpty()) {
-        _atEnd = true;
-        _interval = iterInterval;
-        return;
-    }
-
-    // Save some typing
-    const auto& times = _data->times;
-
-    // XXX: There are slight variations on this if/else block in the prototype,
-    // the knot, and the segment iterators. It might be nice to unify them one
-    // day.
-    if (_reversed) {
-        // Find the beginning of the segment containing max time.
-        _timesIt = std::lower_bound(times.begin(), times.end(),
-                                    iterInterval.GetMax());
-        if (_timesIt != times.end() &&
-            _interval.IsMaxClosed() &&
-            *_timesIt == _interval.GetMax())
-        {
-            // do nothing, this knot is the beginning of the segment.
-        } else if (_timesIt != times.begin()) {
-            --_timesIt;
-        }
-    } else {
-        // Find the beginning of the segment containing min time.
-        _timesIt = std::upper_bound(times.begin(), times.end(),
-                                    iterInterval.GetMin());
-
-        if (_timesIt != times.begin()) {
-            --_timesIt;
-        }
-    }
-
-    _UpdateSegment();
-    _atEnd = false;
-}
-
-void
-Ts_SegmentPrototypeIterator::_UpdateSegment()
-{
-    const auto& times = _data->times;
-    const auto& lp = _data->loopParams;
-
-    ptrdiff_t prevIndex = std::distance(times.begin(), _timesIt);
-    Ts_TypedKnotData<double> prevKnot, nextKnot;
-    prevKnot = _data->GetKnotDataAsDouble(prevIndex);
-
-    ptrdiff_t nextIndex = prevIndex + 1;
-    if (nextIndex < ptrdiff_t(times.size()) && times[nextIndex] < lp.protoEnd) {
-        // Still iterating within the prototype knots.
-        nextKnot = _data->GetKnotDataAsDouble(nextIndex);
-    } else {
-        // We've gone past the last knot in the prototype region and need to use
-        // a virtual copy of the first knot (with appropriate offsets)
-        nextKnot = _data->GetKnotDataAsDouble(_firstProtoKnotIndex);
-        nextKnot.time += (lp.protoEnd - lp.protoStart);
-        nextKnot.preValue += lp.valueOffset;
-        nextKnot.value += lp.valueOffset;
-    }
-
-    _segment.p0.Set(prevKnot.time, prevKnot.value);
-    _segment.p1.Set(nextKnot.time, nextKnot.GetPreValue());
-    _segment.t0 = _segment.p0 +
-                  GfVec2d(prevKnot.postTanWidth,
-                          prevKnot.postTanWidth * prevKnot.postTanSlope);
-    _segment.t1 = _segment.p1 +
-                  GfVec2d(-nextKnot.preTanWidth,
-                          nextKnot.GetPreTanHeight());
-    _segment.SetInterp(prevKnot.nextInterp, _data->curveType);
-}
-
-Ts_Segment Ts_SegmentPrototypeIterator::operator *() const
-{
-    return _segment;
-}
-
-Ts_SegmentPrototypeIterator& Ts_SegmentPrototypeIterator::operator ++()
-{
-    if (_SegmentAtEnd(_interval, _segment, _reversed)) {
-        _atEnd = true;
-        return *this;
-    }
-
-    StepForward();
-    return *this;
-}
-
-bool
-Ts_SegmentPrototypeIterator::StepForward()
-{
-    // We can't move if we don't have an initialization anchor time.
-    if (_interval.IsEmpty()) {
-        _atEnd = true;
-        return false;
-    }
-
-    // Ensure _timesIt is within range.
-    const auto& times = _data->times;
-    if (_timesIt < times.begin() || _timesIt >= times.end()) {
-        _atEnd = true;
-        return false;
-    }
-
-    // We can't step beyond the prototype basis.
-    const auto& lp = _data->loopParams;
-    if ((_reversed && *_timesIt <= lp.protoStart) ||
-        (!_reversed && *_timesIt >= lp.protoEnd))
-    {
-        _atEnd = true;
-        return false;
-    }
-
-    if (_reversed) {
-        // If we cannot decrement the iterator or if it already points outside
-        // the times region, set _atEnd to true.
-        if (_timesIt == times.begin()) {
-            _atEnd = true;
-            return false;
-        }
-        --_timesIt;
-    } else {
-        if (_timesIt + 1 == times.end() ||
-            *(_timesIt + 1) >= lp.protoEnd)
-        {
-            _atEnd = true;
-            return false;
-        }
-        ++_timesIt;
-    }
-
-    _UpdateSegment();
-
-    _atEnd = !_SegmentOverlapsInterval(_interval, _segment);
-    return true;
-}
-
-bool
-Ts_SegmentPrototypeIterator::StepBackward()
-{
-    _reversed = !_reversed;
-    const bool success = StepForward();
-    _reversed = !_reversed;
-    return success;
-}
-
-////////////////////////////////////////////////////////////////
-// Ts_SegmentLoopIterator
-
-Ts_SegmentLoopIterator::Ts_SegmentLoopIterator(
-    const TsSpline& spline,
-    const GfInterval& interval,
-    bool reversed /*= false*/)
-: Ts_SegmentLoopIterator(Ts_GetSplineData(spline),
-                         interval,
-                         reversed)
-{ }
-
-Ts_SegmentLoopIterator::Ts_SegmentLoopIterator(
-    const Ts_SplineData* data,
-    const GfInterval& interval,
-    bool reversed /*= false*/)
-: _data(data)
-, _interval(interval)
-, _reversed(reversed)
-, _atEnd(false)
-{
-    if (!_data || !_data->HasInnerLoops()) {
-        _atEnd = true;
-        return;
-    }
-
-    const Ts_LoopParams& lp = _data->loopParams;
-
-    const GfInterval loopedInterval = _GetOpenLoopedInterval(lp);
-    GfInterval iterInterval = _interval & loopedInterval;
-
-    if (iterInterval.IsEmpty()) {
-        _atEnd = true;
-        _interval = iterInterval;
-        return;
-    }
-
-    const double protoStart = lp.protoStart;
-    const double protoEnd = lp.protoEnd;
-    _protoSpan = protoEnd - protoStart;
-    _valueOffset = lp.valueOffset;
-
-    _minIteration = -lp.numPreLoops;
-    _maxIteration = lp.numPostLoops;
-
-    double initialTimeOffset;
-    if (_reversed) {
-        initialTimeOffset = iterInterval.GetMax() - protoStart;
-        _curIteration = int32_t(std::floor(initialTimeOffset / _protoSpan));
-        if (_curIteration * _protoSpan == initialTimeOffset) {
-            // initialTimeOffset is exactly a multiple of _protoSpan.
-            // Since we're iterating backwards, skip this iteration because
-            // it is zero width and go to the previous iteration where
-            // this time will be the end of the segment rather than the
-            // beginning.
-            --_curIteration;
-        }
-    } else {
-        initialTimeOffset = iterInterval.GetMin() - protoStart;
-        _curIteration = int32_t(std::floor(initialTimeOffset / _protoSpan));
-    }
-    _curIteration = std::clamp(_curIteration, _minIteration, _maxIteration);
-
-    _UpdatePrototypeIterator();
-    _UpdateSegment();
-    _atEnd = _protoIt.AtEnd();
-}
-
-void
-Ts_SegmentLoopIterator::_UpdateSegment()
-{
-    _segment = *_protoIt;
-    GfVec2d delta(_curIteration * _protoSpan, _curIteration * _valueOffset);
-    _segment += delta;
-}
-
-void
-Ts_SegmentLoopIterator::_UpdatePrototypeIterator()
-{
-    const auto& lp = _data->loopParams;
-    const double timeDelta = _curIteration * _protoSpan;
-
-    // Use the full proto interval unless the starting _interval boundary
-    // falls within the current iteration.
-    GfInterval protoInterval(lp.protoStart, lp.protoEnd, CLOSED, OPEN);
-    if (_reversed) {
-        const double startTime = _interval.GetMax() - timeDelta;
-        if (protoInterval.Contains(startTime)) {
-            protoInterval.SetMax(startTime, OPEN);
-        }
-    } else {
-        const double startTime = _interval.GetMin() - timeDelta;
-        if (protoInterval.Contains(startTime)) {
-            protoInterval.SetMin(startTime, CLOSED);
-        }
-    }
-
-    _protoIt = Ts_SegmentPrototypeIterator(_data,
-                                           protoInterval,
-                                           _reversed);
-}
-
-Ts_Segment
-Ts_SegmentLoopIterator::operator *() const
-{
-    return _segment;
-}
-
-Ts_SegmentLoopIterator&
-Ts_SegmentLoopIterator::operator ++()
-{
-    if (_SegmentAtEnd(_interval, _segment, _reversed)) {
-        _atEnd = true;
-        return *this;
-    }
-
-    StepForward();
-    return *this;
-}
-
-bool
-Ts_SegmentLoopIterator::StepForward()
-{
-    // We can't move if we don't have an initialization anchor time.
-    if (_interval.IsEmpty()) {
-        _atEnd = true;
-        return false;
-    }
-
-    // Ensure we're operating within unrolled inner loop region
-    GfInterval loopedInterval = _GetOpenLoopedInterval(_data->loopParams);
-    if (_SegmentAtEnd(loopedInterval, _segment, _reversed)) {
-        _atEnd = true;
-        return false;
-    }
-
-    const bool stepBackward =
-        _steppingBackward ^ _initializedPrototypeItBackward;
-    bool success = stepBackward ? _protoIt.StepBackward()
-                                : _protoIt.StepForward();
-    if (!success) {
-        // Hit end of a prototype loop.
-        _curIteration += (_reversed ? -1 : 1);
-
-        if ((_reversed && _curIteration < _minIteration) ||
-            (!_reversed && _curIteration > _maxIteration))
-        {
-            _atEnd = true;
-            return false;
-        }
-
-        _initializedPrototypeItBackward = _steppingBackward;
-        _UpdatePrototypeIterator();
-    }
-
-    _UpdateSegment();
-    _atEnd = !_SegmentOverlapsInterval(_interval, _segment);
-    return true;
-}
-
-bool
-Ts_SegmentLoopIterator::StepBackward()
-{
-    _reversed = !_reversed;
-    _steppingBackward = true;
-    const bool success = StepForward();
-    _steppingBackward = false;
-    _reversed = !_reversed;
-    return success;
-}
-
-////////////////////////////////////////////////////////////////
 // Ts_SegmentKnotIterator
 
 Ts_SegmentKnotIterator::Ts_SegmentKnotIterator(
@@ -439,99 +81,38 @@ Ts_SegmentKnotIterator::Ts_SegmentKnotIterator(
     // Save some typing
     const auto& times = _data->times;
 
-    double firstTime = times.front();
-    double lastTime = times.back();
-
-    _hasInnerLoops = _data->HasInnerLoops(&_firstProtoKnotIndex);
-    if (_hasInnerLoops) {
-        _loopedInterval = _GetOpenLoopedInterval(_data->loopParams);
-        firstTime = std::min(firstTime, _loopedInterval.GetMin());
-        lastTime = std::max(lastTime, _loopedInterval.GetMax());
-    }
-
-    if (times.size() < 2 && !_hasInnerLoops) {
+    if (times.size() < 2) {
         // There are no segments between knots
         _atEnd = true;
         return;
     }
 
-    _interval &= GfInterval(firstTime, lastTime, CLOSED, OPEN);
+    _interval &= GfInterval(times.front(), times.back(), CLOSED, OPEN);
     if (_interval.IsEmpty()) {
         _atEnd = true;
         return;
     }
 
-    if (_hasInnerLoops) {
-        if (_reversed) {
-            if (times.back() > _loopedInterval.GetMax() &&
-                _interval.GetMax() > _loopedInterval.GetMax())
-            {
-                // We're iterating (in reverse) after the end of inner looping.
-                _knotSection = PostInnerLooping;
-            } else if (_interval.GetMax() > _loopedInterval.GetMin()) {
-                // We're starting iterations in the middle of the inner looped
-                // section.
-                _knotSection = InnerLooping;
-            } else if (_interval.GetMax() > times.front()) {
-                // We're starting iterations (in reverse) before the inner looping.
-                _knotSection = PreInnerLooping;
-            } else {
-                // We're starting (in reverse) iterations before the start of the knots.
-                _knotSection = PreInnerLooping;
-                _atEnd = true;
-                return;
-            }
-        } else {
-            if (times.front() < _loopedInterval.GetMin() &&
-                _interval.GetMin() < _loopedInterval.GetMin())
-            {
-                // We're iterating before the start of inner looping.
-                _knotSection = PreInnerLooping;
-            } else if (_interval.GetMin() < _loopedInterval.GetMax()) {
-                // We're starting iterations in the middle of the inner looped
-                // section
-                _knotSection = InnerLooping;
-            } else if (_interval.GetMin() < times.back()) {
-                // We're starting iterations after the inner looping
-                _knotSection = PostInnerLooping;
-            } else {
-                // We're starting iterations after the end of the knots.
-                _knotSection = PostInnerLooping;
-                _atEnd = true;
-                return;
-            }
+    // XXX: There are slight variations on this if/else block in the knot and
+    // segment iterators. It might be nice to unify them one day.
+    if (_reversed) {
+        // Find the start of the segment we're interested in.
+        _timesIt = std::lower_bound(times.begin(), times.end(),
+                                    _interval.GetMax());
+        if (_timesIt != times.end() &&
+            _interval.IsMaxClosed() &&
+            *_timesIt == _interval.GetMax())
+        {
+            // do nothing, this knot is the beginning of the segment
+        } else if (_timesIt != times.begin()) {
+            --_timesIt;
         }
     } else {
-        // No inner looping. Set _knotSection to the section that would be
-        // iterated after inner looping.
-        _knotSection = PostInnerLooping;
-    }
-
-    if (_knotSection == InnerLooping) {
-        _loopIt = Ts_SegmentLoopIterator(_data, _interval, _reversed);
-    } else {
-        // XXX: There are slight variations on this if/else block in the
-        // prototype, the knot, and the segment iterators. It might be nice to
-        // unify them one day.
-        if (_reversed) {
-            // Find the start of the segment we're interested in.
-            _timesIt = std::lower_bound(times.begin(), times.end(),
-                                        _interval.GetMax());
-            if (_timesIt != times.end() &&
-                _interval.IsMaxClosed() &&
-                *_timesIt == _interval.GetMax())
-            {
-                // do nothing, this knot is the beginning of the segment
-            } else if (_timesIt != times.begin()) {
-                --_timesIt;
-            }
-        } else {
-            // Find the start of the segment we're interested in.
-            _timesIt = std::upper_bound(times.begin(), times.end(),
-                                        _interval.GetMin());
-            if (_timesIt != times.begin()) {
-                --_timesIt;
-            }
+        // Find the start of the segment we're interested in.
+        _timesIt = std::upper_bound(times.begin(), times.end(),
+                                    _interval.GetMin());
+        if (_timesIt != times.begin()) {
+            --_timesIt;
         }
     }
 
@@ -541,20 +122,8 @@ Ts_SegmentKnotIterator::Ts_SegmentKnotIterator(
 void
 Ts_SegmentKnotIterator::_UpdateSegment()
 {
-    // If we're in the inner looping section, just let _loopIt do the work.
-    if (_knotSection == InnerLooping) {
-        _segment = *_loopIt;
-        return;
-    }
-
-    // Almost the same algorithm as in Ts_SegmentPrototypeIterator. The
-    // difference is that we have to check to see if we're iterating up against
-    // the inner looped section in which case we need to update the knot that's
-    // running into the looping.
     const auto& times = _data->times;
-    const auto& lp = _data->loopParams;
 
-    Ts_TypedKnotData<double> prevKnot, nextKnot;
     ptrdiff_t prevIndex = std::distance(times.begin(), _timesIt);
 
     // Note that nextIndex is safe to use. _atEnd is set to true when _timesIt
@@ -563,31 +132,10 @@ Ts_SegmentKnotIterator::_UpdateSegment()
     // that nextIndex can safely access.
     ptrdiff_t nextIndex = prevIndex + 1;
 
-    // Check to see if we've run into the back end of _loopedInterval
-    if (_hasInnerLoops && _knotSection == PostInnerLooping &&
-        times[prevIndex] <= _loopedInterval.GetMax())
-    {
-        prevKnot = _data->GetKnotDataAsDouble(_firstProtoKnotIndex);
-        // Note: use numPostLoops + 1 because at the end of the 0th loop we
-        // use 1 times the offset and increase from there.
-        prevKnot.time += (lp.protoEnd - lp.protoStart) * (lp.numPostLoops + 1);
-        prevKnot.value += lp.valueOffset * (lp.numPostLoops + 1);
-    } else {
-        prevKnot = _data->GetKnotDataAsDouble(prevIndex);
-    }
-
-    // Check to see if we've run into the front end of _loopedInterval
-    if (_hasInnerLoops && _knotSection == PreInnerLooping &&
-        times[nextIndex] >= _loopedInterval.GetMin())
-    {
-        nextKnot = _data->GetKnotDataAsDouble(_firstProtoKnotIndex);
-        // Note: when at the start of the prototype, we have 0 times the offset
-        // at the start of the 0th loop.
-        nextKnot.time -= (lp.protoEnd - lp.protoStart) * lp.numPreLoops;
-        nextKnot.value -= lp.valueOffset * lp.numPreLoops;
-    } else {
-        nextKnot = _data->GetKnotDataAsDouble(nextIndex);
-    }
+    const Ts_TypedKnotData<double> prevKnot =
+        _data->GetKnotDataAsDouble(prevIndex);
+    const Ts_TypedKnotData<double> nextKnot =
+        _data->GetKnotDataAsDouble(nextIndex);
 
     _segment.p0.Set(prevKnot.time, prevKnot.value);
     _segment.p1.Set(nextKnot.time, nextKnot.GetPreValue());
@@ -629,82 +177,20 @@ Ts_SegmentKnotIterator::StepForward()
 
     const auto& times = _data->times;
 
-    if (_knotSection == InnerLooping) {
-        const bool stepBackward =
-            _steppingBackward ^ _initializedLoopItBackward;
-
-        const bool success = stepBackward ? _loopIt.StepBackward()
-                                          : _loopIt.StepForward();
-        if (!success) {
-            // _loopIt is exhausted. Move to the next knot section and set
-            // _timesIt correctly. This is essentially the same algorithm
-            // used in the constructor.
-            _knotSection = _reversed ? PreInnerLooping : PostInnerLooping;
-
-            // XXX: There are slight variations on this if/else block in the
-            // prototype, the knot, and the segment iterators. It might be
-            // nice to unify them one day.
-            if (_reversed) {
-                // Find the start of the segment we're interested in.
-                _timesIt = std::lower_bound(times.begin(), times.end(),
-                                            _loopedInterval.GetMin());
-                if (_timesIt == times.begin()) {
-                    _atEnd = true;
-                    return false;
-                }
-                --_timesIt;
-            } else {
-                _timesIt = std::upper_bound(times.begin(), times.end(),
-                                            _loopedInterval.GetMax());
-                if (_timesIt == times.end() ||
-                    _timesIt == times.begin())
-                {
-                    _atEnd = true;
-                    return false;
-                }
-                --_timesIt;
-            }
+    if (_reversed) {
+        if (_timesIt == times.begin() ||
+            std::distance(_timesIt, times.end()) <= 1)
+        {
+            _atEnd = true;
+            return false;
         }
+        --_timesIt;
     } else {
-        if (_reversed) {
-            if (_timesIt == times.begin() ||
-                _timesIt + 1 >= times.end())
-            {
-                _atEnd = true;
-                return false;
-            }
-            --_timesIt;
-            if (_knotSection == PostInnerLooping &&
-                *_timesIt < _loopedInterval.GetMax())
-            {
-                // We have just entered the inner looping section.
-                _knotSection = InnerLooping;
-                _initializedLoopItBackward = _steppingBackward;
-                _loopIt = Ts_SegmentLoopIterator(_data,
-                                                 _interval,
-                                                 _reversed);
-            }
-        } else {
-            if (_timesIt == times.end() ||
-                (_knotSection == PostInnerLooping &&
-                 _timesIt + 2 >= times.end()))
-            {
-                _atEnd = true;
-                return false;
-            }
-            ++_timesIt;
-
-            if (_knotSection == PreInnerLooping &&
-                *_timesIt >= _loopedInterval.GetMin())
-            {
-                // We have just entered the inner looping section.
-                _knotSection = InnerLooping;
-                _initializedLoopItBackward = _steppingBackward;
-                _loopIt = Ts_SegmentLoopIterator(_data,
-                                                 _interval,
-                                                 _reversed);
-            }
+        if (std::distance(_timesIt, times.end()) <= 2) {
+            _atEnd = true;
+            return false;
         }
+        ++_timesIt;
     }
 
     _UpdateSegment();
@@ -716,9 +202,7 @@ bool
 Ts_SegmentKnotIterator::StepBackward()
 {
     _reversed = !_reversed;
-    _steppingBackward = true;
     const bool success = StepForward();
-    _steppingBackward = false;
     _reversed = !_reversed;
     return success;
 }
@@ -749,7 +233,6 @@ Ts_SegmentIterator::Ts_SegmentIterator(
     }
 
     const auto& times = _data->times;
-    const auto& lp = _data->loopParams;
 
     _firstKnotTime = times.front();
     _lastKnotTime = times.back();
@@ -758,31 +241,6 @@ Ts_SegmentIterator::Ts_SegmentIterator(
     _firstKnotValue = _data->GetKnotValueAsDouble(0);
     _lastKnotPreValue = _data->GetKnotPreValueAsDouble(times.size() - 1);
     _lastKnotValue = _data->GetKnotValueAsDouble(times.size() - 1);
-
-
-    size_t firstProtoIndex;
-    if (_data->HasInnerLoops(&firstProtoIndex)) {
-        GfInterval loopedInterval = _GetOpenLoopedInterval(lp);
-
-        if (loopedInterval.GetMin() <= _firstKnotTime) {
-            // The start of the knots is looped.
-            _firstKnotTime = loopedInterval.GetMin();
-            _firstKnotPreValue =
-                _data->GetKnotPreValueAsDouble(firstProtoIndex);
-            _firstKnotPreValue -= lp.valueOffset * lp.numPreLoops;
-            _firstKnotValue = _data->GetKnotValueAsDouble(firstProtoIndex);
-            _firstKnotValue -= lp.valueOffset * lp.numPreLoops;
-        }
-
-        if (loopedInterval.GetMax() >= _lastKnotTime) {
-            // The end of the knots is looped.
-            _lastKnotTime = loopedInterval.GetMax();
-            _lastKnotPreValue = _data->GetKnotPreValueAsDouble(firstProtoIndex);
-            _lastKnotPreValue += lp.valueOffset * (lp.numPostLoops + 1);
-            _lastKnotValue = _data->GetKnotValueAsDouble(firstProtoIndex);
-            _lastKnotValue += lp.valueOffset * (lp.numPostLoops + 1);
-        }
-    }
 
     _preExtrapLooped = _InitExtrapLooping(true);
     _postExtrapLooped = _InitExtrapLooping(false);

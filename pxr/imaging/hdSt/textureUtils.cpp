@@ -236,7 +236,7 @@ _GetHgiFormatAndConversion(
         case HioFormatFloat16:
             return { HgiFormatFloat16, nullptr };
         case HioFormatFloat16Vec2:
-            return {HgiFormatFloat16Vec2, nullptr };
+            return { HgiFormatFloat16Vec2, _ConvertRGToRGBA<GfHalf> };
         case HioFormatFloat16Vec3:
             // HgiFormatFloat16Vec3 exists but maps to MTLPixelFormatInvalid
             // on Metal because there is no corresponding pixel format in
@@ -253,7 +253,7 @@ _GetHgiFormatAndConversion(
         case HioFormatFloat32:
             return { HgiFormatFloat32, nullptr };
         case HioFormatFloat32Vec2:
-            return { HgiFormatFloat32Vec2, nullptr };
+            return { HgiFormatFloat32Vec2, _ConvertRGToRGBA<float> };
         case HioFormatFloat32Vec3:
             // HgiFormatFloat32Vec3 exists but maps to MTLPixelFormatInvalid
             // on Metal because there is no corresponding pixel format in
@@ -320,7 +320,7 @@ _GetHgiFormatAndConversion(
         case HioFormatInt32:
             return { HgiFormatInt32, nullptr };
         case HioFormatInt32Vec2:
-            return { HgiFormatInt32Vec2, nullptr };
+            return { HgiFormatInt32Vec2, _ConvertRGToRGBA<int32_t> };
         case HioFormatInt32Vec3:
             // HgiFormatInt32Vec3 exists but maps to MTLPixelFormatInvalid
             // on Metal because there is no corresponding pixel format in

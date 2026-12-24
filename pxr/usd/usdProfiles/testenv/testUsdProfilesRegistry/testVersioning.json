@@ -15,7 +15,7 @@
                         },
                         "usd.physics": {
                             "predecessors": ["usd.geom"],
-                            "docstring": "USD physics v1 (original)",
+                            "docstring": "USD physics, original version 0",
                             "name": "USD Physics"
                         },
                         "usd.physics_v2": {

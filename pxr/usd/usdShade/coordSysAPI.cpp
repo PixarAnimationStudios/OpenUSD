@@ -225,106 +225,7 @@ PXR_NAMESPACE_CLOSE_SCOPE
 // ===================================================================== //
 // --(BEGIN CUSTOM CODE)--
 
-#include "pxr/base/trace/trace.h"
-
 PXR_NAMESPACE_OPEN_SCOPE
-
-TF_DEFINE_ENV_SETTING(USD_SHADE_COORD_SYS_IS_MULTI_APPLY, "Warn",
-        "Environment variable to phase in conversion of UsdShadeCoordSysAPI to "
-        "a multi-apply API. The default is being set to Warn, which will "
-        "appropriately warn about using UsdShadeCoordSysAPI APIs which operate "
-        "for non-applied mode. We expect to turn this environment varialbe to "
-        "True in subsequent releases. Additionally clients can ignore the "
-        "warnings by setting the environment variable to False");
-
-TF_DEFINE_PRIVATE_TOKENS(
-    _tokens,
-    // token values for USD_SHADE_COORD_SYS_IS_MULTI_APPLY
-    (Warn)
-    (True)
-    (False)
-);
-
-// Return appropriate value depending on the 
-// USD_SHADE_COORD_SYS_IS_MULTI_APPLY environment variable.
-// 0: False (Old deprecated behavior)
-// 1: True (New UsdShadeCoordSysAPI multiapply)
-// 2: Warn (Warn, use new if nothing fallback to old).
-// 1: Anything else
-int
-_UsdShadeCoordSysAPIMultiApplyChecker()
-{
-    const std::string usdShadeCoordSysMultApply = 
-        TfGetEnvSetting(USD_SHADE_COORD_SYS_IS_MULTI_APPLY);
-
-    static const int checker = 
-        (usdShadeCoordSysMultApply == _tokens->False.GetString()) ? 0 :
-        (usdShadeCoordSysMultApply == _tokens->True.GetString()) ? 1 :
-        (usdShadeCoordSysMultApply == _tokens->Warn.GetString()) ? 2 : 1;
-
-    return checker;
-}
-
-void
-_WarnOnUseOfDeprecatedNonAppliedAPI(const char* deprecatedAPI)
-{
-    TF_WARN("Using deprecated method (%s) from non-applied "
-            "UsdShadeCoordSysAPI. UsdShadeCoordSysAPI schema has been updated "
-            "to be a multi-apply API.", deprecatedAPI);
-}
-
-void
-_WarnOnDeprecatedAsset(const UsdPrim &prim)
-{
-    TF_WARN("Prim at path (%s) is using old style non-applied "
-            "UsdShadeCoordSysAPI coordSys bindings. UsdShadeCoordSysAPI schema "
-            "has been updated to be a multi-apply API.", 
-            prim.GetPath().GetText());
-}
-
-/* deprecated */
-std::vector<UsdShadeCoordSysAPI::Binding> 
-UsdShadeCoordSysAPI::GetLocalBindings() const
-{
-    TRACE_FUNCTION();
-
-    std::vector<Binding> result;
-    SdfPathVector targets;
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True.
-    if (checker == 1) {
-        return UsdShadeCoordSysAPI::GetLocalBindingsForPrim(GetPrim());
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to get
-    // multi-api compliant bindings.
-    if (checker == 2) {
-        result = UsdShadeCoordSysAPI::GetLocalBindingsForPrim(GetPrim());
-        if (!result.empty()) {
-            return result;
-        }
-    }
-
-    for (const UsdProperty &prop:
-         GetPrim().GetAuthoredPropertiesInNamespace(UsdShadeTokens->coordSys)) {
-        if (UsdRelationship rel = prop.As<UsdRelationship>()) {
-            targets.clear();
-            if (rel.GetForwardedTargets(&targets) && !targets.empty()) {
-                Binding b = {rel.GetBaseName(), rel.GetPath(), targets.front()};
-                result.push_back(b);
-            }
-        }
-    }
-
-    // If result is not empty old style coordSysBindings are found
-    if (!result.empty() && checker == 2) {
-        _WarnOnDeprecatedAsset(GetPrim());
-    }
-
-    return result;
-}
 
 /* static */
 void
@@ -395,66 +296,6 @@ UsdShadeCoordSysAPI::GetLocalBinding() const
     return result;
 }
 
-/* deprecated */
-std::vector<UsdShadeCoordSysAPI::Binding> 
-UsdShadeCoordSysAPI::FindBindingsWithInheritance() const
-{
-    TRACE_FUNCTION();
-
-    std::vector<Binding> result;
-    SdfPathVector targets;
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True.
-    if (checker == 1) {
-        return 
-            UsdShadeCoordSysAPI::FindBindingsWithInheritanceForPrim(GetPrim());
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, try to get
-    // multi-api compliant bindings.
-    if (checker == 2) {
-        result = 
-            UsdShadeCoordSysAPI::FindBindingsWithInheritanceForPrim(GetPrim());
-        if (!result.empty()) {
-            return result;
-        }
-    }
-
-    for (UsdPrim prim = GetPrim(); prim; prim = prim.GetParent()) {
-        SdfPathVector targets;
-        for (UsdProperty prop : prim.GetAuthoredPropertiesInNamespace(
-                    UsdShadeTokens->coordSys)) {
-            if (UsdRelationship rel = prop.As<UsdRelationship>()) {
-                // Check if name is already bound; skip if bound.
-                bool nameIsAlreadyBound = false;
-                for (Binding const& existing: result) {
-                    if (existing.name == rel.GetBaseName()) {
-                        nameIsAlreadyBound = true;
-                        break;
-                    }
-                }
-                if (!nameIsAlreadyBound) {
-                    targets.clear();
-                    if (rel.GetForwardedTargets(&targets) && !targets.empty()) {
-                        Binding b = {rel.GetBaseName(), rel.GetPath(),
-                            targets.front()};
-                        result.push_back(b);
-                    }
-                }
-            }
-        }
-    }
-
-    // If result is not empty old style coordSysBindings are found
-    if (!result.empty() && checker == 2) {
-        _WarnOnDeprecatedAsset(GetPrim());
-    }
-
-    return result;
-}
-
 /* static */
 std::vector<UsdShadeCoordSysAPI::Binding> 
 UsdShadeCoordSysAPI::FindBindingsWithInheritanceForPrim(const UsdPrim &prim)
@@ -494,91 +335,11 @@ UsdShadeCoordSysAPI::FindBindingWithInheritance() const
     return binding;
 }
 
-/* deprecated */
-bool
-UsdShadeCoordSysAPI::HasLocalBindings() const
-{
-    TRACE_FUNCTION();
-    
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True.
-    if (checker == 1) {
-        return UsdShadeCoordSysAPI::HasLocalBindingsForPrim(GetPrim());
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, check if
-    // multi-api compliant bindings are present.
-    if (checker == 2) {
-        bool result = UsdShadeCoordSysAPI::HasLocalBindingsForPrim(GetPrim());
-        if (result) {
-            return true;
-        }
-    }
-
-    for (const UsdProperty &prop:
-         GetPrim().GetAuthoredPropertiesInNamespace(UsdShadeTokens->coordSys)) {
-        if (UsdRelationship rel = prop.As<UsdRelationship>()) {
-            if (rel) {
-                if (checker == 2) {
-                    _WarnOnDeprecatedAsset(GetPrim());
-                }
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 /* static */
 bool
 UsdShadeCoordSysAPI::HasLocalBindingsForPrim(const UsdPrim &prim)
 {
     return prim.HasAPI<UsdShadeCoordSysAPI>();
-}
-
-/* deprecated */
-bool 
-UsdShadeCoordSysAPI::Bind(const TfToken &name, const SdfPath &path) const
-{
-    TRACE_FUNCTION();
-
-    bool bound = false;
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-    
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True.
-    if (checker == 1) {
-        return UsdShadeCoordSysAPI::Apply(GetPrim(), name).Bind(path);
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, Try to create 
-    // binding also for multi-apply compliant relationship. 
-    if (checker == 2) {
-        if (GetPrim().HasAPI<UsdShadeCoordSysAPI>(name)) {
-            bound |= UsdShadeCoordSysAPI::Apply(GetPrim(), name).Bind(path);
-        }
-    }
-
-    TfToken relName = GetCoordSysRelationshipName(name);
-    if (UsdRelationship rel = GetPrim().CreateRelationship(relName)) {
-        if (checker == 2) {
-            _WarnOnUseOfDeprecatedNonAppliedAPI("UsdShadeCoordSysAPI::Bind");
-        }
-        bound |= rel.SetTargets(SdfPathVector(1, path));
-    }
-    return bound;
-}
-
-/* deprecated */
-bool
-UsdShadeCoordSysAPI::ApplyAndBind(
-        const TfToken &name, const SdfPath &path) const
-{
-    UsdShadeCoordSysAPI coordSysAPI = 
-        UsdShadeCoordSysAPI::Apply(GetPrim(), name);
-    return coordSysAPI.Bind(name, path);
 }
 
 bool
@@ -591,42 +352,6 @@ UsdShadeCoordSysAPI::Bind(const SdfPath &path) const
     return false;
 }
 
-/* deprecated */
-bool 
-UsdShadeCoordSysAPI::ClearBinding(const TfToken &name, bool removeSpec) const
-{
-    TRACE_FUNCTION();
-
-    bool cleared = false;
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True
-    if (checker == 1) {
-        return UsdShadeCoordSysAPI::Apply(GetPrim(), name).
-            ClearBinding(removeSpec);
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, also try to clear
-    // binding for mult-apply compliant relationship.
-    if (checker == 2) {
-        if (GetPrim().HasAPI<UsdShadeCoordSysAPI>(name)) {
-            cleared |= UsdShadeCoordSysAPI::Apply(GetPrim(), name).
-                ClearBinding(removeSpec);
-        }
-    }
-
-    TfToken relName = GetCoordSysRelationshipName(name);
-    if (UsdRelationship rel = GetPrim().GetRelationship(relName)) {
-        if (checker == 2) {
-            _WarnOnUseOfDeprecatedNonAppliedAPI(
-                    "UsdShadeCoordSysAPI::ClearBinding");
-        }
-        cleared |= rel.ClearTargets(removeSpec);
-    }
-    return cleared;
-}
-
 bool
 UsdShadeCoordSysAPI::ClearBinding(bool removeSpec) const
 {
@@ -637,42 +362,6 @@ UsdShadeCoordSysAPI::ClearBinding(bool removeSpec) const
     return false;
 }
 
-/* deprecated */
-bool 
-UsdShadeCoordSysAPI::BlockBinding(const TfToken &name) const
-{
-    bool blocked = false;
-
-    static const int checker = _UsdShadeCoordSysAPIMultiApplyChecker();
-
-    TRACE_FUNCTION()
-
-    // First try new multi-applied UsdShadeCoordSysAPI
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to True
-    if (checker == 1) {
-        return UsdShadeCoordSysAPI::Apply(GetPrim(), name).BlockBinding();
-    }
-
-    // USD_SHADE_COORD_SYS_IS_MULTI_APPLY is set to Warn, also try to block
-    // binding for mult-apply compliant relationship.
-    if (checker == 2) {
-        if (GetPrim().HasAPI<UsdShadeCoordSysAPI>(name)) {
-            blocked |= UsdShadeCoordSysAPI::Apply(GetPrim(), name).
-                BlockBinding();
-        }
-    }
-
-    TfToken relName = GetCoordSysRelationshipName(name);
-    if (UsdRelationship rel = GetPrim().CreateRelationship(relName)) {
-        if (checker == 2) {
-            _WarnOnUseOfDeprecatedNonAppliedAPI(
-                    "UsdShadeCoordSysAPI::BlockBinding");
-        }
-        blocked |= rel.SetTargets({});
-    }
-    return blocked;
-}
-
 bool
 UsdShadeCoordSysAPI::BlockBinding() const
 {
@@ -681,13 +370,6 @@ UsdShadeCoordSysAPI::BlockBinding() const
         return rel.SetTargets({});
     }
     return false;
-}
-
-/* deprecated */
-TfToken
-UsdShadeCoordSysAPI::GetCoordSysRelationshipName(const std::string &name)
-{
-    return TfToken(UsdShadeTokens->coordSys.GetString() + ":" + name);
 }
 
 /* static */

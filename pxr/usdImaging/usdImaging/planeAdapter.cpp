@@ -6,7 +6,7 @@
 //
 #include "pxr/usdImaging/usdImaging/planeAdapter.h"
 
-#include "pxr/usdImaging/usdImaging/dataSourceImplicits-Impl.h"
+#include "pxr/usdImaging/usdImaging/dataSourceImplicits.h"
 #include "pxr/usdImaging/usdImaging/delegate.h"
 #include "pxr/usdImaging/usdImaging/implicitSurfaceMeshUtils.h"
 #include "pxr/usdImaging/usdImaging/indexProxy.h"

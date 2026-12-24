@@ -34,7 +34,6 @@ TF_REGISTRY_FUNCTION(TfEnum) {
     TF_ADD_ENUM_NAME(PcpErrorType_InvalidSublayerOffset);
     TF_ADD_ENUM_NAME(PcpErrorType_InvalidSublayerOwnership);
     TF_ADD_ENUM_NAME(PcpErrorType_InvalidSublayerPath);
-    TF_ADD_ENUM_NAME(PcpErrorType_InvalidVariantSelection);
     TF_ADD_ENUM_NAME(PcpErrorType_MutedAssetPath);
     TF_ADD_ENUM_NAME(PcpErrorType_InvalidAuthoredRelocation);
     TF_ADD_ENUM_NAME(PcpErrorType_InvalidConflictingRelocation);

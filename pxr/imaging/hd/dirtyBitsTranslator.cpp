@@ -63,6 +63,7 @@
 #include "pxr/imaging/hd/energyFilterSchema.h"
 #include "pxr/imaging/hd/sphereSchema.h"
 #include "pxr/imaging/hd/subdivisionTagsSchema.h"
+#include "pxr/imaging/hd/surfaceSchema.h"
 #include "pxr/imaging/hd/visibilitySchema.h"
 #include "pxr/imaging/hd/volumeFieldBindingSchema.h"
 #include "pxr/imaging/hd/volumeFieldSchema.h"
@@ -84,6 +85,8 @@ static TfStaticData<_SToBMap> Hd_SPrimSToBFncs;
 static TfStaticData<_BToSMap> Hd_SPrimBToSFncs;
 static TfStaticData<_SToBMap> Hd_RPrimSToBFncs;
 static TfStaticData<_BToSMap> Hd_RPrimBToSFncs;
+static TfStaticData<_SToBMap> Hd_BPrimSToBFncs;
+static TfStaticData<_BToSMap> Hd_BPrimBToSFncs;
 
 static
 const HdDataSourceLocator &
@@ -228,6 +231,10 @@ HdDirtyBitsTranslator::RprimDirtyBitsToLocatorSet(TfToken const& primType,
         if (bits & HdChangeTracker::DirtyPrimvar) {
             set->append(HdSphereSchema::GetDefaultLocator());
         }
+    }
+
+    if (bits & HdChangeTracker::DirtyDoubleSided) {
+        set->append(HdSurfaceSchema::GetDoubleSidedLocator());
     }
 
     if (bits & HdChangeTracker::DirtyVisibility) {
@@ -517,6 +524,17 @@ HdDirtyBitsTranslator::BprimDirtyBitsToLocatorSet(TfToken const& primType,
             set->append(HdVolumeFieldSchema::GetDefaultLocator());
         }
         // XXX: DirtyTransform seems unused...
+    } else {
+        const auto fncIt = Hd_BPrimBToSFncs->find(primType);
+        if (fncIt == Hd_BPrimBToSFncs->end()) {
+            // unknown prim type, use AllDirty for anything
+            if (bits) {
+                set->append(HdDataSourceLocator());
+            }
+        } else {
+            // call custom handler registered for this type
+            fncIt->second(bits, set);
+        }
     }
 }
 
@@ -641,7 +659,6 @@ HdDirtyBitsTranslator::RprimLocatorSetToDirtyBits(
     }
 
     if (primType == HdPrimTypeTokens->basisCurves) {
-
         // Locator (*): basisCurves > topology
         if (_FindLocator(HdBasisCurvesTopologySchema::GetDefaultLocator(),
                          end, &it)) {
@@ -657,7 +674,6 @@ HdDirtyBitsTranslator::RprimLocatorSetToDirtyBits(
     }
 
     // Locator (*): categories
-
     if (_FindLocator(HdCategoriesSchema::GetDefaultLocator(), end, &it)) {
         bits |= HdChangeTracker::DirtyCategories;
     }
@@ -667,6 +683,16 @@ HdDirtyBitsTranslator::RprimLocatorSetToDirtyBits(
         if (_FindLocator(HdConeSchema::GetDefaultLocator(), end, &it)) {
             bits |= HdChangeTracker::DirtyPrimvar;
         }
+    }
+
+    // Locator (*): coordSysBinding
+    if (_FindLocator(HdCoordSysBindingSchema::GetDefaultLocator(), end, &it)) {
+        // XXX: We don't have a dirty bit for coordinate system bindings.
+        // As a first step, treat this as a transform-invalidation, but
+        // this seems wrong and hacky.  We hope to migrate to a full Hydra 2
+        // pipeline before too long, in which case all  this code will be
+        // deprecated anyway.
+        bits |= HdChangeTracker::DirtyTransform;
     }
 
     if (primType == HdPrimTypeTokens->cube) {
@@ -796,7 +822,7 @@ HdDirtyBitsTranslator::RprimLocatorSetToDirtyBits(
 
     if (primType == HdPrimTypeTokens->mesh) {
 
-        // Locator (*): mesh > doubleSided
+        // Locator (*): mesh > doubleSided (deprecated)
 
         if (_FindLocator(HdMeshSchema::GetDoubleSidedLocator(), end, &it)) {
             bits |= HdChangeTracker::DirtyDoubleSided;
@@ -869,6 +895,12 @@ HdDirtyBitsTranslator::RprimLocatorSetToDirtyBits(
         if (_FindLocator(HdSphereSchema::GetDefaultLocator(), end, &it)) {
             bits |= HdChangeTracker::DirtyPrimvar;
         }
+    }
+
+    // Locator (*): surface > doubleSided
+
+    if (_FindLocator(HdSurfaceSchema::GetDoubleSidedLocator(), end, &it)) {
+        bits |= HdChangeTracker::DirtyDoubleSided;
     }
 
     // Locator (*): visibility
@@ -1322,6 +1354,17 @@ HdDirtyBitsTranslator::BprimLocatorSetToDirtyBits(
         if (_FindLocator(HdVolumeFieldSchema::GetDefaultLocator(), end, &it)) {
             bits |= HdField::DirtyParams;
         }
+    } else {
+        const auto fncIt = Hd_BPrimSToBFncs->find(primType);
+        if (fncIt == Hd_BPrimSToBFncs->end()) {
+            // unknown prim type, use AllDirty for anything
+            if (_FindLocator(HdDataSourceLocator(), end, &it)) {
+                bits |= HdChangeTracker::AllDirty;
+            }
+        } else {
+            // call custom handler registered for this type
+            fncIt->second(set, &bits);
+        }
     }
 
     return bits;
@@ -1346,6 +1389,17 @@ HdDirtyBitsTranslator::RegisterTranslatorsForCustomRprimType(
 {
     Hd_RPrimSToBFncs->insert({primType, sToBFnc});
     Hd_RPrimBToSFncs->insert({primType, bToSFnc});
+}
+
+/*static*/
+void
+HdDirtyBitsTranslator::RegisterTranslatorsForCustomBprimType(
+    TfToken const& primType,
+    LocatorSetToDirtyBitsFnc sToBFnc,
+    DirtyBitsToLocatorSetFnc bToSFnc)
+{
+    Hd_BPrimSToBFncs->insert({primType, sToBFnc});
+    Hd_BPrimBToSFncs->insert({primType, bToSFnc});
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

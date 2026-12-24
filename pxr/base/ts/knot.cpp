@@ -34,15 +34,6 @@ TsKnot::TsKnot(
 }
 
 TsKnot::TsKnot(
-    TfType valueType,
-    TsCurveType curveType)
-    : TsKnot(valueType)
-{
-    // SetCurveType has been deprecated and will be removed in a future release.
-    SetCurveType(curveType);
-}
-
-TsKnot::TsKnot(
     Ts_KnotData* const data,
     const TfType valueType,
     VtDictionary &&customData)
@@ -241,22 +232,6 @@ bool TsKnot::ClearPreValue()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Curve type
-
-bool TsKnot::SetCurveType(const TsCurveType curveType)
-{
-    TF_WARN("TsKnot::SetCurveType has been deprecated.");
-    _data->curveType = curveType;
-    return true;
-}
-
-TsCurveType TsKnot::GetCurveType() const
-{
-    TF_WARN("TsKnot::GetCurveType has been deprecated.");
-    return _data->curveType;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 // Pre-Tangent
 
 bool TsKnot::SetPreTanWidth(const TsTime width)
@@ -422,7 +397,32 @@ bool TsKnot::SetCustomDataByKey(
 VtValue TsKnot::GetCustomDataByKey(
     const std::string &keyPath) const
 {
-    return *(_customData.GetValueAtPath(keyPath));
+    VtValue result;
+
+    // The GetCustomDataByKey overload below explicitly does not modify
+    // result if there is no value in the customData, so it will remain
+    // empty. Ignore the returned bool.
+    (void) GetCustomDataByKey(keyPath, &result);
+
+    return result;
+}
+
+bool TsKnot::GetCustomDataByKey(
+    const std::string &keyPath,
+    VtValue* const value) const
+{
+    if (!value) {
+        TF_CODING_ERROR("Null output value pointer.");
+        return false;
+    }
+
+    const VtValue* tmp = _customData.GetValueAtPath(keyPath);
+    if (tmp) {
+        *value = *tmp;
+        return true;
+    }
+
+    return false;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

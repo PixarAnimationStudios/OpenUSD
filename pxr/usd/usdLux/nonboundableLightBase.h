@@ -41,7 +41,8 @@ class SdfAssetPath;
 /// functions provided by LightAPI for concrete derived light types.
 /// 
 ///
-class UsdLuxNonboundableLightBase : public UsdGeomXformable
+class USDLUX_API_TYPE UsdLuxNonboundableLightBase
+    : public UsdGeomXformable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

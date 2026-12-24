@@ -242,8 +242,8 @@ time-samples for 360, 720, and 1080 degrees.
 
 To support more complex, potentially looping animations, USD supports 
 :ref:`splines <usdglossary-spline>`. Splines allow for more complex value
-interpolation across a curve with knots and adjustable tangents, as well as 
-specifying splines or sections of a spline that loop.
+interpolation across a curve with knots and adjustable tangents, as well as
+extrapolation modes that can loop a spline.
 
 Let's replace the time-samples for the spin with a spline that loops a 360
 degree revolution 4 times.
@@ -255,19 +255,23 @@ degree revolution 4 times.
        spin = top.AddRotateZOp(opSuffix='spin')
        spinAttr = spin.GetAttr()
        typeName = str(spinAttr.GetTypeName())
+       knots = Ts.KnotMap()
+       knots[0] = Ts.Knot(
+           typeName = typeName,
+           time = 0,
+           value = 0,
+           nextInterp = Ts.InterpLinear,
+           )
+       # Repeat the interval from 0 to 48 three more times, adding 360
+       # each time.
+       knots.RepeatInterval(
+           repeatStart = 0,
+           repeatEnd = 48,
+           preCount = 0,
+           postCount = 3,
+           valueOffset = 360)
        spline = Ts.Spline(typeName)
-       spline.SetKnot(Ts.Knot(
-            typeName = typeName,
-            time = 0,
-            value = 0,
-            nextInterp = Ts.InterpLinear,
-            ))
-       lp = Ts.LoopParams()
-       lp.protoStart = 0
-       lp.protoEnd = 48
-       lp.numPostLoops = 3
-       lp.valueOffset = 360
-       spline.SetInnerLoopParams(lp)
+       spline.SetKnots(knots)
        spinAttr.SetSpline(spline)
    def Step3A():
        stage = MakeInitialStage('Step3A.usda')
@@ -292,19 +296,23 @@ degree revolution 4 times.
     )
     {
         float xformOp:rotateZ:spin.spline = {
-            loop: (0, 48, 0, 3, 360),
             0: 0; pre (0, 0); post linear,
+            48: 360; post linear,
+            96: 720; post linear,
+            144: 1080; post linear,
+            192: 1440; post linear,
         }
         uniform token[] xformOpOrder = ["xformOp:rotateZ:spin"]
     }
 
 .. note::
 
-    In this example we use a loop count of 3 (with a loop value offset of 360) 
-    to match the 4 full rotations we produced using timeSamples. However USD 
-    also supports spline extrapolation that can be used to extend or repeat a 
-    curve to infinity (bounded in a playback tool by the start and end timeCodes 
-    specified in the root layer). We'll revisit this in a later step 
+    In this example we repeat the first 48 frames of the spline 3 more times
+    (with a value offset of 360 for each repeat) to match the 4 full rotations
+    we produced using timeSamples. However USD also supports spline
+    extrapolation that can be used to extend or repeat a curve to infinity
+    (bounded in a playback tool by the start and end timeCodes specified in
+    the root layer). We'll revisit this in a later step
     (:ref:`tutxforms-extrapolation`).
 
 Open :filename:`Step3A.usda` in :program:`usdview`. You can again use the 

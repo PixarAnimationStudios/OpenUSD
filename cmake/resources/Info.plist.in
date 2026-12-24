@@ -15,9 +15,9 @@
     <key>CFBundlePackageType</key>
     <string>FMWK</string>
     <key>CFBundleShortVersionString</key>
-    <string>@PXR_MAJOR_VERSION@.@PXR_MINOR_VERSION@.@PXR_PATCH_VERSION@</string>
+    <string>@PXR_VERSION_YEAR@.@PXR_VERSION_MONTH@.@PXR_VERSION_PATCH@</string>
     <key>CFBundleVersion</key>
-    <string>@PXR_VERSION@</string>
+    <string>@PXR_VERSION_FULL@</string>
     <key>CSResourcesFileMapped</key>
     <true />
 </dict>

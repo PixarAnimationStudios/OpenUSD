@@ -45,7 +45,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdRenderTokens->rightHanded
 /// as the value.
 ///
-class UsdRenderSettings : public UsdRenderSettingsBase
+class USDRENDER_API_TYPE UsdRenderSettings
+    : public UsdRenderSettingsBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

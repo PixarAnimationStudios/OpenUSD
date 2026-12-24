@@ -48,6 +48,9 @@ public:
     // ---------------------------------------------------------------------- //
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(UsdPrim const& prim,
                           SdfPath const& cachePath,
@@ -56,6 +59,9 @@ public:
                               instancerContext = nullptr) const override;
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(UsdPrim const& prim,
                        SdfPath const& cachePath, 
@@ -68,52 +74,72 @@ public:
     /// \name Change Processing 
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                               SdfPath const& cachePath,
                                               TfToken const& property) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkDirty(UsdPrim const& prim,
                            SdfPath const& cachePath,
                            HdDirtyBits dirty,
                            UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkRefineLevelDirty(UsdPrim const& prim,
                                       SdfPath const& cachePath,
                                       UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkReprDirty(UsdPrim const& prim,
                                SdfPath const& cachePath,
                                UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkCullStyleDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkRenderTagDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkTransformDirty(UsdPrim const& prim,
                                     SdfPath const& cachePath,
                                     UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkVisibilityDirty(UsdPrim const& prim,
                                      SdfPath const& cachePath,
                                      UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkMaterialDirty(UsdPrim const& prim,
                                    SdfPath const& cachePath,
                                    UsdImagingIndexProxy* index) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkCollectionsDirty(UsdPrim const& prim,
                                       SdfPath const& cachePath,
@@ -124,6 +150,9 @@ public:
     // ---------------------------------------------------------------------- //
     /// Give derived classes an opportunity to override how we get points for
     /// a prim. This is useful for implicit primitives.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual VtValue GetPoints(UsdPrim const& prim,
                               UsdTimeCode time) const;
@@ -133,6 +162,9 @@ public:
     /// authored color on the prim. If indices is not nullptr and the color 
     /// value has indices, color will be set to the unflattened color value and 
     /// indices set to the color value's indices.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     static bool GetColor(UsdPrim const& prim, 
                          UsdTimeCode time,
@@ -145,6 +177,9 @@ public:
     /// explicitly authored opacity on the prim. If indices is not nullptr and 
     /// the opacity value has indices, opacity will be set to the unflattened 
     /// opacity value and indices set to the opacity value's indices.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     static bool GetOpacity(UsdPrim const& prim, 
                            UsdTimeCode time,
@@ -154,6 +189,8 @@ public:
 
     // Helper function: add a given type of rprim, potentially with instancer
     // name mangling, and add any bound shader.
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath _AddRprim(TfToken const& primType,
                       UsdPrim const& usdPrim,
@@ -163,17 +200,25 @@ public:
 
     /// Reads the extent from the given prim. If the extent is not authored,
     /// an empty GfRange3d is returned, the extent will not be computed.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     GfRange3d GetExtent(UsdPrim const& prim, 
                         SdfPath const& cachePath, 
                         UsdTimeCode time) const override;
 
     /// Reads double-sided from the given prim. If not authored, returns false
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool GetDoubleSided(UsdPrim const& prim, 
                         SdfPath const& cachePath, 
                         UsdTimeCode time) const override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath GetMaterialId(UsdPrim const& prim, 
                           SdfPath const& cachePath, 
@@ -182,6 +227,9 @@ public:
     /// has the given cache path) and given time. If outIndices is not nullptr 
     /// and the value has indices, it will return the unflattened value and set 
     /// outIndices to the value's associated indices.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue Get(UsdPrim const& prim,
                 SdfPath const& cachePath,
@@ -198,17 +246,23 @@ public:
 
 protected:
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                              UsdImagingIndexProxy* index) override;
 
     // Give derived classes an opportunity to block GprimAdapter processing
     // of certain primvars.
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual bool _IsBuiltinPrimvar(TfToken const& primvarName) const;
 
     // Utility for gathering the names of primvars used by the gprim's 
     // materials, used in primvar filtering.
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API 
     virtual TfTokenVector _CollectMaterialPrimvars(
         SdfPathVector const& materialUsdPaths, 
@@ -217,6 +271,9 @@ protected:
     /// Returns the primvar names known to be supported for the rprims 
     /// this adapter produces.  These primvar names are excepted from primvar
     /// filtering.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     virtual TfTokenVector const& _GetRprimPrimvarNames() const;
 };

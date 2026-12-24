@@ -15,14 +15,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 /// \class UsdImagingSceneIndexPrimAdapter
 ///
-/// The base class prim adapter for scene index support. Note that while the
-/// plugin system uses UsdImagingPrimAdapter, that class is overloaded with
-/// functionality for both UsdImagingStageSceneIndex and UsdImagingDelegate,
-/// and (e.g.) has a bunch of pure virtual functions that are only relevant
-/// to UsdImagingDelegate.
+/// The base class prim adapter for scene index support.
 ///
-/// Pure scene index prim types should consider this the base class, and only
-/// use API defined here.
+/// Note that while the plugin system uses UsdImagingPrimAdapter,
+/// that class is overloaded with functionality for both
+/// UsdImagingStageSceneIndex and UsdImagingDelegate, and (e.g.)
+/// has a bunch of pure virtual functions that are only relevant to
+/// UsdImagingDelegate.
+///
+/// New prim adapters should this base class in place of UsdImagingPrimAdapter.
 ///
 class UsdImagingSceneIndexPrimAdapter : public UsdImagingPrimAdapter
 {
@@ -74,12 +75,16 @@ public:
     /// don't participate in the stage scene index.
     // ---------------------------------------------------------------------- //
     
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(UsdPrim const& prim,
                      UsdImagingIndexProxy* index,
                      UsdImagingInstancerContext const*
                          instancerContext = nullptr) override final;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(UsdPrim const& prim,
                           SdfPath const& cachePath,
@@ -87,6 +92,8 @@ public:
                           UsdImagingInstancerContext const* 
                               instancerContext = nullptr) const override final;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(UsdPrim const& prim,
                        SdfPath const& cachePath, 
@@ -95,18 +102,24 @@ public:
                        UsdImagingInstancerContext const* 
                            instancerContext = nullptr) const override final;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(
         UsdPrim const& prim,
         SdfPath const& cachePath,
         TfToken const& propertyName) override final;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkDirty(UsdPrim const& prim,
                    SdfPath const& cachePath,
                    HdDirtyBits dirty,
                    UsdImagingIndexProxy* index) override final;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                      UsdImagingIndexProxy* index) override final;

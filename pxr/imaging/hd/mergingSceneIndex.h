@@ -9,6 +9,7 @@
 
 #include "pxr/pxr.h"
 #include "pxr/imaging/hd/filteringSceneIndex.h"
+#include "pxr/imaging/hd/sceneIndex.h"
 #include "pxr/usd/sdf/pathTable.h"
 #include "pxr/base/tf/smallVector.h"
 
@@ -20,16 +21,18 @@ class HdMergingSceneIndex;
 TF_DECLARE_REF_PTRS(HdMergingSceneIndex);
 
 /// \class HdMergingSceneIndex
+/// \ingroup group_hd_SceneIndexes
 ///
 /// Merges multiple scenes together. For prims which exist in more than one
 /// input scene, data sources are overlayed (down to the leaf) with the earlier
 /// inserted scene having the stronger opinion.
-/// NOTE: This is currently the only example of a multi-input scene index and
-///       therefore that pattern hasn't yet been broken into a base class.
+///
+/// \remark
+/// This is currently the only example of a multi-input scene index and
+/// therefore that pattern hasn't yet been broken into a base class.
 class HdMergingSceneIndex : public HdFilteringSceneIndexBase
 {
 public:
-
     static HdMergingSceneIndexRefPtr New() {
         return TfCreateRefPtr(new HdMergingSceneIndex);
     }
@@ -49,6 +52,8 @@ public:
         /// By default (or when larger when current number of scenes in the
         /// merging scene index), inserts new scene after the last scene in the
         /// merging scene index.
+        //
+        /// Input scenes are in strong-to-weak order.
         size_t pos = std::numeric_limits<size_t>::max();
     };
 
@@ -80,7 +85,7 @@ public:
     HD_API
     void RemoveInputScene(const HdSceneIndexBaseRefPtr &sceneIndex);
 
-    /// satisfying HdFilteringSceneIndex
+    // satisfying HdFilteringSceneIndex
     HD_API
     std::vector<HdSceneIndexBaseRefPtr> GetInputScenes() const override;
 
@@ -123,6 +128,9 @@ private:
         HdSceneIndexObserver::AddedPrimEntries * addedEntries);
 
     bool _HasPrim(const SdfPath &path);
+
+    bool _HasOtherInputForPath(
+        const HdSceneIndexBase& sender, const SdfPath& path) const;
 
     class _Observer : public HdSceneIndexObserver
     {

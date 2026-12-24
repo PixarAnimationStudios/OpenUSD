@@ -49,6 +49,7 @@ pxr_library(usdValidation
 pxr_test_scripts(
     testenv/testUsdValidationContextPy.py
     testenv/testUsdValidationError.py
+    testenv/testUsdValidationLatePlugin.py
     testenv/testUsdValidationPyPlugin.py
     testenv/testUsdValidationRegistryPy.py
     testenv/testUsdValidationRegistryPyRegister.py
@@ -161,6 +162,13 @@ pxr_register_test(testUsdValidationContextPy
     PYTHON
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdValidationContextPy"
     TESTENV testenv/testUsdValidationContext
+    EXPECTED_RETURN_CODE 0
+)
+
+pxr_register_test(testUsdValidationLatePlugin
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdValidationLatePlugin"
+    TESTENV testenv/testUsdValidationLatePlugin
     EXPECTED_RETURN_CODE 0
 )
 

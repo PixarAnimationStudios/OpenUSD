@@ -38,10 +38,6 @@ public:
         FourKnotHermite,
 
         // Looping cases.
-        SimpleInnerLoop,
-        InnerLoop2and2,
-        InnerLoopPre,
-        InnerLoopPost,
         ExtrapLoopRepeat,
         ExtrapLoopRepeatDualValued,
         ExtrapLoopRepeatBoundary,
@@ -52,7 +48,6 @@ public:
         ExtrapLoopResetInvalidBoundary,
         ExtrapLoopOscillate,
         ExtrapLoopOscillateBoundary,
-        InnerAndExtrapLoops,
 
         // Tests of several regressive Bezier cases.
         RegressiveLoop,

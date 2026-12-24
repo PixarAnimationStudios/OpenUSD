@@ -46,6 +46,9 @@ jobs:
           - TAG: cp314
             INTERPRETER: /opt/python/cp314-cp314/bin/python
             VERSION_SPEC: '3.14.3'
+          - TAG: cp315
+            INTERPRETER: /opt/python/cp315-cp315/bin/python
+            VERSION_SPEC: '3.15.2'
     runs-on: ${{ matrix.ARCH.RUNNER }}
     permissions:
       contents: write # Grant write permissions in order to upload artifacts
@@ -124,6 +127,9 @@ jobs:
           - VERSION_SPEC: '3.14.3'
             INTERPRETER: python3.14
             TAG: cp314
+          - VERSION_SPEC: '3.15.2'
+            INTERPRETER: python3.15
+            TAG: cp315
     runs-on: macos-15
     permissions:
       contents: write # Grant write permissions in order to upload artifacts
@@ -196,6 +202,8 @@ jobs:
             TAG: cp313
           - VERSION_SPEC: '3.14.3'
             TAG: cp314
+          - VERSION_SPEC: '3.15.2'
+            TAG: cp315
     runs-on: windows-2022
     permissions:
       contents: write # Grant write permissions in order to upload artifacts
@@ -286,6 +294,10 @@ jobs:
             PYTHON_VERSION_SPEC: '3.14.3'
             IMAGE: ubuntu-22.04
             PYTHON_INTERPRETER: python3
+          - NAME: Linux_Python315
+            PYTHON_VERSION_SPEC: '3.15.2'
+            IMAGE: ubuntu-22.04
+            PYTHON_INTERPRETER: python3
           - NAME: Linux_aarch64_Python311
             PYTHON_VERSION_SPEC: '3.11'
             IMAGE: ubuntu-22.04-arm
@@ -300,6 +312,10 @@ jobs:
             PYTHON_INTERPRETER: python3
           - NAME: Linux_aarch64_Python314
             PYTHON_VERSION_SPEC: '3.14.3'
+            IMAGE: ubuntu-22.04-arm
+            PYTHON_INTERPRETER: python3
+          - NAME: Linux_aarch64_Python315
+            PYTHON_VERSION_SPEC: '3.15.2'
             IMAGE: ubuntu-22.04-arm
             PYTHON_INTERPRETER: python3
           - NAME: Mac_Python311
@@ -318,6 +334,10 @@ jobs:
             PYTHON_VERSION_SPEC: '3.14.3'
             IMAGE: macos-15
             PYTHON_INTERPRETER: python3
+          - NAME: Mac_Python315
+            PYTHON_VERSION_SPEC: '3.15.2'
+            IMAGE: macos-15
+            PYTHON_INTERPRETER: python3
           - NAME: Windows_Python311
             PYTHON_VERSION_SPEC: '3.11'
             IMAGE: windows-2022
@@ -332,6 +352,10 @@ jobs:
             PYTHON_INTERPRETER: python3
           - NAME: Windows_Python314
             PYTHON_VERSION_SPEC: '3.14.3'
+            IMAGE: windows-2022
+            PYTHON_INTERPRETER: python3
+          - NAME: Windows_Python315
+            PYTHON_VERSION_SPEC: '3.15.2'
             IMAGE: windows-2022
             PYTHON_INTERPRETER: python3
     runs-on: ${{ matrix.BUILD_CONFIG.IMAGE }}

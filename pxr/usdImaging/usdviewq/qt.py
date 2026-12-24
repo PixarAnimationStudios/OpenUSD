@@ -23,29 +23,7 @@ def GetPySideModule():
     return None
         
 PySideModule = GetPySideModule()
-if PySideModule == 'PySide2':
-    from PySide2 import QtCore, QtGui, QtWidgets, QtOpenGL
-    from PySide2.QtOpenGL import QGLWidget as QGLWidget
-    from PySide2.QtOpenGL import QGLFormat as QGLFormat
-    from PySide2 import QtWidgets as QtActionWidgets
-    
-    # Older versions still have QtGui.QStringListModel - this
-    # is apparently a bug:
-    #    https://bugreports.qt.io/browse/PYSIDE-614
-    if not hasattr(QtCore, 'QStringListModel'):
-        QtCore.QStringListModel = QtGui.QStringListModel
-
-    def isContextInitialised(self):
-        return self.context().initialized()
-    
-    QGLWidget.isContextInitialised = isContextInitialised
-
-    def initQGLWidget(self, glFormat, parent):
-        QGLWidget.__init__(self, glFormat, parent)
-
-    QGLWidget.InitQGLWidget = initQGLWidget
-
-elif PySideModule == 'PySide6':
+if PySideModule == 'PySide6':
     from PySide6 import QtCore, QtGui, QtWidgets, QtOpenGL
     from PySide6.QtOpenGLWidgets import QOpenGLWidget as QGLWidget
     from PySide6.QtGui import QSurfaceFormat as QGLFormat
@@ -69,6 +47,11 @@ elif PySideModule == 'PySide6':
         self.setFormat(glFormat)
 
     QGLWidget.InitQGLWidget = initQGLWidget
+
+    # QSurfaceFormat leaves the alpha buffer size unspecified (-1), which lets
+    # the platform pick a pixel format that has one; Windows does, which makes
+    # the grabbed framebuffer RGBA instead of RGB. Request none explicitly.
+    QGLFormat.DisableAlphaBuffer = lambda self: self.setAlphaBufferSize(0)
 
 else:
     raise ImportError('Unrecognized PySide module "{}"'.format(PySideModule))

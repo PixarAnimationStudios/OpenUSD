@@ -484,6 +484,9 @@ TfToken HdAovTokensMakeShader(TfToken const& shader);
 #define HD_SCENE_INDEX_EMULATION_TOKENS               \
     (sceneDelegate)                                   \
 
+#define HD_SCENE_INDEX_TOKENS                         \
+    (sceneAssemblyMergingTag)                         \
+
 /* Tokens used to emulate collections for light linking. The collection names
    match the UsdLuxLightAPI. Hydra 1.0 uses lightFilterLink instead of
    filterLink.
@@ -519,7 +522,12 @@ TfToken HdAovTokensMakeShader(TfToken const& shader);
      * concatenated skinningXForms/blendShapeWeights constant primvars.
      */                                                                 \
     ((numJoints,                 "hydra:numJoints"))                    \
-    ((numBlendShapeWeights,      "hydra:numBlendShapeWeights"))
+    ((numBlendShapeWeights,      "hydra:numBlendShapeWeights"))         \
+    /* Number of per-instance slices in the concatenated arrays above. With
+     * nested instancers, the global instance id also counts the instances
+     * of the outer instancers, so the shader takes it modulo this.
+     */                                                                 \
+    ((numInstanceSlices,         "hydra:numInstanceSlices"))
 
 /* Skinning inputs that already exist on skel binding. */
 #define HD_SKINNING_SKEL_INPUT_TOKENS                                   \
@@ -568,6 +576,8 @@ TF_DECLARE_PUBLIC_TOKENS(HdAspectRatioConformPolicyTokens, HD_API,
 TF_DECLARE_PUBLIC_TOKENS(HdResourceTypeTokens, HD_API, HD_RESOURCE_TYPE_TOKENS);
 TF_DECLARE_PUBLIC_TOKENS(HdSceneIndexEmulationTokens, HD_API,
                          HD_SCENE_INDEX_EMULATION_TOKENS);
+TF_DECLARE_PUBLIC_TOKENS(HdSceneIndexTokens, HD_API,
+                         HD_SCENE_INDEX_TOKENS);
 TF_DECLARE_PUBLIC_TOKENS(HdCollectionEmulationTokens, HD_API,
                          HD_COLLECTION_EMULATION_TOKENS);
 TF_DECLARE_PUBLIC_TOKENS(HdSkinningInputTokens, HD_API,

@@ -47,7 +47,8 @@ class SdfAssetPath;
 /// 
 /// 
 ///
-class UsdGeomMotionAPI : public UsdAPISchemaBase
+class USDGEOM_API_TYPE UsdGeomMotionAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

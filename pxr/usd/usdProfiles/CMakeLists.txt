@@ -7,10 +7,12 @@ pxr_library(usdProfiles
     LIBRARIES
         arch
         tf
+        trace
         plug
         vt
         js
         sdf
+        pcp
         usd
 
     PUBLIC_CLASSES
@@ -61,6 +63,22 @@ pxr_build_test(testUsdProfilesProfiles
 
 pxr_register_test(testUsdProfilesProfiles
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdProfilesProfiles"
+    TESTENV testenv/testUsdProfilesRegistry
+)
+
+pxr_build_test(testUsdProfilesCustomGraph
+    LIBRARIES
+        tf
+        vt
+        sdf
+        usd
+        usdProfiles
+    CPPFILES
+        testenv/testUsdProfilesCustomGraph.cpp
+)
+
+pxr_register_test(testUsdProfilesCustomGraph
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdProfilesCustomGraph"
     TESTENV testenv/testUsdProfilesRegistry
 )
 

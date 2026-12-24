@@ -64,12 +64,16 @@ public:
     /// \name Initialization
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     SdfPath Populate(UsdPrim const& prim,
                      UsdImagingIndexProxy* index,
                      UsdImagingInstancerContext const*
                      instancerContext = nullptr) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     bool IsSupported(UsdImagingIndexProxy const* index) const override;
 
@@ -78,34 +82,45 @@ public:
     // ---------------------------------------------------------------------- //
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void TrackVariability(UsdPrim const& prim,
                           SdfPath const& cachePath,
                           HdDirtyBits* timeVaryingBits,
-                          UsdImagingInstancerContext const* 
+                          UsdImagingInstancerContext const*
                           instancerContext = nullptr) const override;
 
 
     /// Thread Safe.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void UpdateForTime(UsdPrim const& prim,
                        SdfPath const& cachePath,
                        UsdTimeCode time,
                        HdDirtyBits requestedBits,
-                       UsdImagingInstancerContext const* 
+                       UsdImagingInstancerContext const*
                        instancerContext = nullptr) const override;
 
     // ---------------------------------------------------------------------- //
-    /// \name Change Processing 
+    /// \name Change Processing
     // ---------------------------------------------------------------------- //
 
     /// Returns a bit mask of attributes to be udpated, or
     /// HdChangeTracker::AllDirty if the entire prim must be resynchronized.
+    ///
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     HdDirtyBits ProcessPropertyChange(UsdPrim const& prim,
                                       SdfPath const& cachePath,
                                       TfToken const& propertyName) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void MarkDirty(UsdPrim const& prim,
                    SdfPath const& cachePath,
@@ -116,6 +131,8 @@ public:
     /// \name Data access
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     VtValue Get(UsdPrim const& prim,
                 SdfPath const& cachePath,
@@ -124,25 +141,13 @@ public:
                 VtIntArray *outIndices) const override;
 
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     USDIMAGING_API
     void _RemovePrim(SdfPath const& cachePath,
                      UsdImagingIndexProxy* index) override;
 
 };
-
-
-// XXX: This should be moved to renderman in an upcoming change.
-//
-// For PxrRenderTerminalsAPI schemas applied on RenderSettings that
-// allow specification of display filters, sample filters, and 
-// integrators: if the shema expects relationships, perform the
-// following actions for each value of the environment variable.
-// true : Produce a warning message if connections are used.
-// false : Disallow the use of attribute connections for the purposes of
-//         connecting display filters, sample filters, and integrators.
-USDIMAGING_API
-extern TfEnvSetting<bool>
-        LEGACY_PXR_RENDER_TERMINALS_API_ALLOWED_AND_WARN;
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

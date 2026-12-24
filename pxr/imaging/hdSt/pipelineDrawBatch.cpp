@@ -939,6 +939,17 @@ HdSt_PipelineDrawBatch::Validate(bool deepValidation)
             return ValidationResult::RebuildBatch;
         }
 
+        // Check if the geometric shader has been updated; even if
+        // everything still aggregates, a geometric shader update can
+        // change dispatch buffer layout (e.g. if we switch from tris to
+        // patches...)
+        if (_GeometricShaderChanged()) {
+             TF_DEBUG(HDST_DRAW_BATCH).Msg(
+                "   Deep validation: Geometric shader changed."
+                "   Rebuilding batch.\n");
+            return ValidationResult::RebuildBatch;
+        }
+
     }
 
     TF_DEBUG(HDST_DRAW_BATCH).Msg(
@@ -1102,13 +1113,11 @@ _BindingState::GetBindingsForDrawing(
     if (tessFactorsBuffer) {
         binder.GetBufferBindingDesc(bindingsDesc,
                                     HdTokens->tessFactors,
-                                    tessFactorsBuffer,
-                                    tessFactorsBuffer->GetOffset());
+                                    tessFactorsBuffer);
         if (bindTessFactors) {
             binder.GetBufferBindingDesc(bindingsDesc,
                                         HdTokens->tessFactors,
-                                        tessFactorsBuffer,
-                                        tessFactorsBuffer->GetOffset());
+                                        tessFactorsBuffer);
             HgiBufferBindDesc &tessFactorBuffDesc = bindingsDesc->buffers.back();
             tessFactorBuffDesc.resourceType = HgiBindResourceTypeTessFactors;
         }
@@ -1719,25 +1728,21 @@ HdSt_PipelineDrawBatch::_ExecuteFrustumCull(
         state.binder.GetBufferBindingDesc(
                 &bindingsDesc,
                 _tokens->drawIndirectResult,
-                _resultBuffer,
-                _resultBuffer->GetOffset());
-                
+                _resultBuffer);
+
     }
 
-    // bind destination buffer
-    // (using entire buffer bind to start from offset=0)
+    // bind destination buffer (the entire buffer)
     state.binder.GetBufferBindingDesc(
             &bindingsDesc,
             _tokens->dispatchBuffer,
-            _dispatchBuffer->GetEntireResource(),
-            _dispatchBuffer->GetEntireResource()->GetOffset());
+            _dispatchBuffer->GetEntireResource());
 
     // bind the read-only copy of the destination buffer for input.
     state.binder.GetBufferBindingDesc(
             &bindingsDesc,
             _tokens->drawCullInput,
-            _dispatchBufferCullInput->GetEntireResource(),
-            _dispatchBufferCullInput->GetEntireResource()->GetOffset());
+            _dispatchBufferCullInput->GetEntireResource());
 
     // HdSt_ResourceBinder::GetBufferBindingDesc() sets state usage
     // to all graphics pipeline stages. Instead we have to set all the

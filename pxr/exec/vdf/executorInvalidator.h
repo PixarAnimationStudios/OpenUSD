@@ -11,7 +11,6 @@
 
 #include "pxr/pxr.h"
 
-#include "pxr/exec/vdf/api.h"
 #include "pxr/exec/vdf/lruCache.h"
 #include "pxr/exec/vdf/mask.h"
 #include "pxr/exec/vdf/maskMemoizer.h"
@@ -54,13 +53,11 @@ public:
     /// Invalidate all the outputs in the \p request, as well as all the
     /// outputs dependent on the \p request.
     ///
-    VDF_API
     void Invalidate(const VdfMaskedOutputVector &request);
 
     /// Reset the internal state of the invalidator. This method must be called
     /// on topological state changes.
     ///
-    VDF_API
     void Reset();
 
 private:

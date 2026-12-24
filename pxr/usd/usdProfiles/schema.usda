@@ -33,7 +33,7 @@ class "ClaimsAPI"
     and per-capability usage declarations.
 
     It provides two tiers of data, stored as sub-dictionaries within the
-    prim's \\c profilesInfo metadata dictionary (analogous to \\c assetInfo):
+    prim's \\c profiles metadata.
 
     \\section profiles_capability_usage Capability Usage (DCC-authored)
 
@@ -78,25 +78,36 @@ class "ClaimsAPI"
     \\c UsdProfileRegistry::CoversCapabilities() under the hood, passing the
     stored exception set, and returns the aggregate \\c QueryStatus.
 
+    Both strict (adversarial) and accommodative (consumer-policy) readings of
+    degradation classes are valid. This query implements the strict reading:
+    every authored capability usage is required, regardless of class
+    (\\c hard, \\c soft, or \\c enhancement). The classes remain available
+    through \\c GetCapabilityUsage() and \\c GetCapabilityUsages() so a consumer
+    can choose to warn, degrade, or continue; \\c Satisfies() and
+    \\c CoversCapabilities() compare capability sets without consulting classes.
+    The \\p results set is cleared at entry, including on early \\c NoPath
+    returns.
+
     For bulk access, \\c GetProfilesInfo() / \\c SetProfilesInfo() expose the
     raw \\c VtDictionary so callers can read or write the full record at once.
 
     \\section profiles_data_layout Data Layout
 
-    All data lives in the prim-level \\c profilesInfo metadata dictionary:
+    All data lives in the prim-level \\c profiles metadata
+    dictionary:
 
     \\code
-    profilesInfo = {
+    profiles = {
         dictionary capabilityUsages = {
-            string "usd.geom.mesh"    = "hard"
-            string "usd.geom.hairAndFur" = "soft"
-            string "usd.shading.mtlx" = "hard"
+            token "usd.geom.mesh"    = "hard"
+            token "usd.geom.hairAndFur" = "soft"
+            token "usd.shading.mtlx" = "hard"
         }
         dictionary profileCompatibility = {
             # profile token and list of present capabilities that 
             # don't pass audit. (may be empty)
-            string[] "profile.studio.vfx.25.08" = []
-            string[] "vnd.apple.visionos_v1"    = ["usd.geom.hairAndFur"]
+            token[] "profile.studio.vfx.25.08" = []
+            token[] "vnd.yoyodyne.overthruster_v1" = ["usd.geom.hairAndFur"]
         }
     }
     \\endcode
@@ -110,9 +121,18 @@ class "ClaimsAPI"
 #include "pxr/base/vt/array.h"
 #include "pxr/base/vt/dictionary.h"
     """
+        dictionary schemaTokens = {
+            dictionary profiles = {
+                string doc = """
+                Dictionary that contains the profile and capability claims on
+                this prim. See \\ref UsdProfilesClaimsAPI::GetProfilesInfo.
+                """
+            }
+        }
     }
 )
 {
-    # UsdClaimsAPI stores all data in the prim-level metadata dictionary
-    # "profilesInfo".  It has no USD properties (attributes or relationships).
+    # UsdClaimsAPI stores all data in the registered prim-level metadata
+    # dictionary "profiles".  It has no USD properties (attributes or
+    # relationships).
 }

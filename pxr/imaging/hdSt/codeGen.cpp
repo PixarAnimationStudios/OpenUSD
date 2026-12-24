@@ -2174,7 +2174,8 @@ HdSt_CodeGen::Compile(HdStResourceRegistry*const registry)
     if (_materialTag == HdStMaterialTagTokens->masked) {
         _genFS << "#define HD_MATERIAL_TAG_MASKED 1\n";
     }
-    if (_materialTag == HdStMaterialTagTokens->translucent) {
+    if (_materialTag == HdStMaterialTagTokens->translucent ||
+        _materialTag == HdStMaterialTagTokens->translucentWithCustomDepth) {
         _genFS << "#define HD_MATERIAL_TAG_TRANSLUCENT 1\n";
     }
     if (doublePrecisionEnabled) {
@@ -2436,7 +2437,7 @@ HdSt_CodeGen::Compile(HdStResourceRegistry*const registry)
     // Barycentric coordinates
     if (builtinBarycentricsEnabled) {
         _genFS << "vec3 GetBarycentricCoord() {\n"
-                  "  return hd_BaryCoordNoPersp;\n"
+                  "  return hd_BaryCoord;\n"
                   "}\n";
     } else {
         if (_hasGS) {
@@ -3056,8 +3057,8 @@ HdSt_CodeGen::_CompileWithGeneratedGLSLResources(
                 HgiDeviceCapabilitiesBitsBuiltinBarycentrics);
         if (builtinBarycentricsEnabled) {
             HgiShaderFunctionAddStageInput(
-                &desc, "hd_BaryCoordNoPersp", "vec3",
-                HgiShaderKeywordTokens->hdBaryCoordNoPersp);
+                &desc, "hd_BaryCoord", "vec3",
+                HgiShaderKeywordTokens->hdBaryCoord);
         }
 
         if (_geometricShader->GetPrimitiveType() ==
@@ -3071,13 +3072,21 @@ HdSt_CodeGen::_CompileWithGeneratedGLSLResources(
                 HgiShaderFunctionAddStageOutput(&desc, "hd_SampleMask",
                     "uint", HgiShaderKeywordTokens->hdSampleMask);
             }
+        } else if (_geometricShader->GetUseSampleMask()) {
+            HgiShaderFunctionAddStageInput(&desc, "hd_SampleMaskIn", "uint",
+                HgiShaderKeywordTokens->hdSampleMaskIn);
+            HgiShaderFunctionAddStageOutput(&desc, "hd_SampleMask",
+                "uint", HgiShaderKeywordTokens->hdSampleMask);
         }
 
-        const TfToken depthQualifier = _geometricShader->GetDepthQualifier();
-        if (!depthQualifier.IsEmpty()) {
-            HgiShaderFunctionAddStageOutput(&desc,
-                                            "gl_FragDepth",
-                                            "float", depthQualifier);
+        // Declare depth output only if earlyFragmentTests are disabled.
+        if (!desc.fragmentDescriptor.earlyFragmentTests) {
+            const TfToken depthQualifier = _geometricShader->GetDepthQualifier();
+            if (!depthQualifier.IsEmpty()) {
+                HgiShaderFunctionAddStageOutput(&desc,
+                                                "gl_FragDepth",
+                                                "float", depthQualifier);
+            }
         }
 
         if (!glslProgram->CompileShader(desc)) {
@@ -3491,8 +3500,8 @@ HdSt_CodeGen::_CompileWithGeneratedHgiResources(
                 HgiDeviceCapabilitiesBitsBuiltinBarycentrics);
         if (builtinBarycentricsEnabled) {
             HgiShaderFunctionAddStageInput(
-                &fsDesc, "hd_BaryCoordNoPersp", "vec3",
-                HgiShaderKeywordTokens->hdBaryCoordNoPersp);
+                &fsDesc, "hd_BaryCoord", "vec3",
+                HgiShaderKeywordTokens->hdBaryCoord);
         }
 
         if (_geometricShader->GetPrimitiveType() ==
@@ -3506,13 +3515,21 @@ HdSt_CodeGen::_CompileWithGeneratedHgiResources(
                 HgiShaderFunctionAddStageOutput(&fsDesc, "hd_SampleMask",
                     "uint", HgiShaderKeywordTokens->hdSampleMask);
             }
+        } else if (_geometricShader->GetUseSampleMask()) {
+            HgiShaderFunctionAddStageInput(&fsDesc, "hd_SampleMaskIn", "uint",
+                HgiShaderKeywordTokens->hdSampleMaskIn);
+            HgiShaderFunctionAddStageOutput(&fsDesc, "hd_SampleMask",
+                "uint", HgiShaderKeywordTokens->hdSampleMask);
         }
 
-        const TfToken depthQualifier = _geometricShader->GetDepthQualifier();
-        if (!depthQualifier.IsEmpty()) {
-            HgiShaderFunctionAddStageOutput(&fsDesc,
-                                            "gl_FragDepth",
-                                            "float", depthQualifier);
+        // Declare depth output only if earlyFragmentTests are disabled.
+        if (!fsDesc.fragmentDescriptor.earlyFragmentTests) {
+            const TfToken depthQualifier = _geometricShader->GetDepthQualifier();
+            if (!depthQualifier.IsEmpty()) {
+                HgiShaderFunctionAddStageOutput(&fsDesc,
+                                                "gl_FragDepth",
+                                                "float", depthQualifier);
+            }
         }
 
         if (!glslProgram->CompileShader(fsDesc)) {
@@ -4354,7 +4371,8 @@ static void _EmitTextureUdimArrayAccessors(
     const TfToken& name = acc.name;
 
     // a function returning sampler requires bindless_texture
-    if (isBindless && bindlessTextureEnabled) {
+    if (isBindless) {
+        if (bindlessTextureEnabled) {
         accessors
             << "sampler2DArray\n"
             << "HdGetSampler_" << name << "() {\n"
@@ -4362,6 +4380,23 @@ static void _EmitTextureUdimArrayAccessors(
             << "  return sampler2DArray(shaderData[shaderCoord]."
             << name << ");\n"
             << "}\n";
+        }
+    } else {
+        if (bindlessTextureEnabled) {
+            accessors
+                << "sampler2DArray\n"
+                << "HdGetSampler_" << name << "() {\n"
+                << "  return sampler2d_" << name
+                << ";\n"
+                << "}\n";
+        } else {
+            accessors
+                << "#define HdGetSampler_" << name << "() "
+                << "  HgiGetSampler_" << name << "()\n"
+                << "#define HdGetSize_" << name << "() "
+                << "  HgiGetSize_" << name << "()\n";
+        }
+
     }
 
     const TfToken& dataType = acc.dataType;

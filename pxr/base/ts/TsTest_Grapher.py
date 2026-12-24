@@ -49,42 +49,9 @@ class TsTest_Grapher(object):
                 return
 
             # After first knot: normal
-            # XXX: incorrect if the earliest knot is from looping
             self._regions.append(self._Region(
                 knots[0].GetTime(),
                 openStart = False, isDim = False))
-
-            # Looping regions
-            if spline.HasInnerLoops():
-                lp = spline.GetInnerLoopParams()
-
-                protoLen = lp.protoEnd - lp.protoStart
-
-                # Prepeats: dim
-                if lp.numPreLoops:
-                    self._regions.append(self._Region(
-                        lp.protoStart - protoLen * lp.numPreLoops,
-                        openStart = False, isDim = True))
-
-                # Prototype: normal
-                self._regions.append(self._Region(
-                    lp.protoStart,
-                    openStart = False, isDim = False))
-
-                # Repeats: dim
-                if lp.numPostLoops:
-                    self._regions.append(self._Region(
-                        lp.protoEnd,
-                        openStart = False, isDim = True))
-                    loopEnd = lp.protoEnd + protoLen * lp.numPostLoops
-                else:
-                    loopEnd = lp.protoEnd
-
-                # After: normal.  A knot exactly on the boundary belongs to the
-                # prior region (openStart).
-                self._regions.append(self._Region(
-                    loopEnd,
-                    openStart = forKnots, isDim = False))
 
             # After last knot: dim.  A knot exactly on the boundary belongs to
             # the prior region (openStart).
@@ -348,8 +315,7 @@ class TsTest_Grapher(object):
                         source = samples.sources[i]
 
                         color = splineColor
-                        if source not in (Ts.SourceInnerLoopProto,
-                                          Ts.SourceKnotInterp):
+                        if source != Ts.SourceKnotInterp:
                             color = self._DimColor(color)
 
                     sampleTimes, sampleValues = zip(*polyline)

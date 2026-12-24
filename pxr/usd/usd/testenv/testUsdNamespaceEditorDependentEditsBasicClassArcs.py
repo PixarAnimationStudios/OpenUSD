@@ -325,14 +325,8 @@ class TestUsdNamespaceEditorDependentEditsBasicClassArcs(
         editor = Usd.NamespaceEditor(stage1)
 
         # Add all of the other stages as dependent stages of the editor.
-        editor.AddDependentStage(stage2)
-        editor.AddDependentStage(stage2_A)
-        editor.AddDependentStage(stage3)
-        editor.AddDependentStage(stage3_A)
-        editor.AddDependentStage(stage4)
-        editor.AddDependentStage(stage4_A)
-        editor.AddDependentStage(stage5)
-        editor.AddDependentStage(stage5_A)
+        editor.SetDependentStages([stage2, stage2_A, stage3, stage3_A,
+                                   stage4, stage4_A, stage5, stage5_A])
 
         # Verify the initial composition fields for layer1 which will change
         # as we perform edits.

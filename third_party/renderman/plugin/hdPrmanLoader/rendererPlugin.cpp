@@ -25,6 +25,7 @@
 #include "pxr/imaging/hd/sceneIndexInputArgsSchema.h"
 #endif
 #endif
+#include "pxr/imaging/hd/tokens.h"
 
 #include <filesystem>
 #include <iostream>
@@ -283,6 +284,11 @@ HdPrmanLoaderRendererPlugin::GetSceneIndexInputArgs() const
             .SetLegacyRenderDelegateInfo(
                 HdRetainedTypedSampledDataSource<HdRenderDelegateInfo>::New(
                     _GetRenderDelegateInfo()))
+#if HD_API_VERSION >= 110
+            .SetExcludedPurposesHint(
+                 HdRetainedTypedSampledDataSource<VtArray<TfToken>>::New(
+                    { HdRenderTagTokens->guide, HdRenderTagTokens->proxy }))
+#endif
             .Build();
 
     return result;

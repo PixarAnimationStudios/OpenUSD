@@ -14,6 +14,7 @@
 #include "pxr/imaging/hio/glslfx.h"
 #include "pxr/base/tf/getenv.h"
 
+#include "pxr/imaging/hgi/shaderSection.h"
 #include "pxr/imaging/hgi/graphicsCmds.h"
 #include "pxr/imaging/hgi/graphicsCmdsDesc.h"
 #include "pxr/imaging/hgi/hgi.h"
@@ -561,7 +562,11 @@ HdxColorCorrectionTask::_CreateOpenColorIOShaderCode(
             // one Hgi provides.
             if (TF_VERIFY(!texInfo.texName.empty() &&
                           !texInfo.samplerName.empty())) {
-                const size_t texNameLength = texInfo.texName.length();
+                // Look up the variable name for the given Hgi texture
+                const std::string hgiName = HgiGetTextureVariableName(
+                    texInfo.texName, texInfo.dim,
+                    HgiShaderTextureTypeTexture);
+                const size_t hgiNameLength = hgiName.length();
                 const size_t samplerNameLength = texInfo.samplerName.length();
 
                 size_t offset = ocioGpuShaderText.find(texInfo.samplerName);
@@ -588,9 +593,9 @@ HdxColorCorrectionTask::_CreateOpenColorIOShaderCode(
                     {
                         ocioGpuShaderText.replace(
                             offset, samplerNameLength,
-                            texInfo.texName.c_str(), texNameLength);
+                            hgiName.c_str(), hgiNameLength);
 
-                        offset += texNameLength;
+                        offset += hgiNameLength;
                         offset = ocioGpuShaderText.find(
                                     texInfo.samplerName, offset);
                     }

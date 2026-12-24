@@ -26,7 +26,10 @@ UsdSkelTokensType::UsdSkelTokensType() :
     restTransforms("restTransforms", TfToken::Immortal),
     rotations("rotations", TfToken::Immortal),
     scales("scales", TfToken::Immortal),
+    skelAnimationOffsets("skel:animationOffsets", TfToken::Immortal),
     skelAnimationSource("skel:animationSource", TfToken::Immortal),
+    skelAnimationSourceIndices("skel:animationSourceIndices", TfToken::Immortal),
+    skelAnimationSources("skel:animationSources", TfToken::Immortal),
     skelBlendShapes("skel:blendShapes", TfToken::Immortal),
     skelBlendShapeTargets("skel:blendShapeTargets", TfToken::Immortal),
     skelJoints("skel:joints", TfToken::Immortal),
@@ -37,6 +40,7 @@ UsdSkelTokensType::UsdSkelTokensType() :
     SkelAnimation("SkelAnimation", TfToken::Immortal),
     SkelBindingAPI("SkelBindingAPI", TfToken::Immortal),
     Skeleton("Skeleton", TfToken::Immortal),
+    SkelInstancedAnimationSourcesAPI("SkelInstancedAnimationSourcesAPI", TfToken::Immortal),
     SkelRoot("SkelRoot", TfToken::Immortal),
     allTokens({
         bindTransforms,
@@ -56,7 +60,10 @@ UsdSkelTokensType::UsdSkelTokensType() :
         restTransforms,
         rotations,
         scales,
+        skelAnimationOffsets,
         skelAnimationSource,
+        skelAnimationSourceIndices,
+        skelAnimationSources,
         skelBlendShapes,
         skelBlendShapeTargets,
         skelJoints,
@@ -67,6 +74,7 @@ UsdSkelTokensType::UsdSkelTokensType() :
         SkelAnimation,
         SkelBindingAPI,
         Skeleton,
+        SkelInstancedAnimationSourcesAPI,
         SkelRoot
     })
 {

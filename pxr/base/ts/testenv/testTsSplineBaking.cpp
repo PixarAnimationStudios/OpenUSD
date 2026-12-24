@@ -25,19 +25,6 @@ PXR_NAMESPACE_USING_DIRECTIVE
 // Constants for constructing GfInterval objects
 constexpr bool OPEN = false;
 
-std::string FormatKnotMap(const TsKnotMap& knots)
-{
-    std::ostringstream str;
-
-    str << "{\n";
-    for (const TsKnot& knot : knots) {
-        str << " " << knot << "\n";
-    }
-    str << "}";
-
-    return str.str();
-}
-
 // Set the max side of the interval to open if the spline's post extrapolation
 // resolves to value-block. Baked-out knots do not convey interpolations of
 // value block resulting from extrapolation.
@@ -66,20 +53,12 @@ public:
     SplineSrc()
     {
         _names = TsTest_Museum::GetAllNames();
-        // _names = {"InnerAndExtrapLoops"};
 
         for (const auto& name : _names) {
             const TsSpline spline = TsTest_Museum::GetSplineByName(
                 name, Ts_GetType<double>());
             const TsKnotMap knots = spline.GetKnots();
-            GfInterval knotInterval = knots.GetTimeSpan();
-
-            ARCH_PRAGMA_PUSH
-            ARCH_PRAGMA_DEPRECATED
-            if (spline.HasInnerLoops()) {
-                knotInterval |= spline.GetInnerLoopParams().GetLoopedInterval();
-            }
-            ARCH_PRAGMA_POP
+            const GfInterval knotInterval = knots.GetTimeSpan();
 
             _splines[name] = spline;
             _timeIntervals[name] = knotInterval;
@@ -214,155 +193,6 @@ public:
         return result;
     }
 
-    // Inner looping has been deprecated. Turn off deprecation warnings for the
-    // next two tests.
-    ARCH_PRAGMA_PUSH
-    ARCH_PRAGMA_DEPRECATED
-    bool TestBakeInnerLoops()
-    {
-        // These variables are used by TEST_ASSERT
-        bool result = true;
-        const std::string testId = "TestBakeInnerLoops";
-        
-        for (const std::string& name : splineSrc.AllNames()) {
-            for (const TfType& valueType : valueTypes) {
-                // Also used by TEST_ASSERT
-                const std::string splineId =
-                    name + "<" + valueType.GetTypeName() + ">";
-
-                TsSpline spline1 = splineSrc.Get(name, valueType);
-                TsSpline spline2 = spline1;
-
-                TsKnotMap knots1 = spline1.GetKnots();
-
-                spline2.BakeInnerLoops();
-                TsKnotMap knots2 = spline2.GetKnots();
-
-                if (spline1.HasInnerLoops()) {
-                    TEST_ASSERT(spline1 != spline2,
-                                "Spline is unchanged after BakeInnerLoops\n%s",
-                                TfStringify(spline2).c_str());
-                } else {
-                    TEST_ASSERT(spline1 == spline2,
-                                "Spline is changed after BakeInnerLoops\n"
-                                "spline1 =\n%s\n"
-                                "spline2 =\n%s",
-                                TfStringify(spline1).c_str(),
-                                TfStringify(spline2).c_str());
-                }
-
-                const auto lp = spline2.GetInnerLoopParams();
-                TEST_ASSERT(lp == TsLoopParams(),
-                            "Baked spline has non-default inner loop params:\n"
-                            "  start=%g, end=%g, numPreLoops=%d, numPostLoops=%d,"
-                            " valueOffset=%g",
-                            lp.protoStart, lp.protoEnd, lp.numPreLoops,
-                            lp.numPreLoops, lp.valueOffset);
-
-                // Verify that shared data and copy on write worked and that we
-                // didn't change spline1 at all
-                TEST_ASSERT(spline1 == splineSrc.Get(name, valueType),
-                            "Original spline was changed by BakeInnerLoops"
-                            " on copy of spline\n"
-                            "spline1 =\n%s",
-                            TfStringify(spline1).c_str());
-
-                // Verify the interval that includes all knots in spline1 and
-                // spline2
-                GfInterval verifyInterval = knots1.GetTimeSpan() |
-                                            knots2.GetTimeSpan();
-                if (!VerifySplineEquivalence(testId, splineId,
-                                             spline1, spline2,
-                                             NormalizeInterval(
-                                                spline1,
-                                                verifyInterval),
-                                             epsilons[valueType]))
-                {
-                    // Error message has already been reported.
-                    return false;
-                }
-            }
-        }
-
-        return result;
-    }
-
-    bool TestGetKnotsWithInnerLoopsBaked()
-    {
-        // These variables are used by TEST_ASSERT
-        bool result = true;
-        const std::string testId = "TestGetKnotsWithInnerLoopsBaked";
-        
-        for (const std::string& name : splineSrc.AllNames()) {
-            for (const TfType& valueType : valueTypes) {
-                // Also used by TEST_ASSERT
-                const std::string splineId =
-                    name + "<" + valueType.GetTypeName() + ">";
-
-                TsSpline spline1 = splineSrc.Get(name, valueType);
-                TsSpline spline2 = splineSrc.Get(name, valueType);
-                TsSpline spline3 = TsSpline(valueType);
-
-                TsKnotMap knots1 = spline1.GetKnots();
-                TsKnotMap bakedKnots = spline1.GetKnotsWithInnerLoopsBaked();
-
-                // Verify that the spline did not change.
-                TEST_ASSERT(spline1 == splineSrc.Get(name, valueType),
-                            "Spline changed when GetKnotsWithInnerLoopsBaked"
-                            " was called:\n"
-                            "spline1 = \n"
-                            "%s",
-                            TfStringify(spline1).c_str());
-
-                spline2.BakeInnerLoops();
-                TsKnotMap knots2 = spline2.GetKnots();
-
-                // Verify that BakeInnerLoops and GetKnotsWithInnerLoopsBaked
-                // generate the same knots.
-                TEST_ASSERT(bakedKnots == knots2,
-                            "GetKnotsWithInnerLoopsBaked returned different"
-                            " results than BakeInnerLoops/GetKnots\n"
-                            "KnotMap1 = \n"
-                            "%s\n"
-                            "KnotMap2 = \n"
-                            "%s",
-                            FormatKnotMap(bakedKnots).c_str(),
-                            FormatKnotMap(knots2).c_str());
-
-                // Put the knots back into a spline and verify that it evaluates
-                // correctly.
-                {
-                    // Do not de-regress as we insert them into a new spline. If
-                    // the original was regressive, the copy should be as well.
-                    TsAntiRegressionAuthoringSelector
-                        selector(TsAntiRegressionNone);
-                    spline3.SetKnots(bakedKnots);
-                }
-
-                spline3.SetPreExtrapolation(spline1.GetPreExtrapolation());
-                spline3.SetPostExtrapolation(spline1.GetPostExtrapolation());
-
-                // Verify the interval that includes all knots in spline1 and
-                // spline2
-                GfInterval verifyInterval = knots1.GetTimeSpan() |
-                                            bakedKnots.GetTimeSpan();
-                if (!VerifySplineEquivalence(testId, splineId,
-                                             spline1, spline3,
-                                             NormalizeInterval(
-                                                spline1,
-                                                verifyInterval),
-                                             epsilons[valueType]))
-                {
-                    // Error message has already been reported.
-                    return false;
-                }
-            }
-        }
-
-        return result;
-    }
-    ARCH_PRAGMA_POP
-
     bool TestGetKnotsWithLoopsBaked()
     {
         // These variables are used by TEST_ASSERT
@@ -441,15 +271,57 @@ public:
 
         return result;
     }
+
+    bool TestBakeOutsideKnotRange()
+    {
+        const std::string testId =
+            "TestBakeOutsideKnotRange";
+
+        TsSpline spline;
+        {
+            TsKnot k1, k2;
+            k1.SetTime(0);
+            k1.SetValue(0.0);
+            k1.SetNextInterpolation(TsInterpLinear);
+            k2.SetTime(10);
+            k2.SetValue(10.0);
+            k2.SetNextInterpolation(TsInterpLinear);
+            spline.SetKnots({k1, k2});
+        }
+        spline.SetPreExtrapolation(TsExtrapolation(TsExtrapLinear));
+        spline.SetPostExtrapolation(TsExtrapolation(TsExtrapLoopRepeat));
+
+        const std::vector<GfInterval> intervals = {
+            GfInterval(-20, -2, true, false),
+            GfInterval(-20, 0, true, false),
+        };
+
+        for (const GfInterval& interval : intervals) {
+            const TsKnotMap knots = spline.GetKnotsWithLoopsBaked(interval);
+
+            double value = 0;
+            const bool ok = knots.size() == 1
+                && knots.begin()->GetTime() == 0
+                && knots.begin()->GetValue(&value)
+                && value == 0
+                && !knots.begin()->IsDualValued();
+            if (!ok) {
+                std::cerr << testId << ": unexpected baked knots for interval "
+                          << interval << std::endl;
+                return false;
+            }
+        }
+
+        return true;
+    }
 };
 
 int main(int argc, const char **argv)
 {
     BakeTest bakeTest;
 
-    if (!bakeTest.TestBakeInnerLoops() ||
-        !bakeTest.TestGetKnotsWithInnerLoopsBaked() ||
-        !bakeTest.TestGetKnotsWithLoopsBaked())
+    if (!bakeTest.TestGetKnotsWithLoopsBaked() ||
+        !bakeTest.TestBakeOutsideKnotRange())
     {
         return 1;
     }

@@ -6,7 +6,6 @@
 # https://openusd.org/license.
 #
 
-from __future__ import print_function
 
 import sys
 from pxr import Tf
@@ -192,21 +191,17 @@ class TestPython(unittest.TestCase):
             with self.assertRaises(Tf.ErrorException):
                 obj.property_2 = "Set value"
 
-            # XXX: 
-            # Methods wrapped as static properties currently do not
-            # translate Tf errors to Python exceptions as expected.
+            with self.assertRaises(Tf.ErrorException):
+                value = obj.static_property
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     value = obj.static_property
+            with self.assertRaises(Tf.ErrorException):
+                obj.static_property = "Set value"
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     obj.static_property = "Set value"
+            with self.assertRaises(Tf.ErrorException):
+                value = obj.static_property_2
 
-            # with self.assertRaises(Tf.ErrorException):
-            #     value = obj.static_property_2
-
-            # with self.assertRaises(Tf.ErrorException):
-            #     obj.static_property_2 = "Set value"
+            with self.assertRaises(Tf.ErrorException):
+                obj.static_property_2 = "Set value"
 
         testClass(Tf._TestErrorClass1)
         testClass(Tf._TestErrorClass1._TestErrorClass2)
@@ -591,6 +586,8 @@ class TestPython(unittest.TestCase):
         self.assertEqual('a', Tf._RoundTripWrapperIndexTest(['a','b'], 0))
         self.assertEqual('b', Tf._RoundTripWrapperIndexTest(['a','b'], 1))
         self.assertEqual(4, Tf._RoundTripWrapperIndexTest([1,2,3,4], -1))
+
+        self.assertEqual([], Tf._TestPyObjWrapper())
 
     def test_TfMakePyConstructorWithVarArgs(self):
         with self.assertRaisesRegex(TypeError, "__init__\(bool, \.\.\.\)"):

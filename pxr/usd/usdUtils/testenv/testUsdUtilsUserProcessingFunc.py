@@ -86,6 +86,78 @@ class TestUsdUtilsUserProcessFunc(unittest.TestCase):
 
         self._CheckLocalizedPackageContents(localizationDir, expectedFiles)
 
+    def test_UserProcessingFuncRemoveSkipsTraversal(self):
+        """Tests that dependencies removed with the user processing func are
+        not traversed for further dependencies"""
+
+        def CreateLayer(layerPath, sublayerPath, refPath, payloadPath):
+            layer = Sdf.Layer.CreateNew(layerPath)
+            if sublayerPath:
+                layer.subLayerPaths.append(sublayerPath)
+            prim = Sdf.CreatePrimInLayer(layer, "/test")
+            prim.specifier = Sdf.SpecifierDef
+            if refPath:
+                prim.referenceList.Prepend(Sdf.Reference(refPath))
+            if payloadPath:
+                prim.payloadList.Prepend(Sdf.Payload(payloadPath))
+            layer.Save()
+
+        # Each removed layer has its own dependency, which would be included
+        # in the localized output if the removed layer were traversed.
+        testDir = "removeSkipsTraversal"
+        if os.path.isdir(testDir):
+            shutil.rmtree(testDir)
+        os.mkdir(testDir)
+
+        for name in ("keepDep", "removedDep"):
+            CreateLayer(f"{testDir}/{name}.usda", None, None, None)
+
+        for name in ("keep", "removed"):
+            CreateLayer(f"{testDir}/{name}Sublayer.usda",
+                        f"./{name}Dep.usda", None, None)
+            CreateLayer(f"{testDir}/{name}Reference.usda",
+                        None, f"./{name}Dep.usda", None)
+            CreateLayer(f"{testDir}/{name}Payload.usda",
+                        None, None, f"./{name}Dep.usda")
+
+        root = Sdf.Layer.CreateNew(f"{testDir}/root.usda")
+        root.subLayerPaths.append("./keepSublayer.usda")
+        root.subLayerPaths.append("./removedSublayer.usda")
+        prim = Sdf.CreatePrimInLayer(root, "/test")
+        prim.specifier = Sdf.SpecifierDef
+        prim.referenceList.Prepend(Sdf.Reference("./keepReference.usda"))
+        prim.referenceList.Prepend(Sdf.Reference("./removedReference.usda"))
+        prim.payloadList.Prepend(Sdf.Payload("./keepPayload.usda"))
+        prim.payloadList.Prepend(Sdf.Payload("./removedPayload.usda"))
+        root.Save()
+
+        removedPaths = {
+            "./removedSublayer.usda",
+            "./removedReference.usda",
+            "./removedPayload.usda"
+        }
+
+        def TestUserFunc(layer, depInfo):
+            if depInfo.assetPath in removedPaths:
+                return UsdUtils.DependencyInfo()
+            return depInfo
+
+        localizationDir = 'removeSkipsTraversal_localized'
+        localizedRoot = os.path.join(localizationDir, 'root.usda')
+
+        self._Localize(root.identifier, localizationDir, TestUserFunc)
+        self.assertIsNotNone(Usd.Stage.Open(localizedRoot))
+
+        expectedFiles = [
+            'keepDep.usda',
+            'keepPayload.usda',
+            'keepReference.usda',
+            'keepSublayer.usda',
+            'root.usda'
+        ]
+
+        self._CheckLocalizedPackageContents(localizationDir, expectedFiles)
+
     def test_FileFormatConversion(self):
         """Tests converting a layer to a crate file in a temp path and
         ensuring the resulting localized package can be loaded correctly"""

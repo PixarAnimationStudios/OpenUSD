@@ -75,7 +75,8 @@ have these.
         - creaseSharpnesses (VtArray<float>)
     - geomSubsets (HdGeomSubsetsSchema)
         - <name> (HdGeomSubsetSchema) - geom subset with identifier <name>
-            - type (TfToken) - typeFaceSet, typeCurveSet, typePointSet
+            - type (TfToken) - typeFaceSet, typeCurveSet, typePointSet,
+              typeEdgeSet
             - indices (VtArray<int>)
             - _Optional_ - visibility (bool)
             - _Optional_ - <name> (HdMaterialBindingSchema) - material binding 

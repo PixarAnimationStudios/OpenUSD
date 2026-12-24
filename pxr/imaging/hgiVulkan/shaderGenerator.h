@@ -75,6 +75,9 @@ private:
         const HgiShaderFunctionParamBlockDescVector &parameterBlocks,
         const std::string &qualifier);
 
+    void _WriteWorkGroupLocals(
+        const HgiShaderFunctionParamDescVector &parameters);
+
     void _AddDescriptorSetLayoutBinding(
         uint32_t bindingIndex,
         VkDescriptorType descriptorType,
@@ -82,7 +85,6 @@ private:
 
     HgiVulkanShaderSectionUniquePtrVector _shaderSections;
     Hgi const *_hgi;
-    uint32_t _textureBindIndexStart;
     uint32_t _inLocationIndex;
     uint32_t _outLocationIndex;
     std::vector<std::string> _shaderLayoutAttributes;

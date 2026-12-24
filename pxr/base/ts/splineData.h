@@ -103,13 +103,6 @@ public:
     virtual bool UpdateKnotTangentsAtIndex(size_t index) = 0;
 
 public:
-    // Returns whether there is a valid inner-loop configuration.  If
-    // firstProtoIndexOut is provided, it receives the index of the first knot
-    // in the prototype.
-    TS_API
-    bool HasInnerLoops(
-        size_t *firstProtoIndexOut = nullptr) const;
-
     // Return the time at which pre-extrapolation ends and knot interpolation
     // begins. Returns 0.0 if there are no knots. It is the caller's
     // responsibility to ensure that there are knots before relying on the
@@ -123,15 +116,15 @@ public:
     TsTime GetPostExtrapTime() const;
 
     // Return the value from which pre-extrapolation extrapolates (as a double).
-    // This accounts for dual valued knots and inner looping. Returns 0.0 if
-    // there are no knots. It is the caller's responsibility to ensure that
-    // there are knots before relying on the answer.
+    // This accounts for dual valued knots. Returns 0.0 if there are no knots.
+    // It is the caller's responsibility to ensure that there are knots before
+    // relying on the answer.
     double GetPreExtrapValue() const;
 
     // Return the value from which post-extrapolation extrapolates (as a
-    // double).  This accounts for inner looping. Returns 0.0 if there are no
-    // knots. It is the caller's responsibility to ensure that there are knots
-    // before relying on the answer.
+    // double). Returns 0.0 if there are no knots. It is the caller's
+    // responsibility to ensure that there are knots before relying on the
+    // answer.
     double GetPostExtrapValue() const;
 
 public:
@@ -156,7 +149,6 @@ public:
     TfType valueType;
     TsExtrapolation preExtrapolation;
     TsExtrapolation postExtrapolation;
-    Ts_LoopParams loopParams;
 
     // A duplicate of the knot times, so that we can maximize locality while
     // performing binary searches for knots.  This is part of the evaluation hot
@@ -217,11 +209,10 @@ public:
 
     // Apply offset and scale to all spline data.
     // 
-    // If \p scale is negative, a coding error is generated. This is because 
-    // the spline is not only scaled, but also time-reversed. Doing so can
-    // lead to incorrect evaluation results with any scenario where direction
-    // of time is assumed, like dual-value knots, inner looping,
-    // segment interpolation mode assignment, etc.
+    // If \p scale is negative, the spline is not only scaled, but also
+    // time-reversed. Some behavior that assumes a direction of time, like
+    // dual-value knots and segment interpolation mode assignment, is not
+    // perfectly inverted.
     void ApplyOffsetAndScale(
         TsTime offset,
         double scale) override;
@@ -291,7 +282,6 @@ bool Ts_TypedSplineData<T>::operator==(
         || curveType != other.curveType
         || preExtrapolation != other.preExtrapolation
         || postExtrapolation != other.postExtrapolation
-        || loopParams != other.loopParams
         || customData != other.customData)
     {
         return false;
@@ -406,6 +396,10 @@ size_t Ts_TypedSplineData<T>::SetKnot(
     if (!customDataIn.empty())
     {
         customData[knotData->time] = customDataIn;
+    } else if (overwrite) {
+        // When overwriting a knot that has customData with a new knot that does
+        // not, erase the customData entry for the knot's time.
+        customData.erase(knotData->time);
     }
 
     return idx;
@@ -627,13 +621,6 @@ void Ts_TypedSplineData<T>::ApplyOffsetAndScale(
     //   value, not the pre-value. After negative scaling, the value
     //   will be taken from the original pre-value instead.
 
-    if (scale < 0 && HasInnerLoops())
-    {
-        TF_CODING_ERROR("Negative time scale factor is not compatible "
-                        "inner loops. Please first bake inner loops.");
-        return;
-    }
-
     if (scale < 0) {
         // Flip pre and post extrapolation.
         std::swap(preExtrapolation, postExtrapolation);
@@ -660,14 +647,6 @@ void Ts_TypedSplineData<T>::ApplyOffsetAndScale(
     {
         double& lbt = postExtrapolation.loopBoundaryTime.value();
         lbt = lbt * scale + offset;
-    }
-
-    // Process inner-loop params.
-    if (loopParams.protoEnd > loopParams.protoStart)
-    {
-        // Process start and end times (absolute).
-        loopParams.protoStart = loopParams.protoStart * scale + offset;
-        loopParams.protoEnd = loopParams.protoEnd * scale + offset;
     }
 
     // Process knot-times vector (absolute).

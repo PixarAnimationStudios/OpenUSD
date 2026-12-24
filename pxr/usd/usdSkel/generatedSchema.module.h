@@ -11,4 +11,5 @@ TF_WRAP(UsdSkelSkeleton);
 TF_WRAP(UsdSkelAnimation);
 TF_WRAP(UsdSkelBindingAPI);
 TF_WRAP(UsdSkelBlendShape);
+TF_WRAP(UsdSkelInstancedAnimationSourcesAPI);
 TF_WRAP(UsdSkelTokens);

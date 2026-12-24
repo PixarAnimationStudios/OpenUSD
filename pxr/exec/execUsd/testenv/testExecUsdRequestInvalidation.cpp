@@ -4,6 +4,12 @@
 // Licensed under the terms set forth in the LICENSE.txt file available at
 // https://openusd.org/license.
 //
+
+#include "pxr/exec/execUsd/testenv/testExecUsd/fixture.h"
+#include "pxr/exec/execUsd/testenv/testExecUsd/request.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/tokens.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
@@ -326,12 +332,57 @@ TestRequestCallbacks()
     ASSERT_EQ(invalidation.numInvoked, 0);
 }
 
+// Tests that resyncs to value key provders invalidate the corresonding indices.
+// Note that a resync of a value key provider will not expire the request if the
+// provider remains valid after the resync.
+//
+static void
+TestResyncValueKeyProviderInvalidatesRequest()
+{
+    TestExecUsdFixture fixture(R"usd(#usda 1.0
+        def "Prim" {
+            string attr = "authored value"
+        }
+        )usd");
+
+    const UsdPrim prim = fixture.GetStage().GetPrimAtPath(SdfPath("/Prim"));
+    const UsdAttribute attr =
+        fixture.GetStage().GetAttributeAtPath(SdfPath("/Prim.attr"));
+
+    // Build a request with 2 value keys, one where the prim is the provider
+    // and the other where the attribute is the provider.
+    const TestExecUsdRequest request = fixture.BuildRequest({
+        ExecUsdValueKey{prim, ExecBuiltinComputations->computePath},
+        ExecUsdValueKey{attr, ExecBuiltinComputations->computeValue}
+    });
+
+    // Do a first compute of the request, so that it can be notified of
+    // invalidation by the upcoming resync.
+    const ExecUsdCacheView cacheView = request.Compute();
+    ASSERT_EQ(cacheView.Get(0).Get<SdfPath>(), SdfPath("/Prim"));
+    ASSERT_EQ(cacheView.Get(1).Get<std::string>(), "authored value");
+
+    // Apply an API schema to the prim, which causes a resync to /Prim and
+    // /Prim.attr. The objects and the request should remain valid.
+    prim.ApplyAPI(TestExecUsdSchemasTokens->TestAdHocAPI);
+    TF_AXIOM(prim.IsValid());
+    TF_AXIOM(attr.IsValid());
+    TF_AXIOM(request.IsValid());
+
+    // The request indices should have been invalidated due to the resync.
+    ASSERT_EQ(request.invalidIndices.size(), 2);
+    TF_AXIOM(request.invalidIndices.contains(0));
+    TF_AXIOM(request.invalidIndices.contains(1));
+}
+
 int
 main(int argc, char* argv[])
 {
     ConfigureTestPlugin();
+    TestExecUsdSchemasRegisterPlugin();
 
     TestRequestCallbacks();
+    TestResyncValueKeyProviderInvalidatesRequest();
 
     return 0;
 }

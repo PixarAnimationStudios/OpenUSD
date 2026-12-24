@@ -108,20 +108,28 @@ with open("README.md", "r") as fh:
 # Get the library version number from the installed pxr.h header.
 with open(os.path.join(USD_BUILD_OUTPUT, "include/pxr/pxr.h"), "r") as fh:
     for line in fh:
-        m = re.match(r"#define PXR_MINOR_VERSION (\d+)", line)
+        m = re.match(r"#define PXR_VERSION_YEAR (\d+)", line)
         if m:
-            minorVersion = m.groups(1)[0]
+            versionYear = m.group(1)
             continue
 
-        m = re.match(r"#define PXR_PATCH_VERSION (\d+)", line)
+        m = re.match(r"#define PXR_VERSION_MONTH (\d+)", line)
         if m:
-            patchVersion = m.groups(1)[0]
+            versionMonth = m.group(1)
             continue
 
-version = "{}.{}".format(minorVersion, patchVersion)
+        m = re.match(r"#define PXR_VERSION_PATCH (\d+)", line)
+        if m:
+            versionPatch = m.group(1)
+            continue
+
+version = f"{versionYear}.{versionMonth}"
+
+if int(versionPatch) != 0:
+    version = f"{version}.{versionPatch}"
 
 if args.post_release_tag:
-    version = "{}.{}".format(version, args.post_release_tag)
+    version = f"{version}.{args.post_release_tag}"
 
 # Build the list of all pluginfo files to include as package data.
 pluginfo_files = [
@@ -130,6 +138,19 @@ pluginfo_files = [
     if os.path.isfile(f)
 ]
 
+# The package ships prebuilt extension modules and shared libraries rather
+# than building them via ext_modules, so setuptools would otherwise treat it
+# as pure Python and tag the wheel with ABI "none" (e.g. cp314-none). Such a
+# wheel is accepted by installers on any CPython 3.14 interpreter, including
+# free-threaded builds whose module ABI is incompatible, and then crashes on
+# import. Declaring that the distribution has extension modules makes the
+# wheel carry the real ABI tag of the interpreter it was built with (e.g.
+# cp314-cp314) so that incompatible interpreters reject it at install time,
+# and marks the wheel as platform-specific (Root-Is-Purelib: false).
+class BinaryDistribution(setuptools.Distribution):
+   def has_ext_modules(self):
+       return True
+       
 # Config
 setuptools.setup(
     name="usd-core",
@@ -161,5 +182,6 @@ setuptools.setup(
         "Environment :: Console",
         "Topic :: Multimedia :: Graphics",
     ],
-    python_requires='>=3.11, <3.15',
+    python_requires='>=3.11, <3.16',
+    distclass=BinaryDistribution
 )

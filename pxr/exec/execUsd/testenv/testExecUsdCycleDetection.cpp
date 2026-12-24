@@ -6,14 +6,15 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
 #include "pxr/base/plug/notice.h"
-#include "pxr/base/plug/registry.h"
-#include "pxr/base/plug/plugin.h"
 #include "pxr/base/tf/callContext.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/enum.h"
@@ -55,17 +56,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (ancestor)
 );
 
-static void
-ConfigureTestPlugin()
-{
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-
-    TF_AXIOM(testPlugins.size() == 1);
-    TF_AXIOM(testPlugins[0]->GetName() == "testExecUsdCycleDetection");
-}
-
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdCycleDetectionCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // This computation consumes itself as input.
     self.PrimComputation(_tokens->cyclicComputation)
@@ -290,7 +281,7 @@ Test_CycleDetectionRequiresRecompilation()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
 
@@ -325,7 +316,7 @@ Test_CyclicComputation()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
 
@@ -349,7 +340,7 @@ Test_CyclicIncomingConnection()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
             string cyclicAttr = "cyclic"
             string attr = "attr value"
             string attr.connect = [</Prim.cyclicAttr>]
@@ -419,7 +410,7 @@ Test_CyclicComputationPair()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim" {
+        def TestAdHocTyped "Prim" {
         }
     )usd");
 
@@ -443,13 +434,13 @@ Test_CyclicRelationshipComputation()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "Prim1" {
+        def TestAdHocTyped "Prim1" {
             add rel customRel = [</Prim2>]
         }
-        def CustomSchema "Prim2" {
+        def TestAdHocTyped "Prim2" {
             add rel customRel = [</Prim3>]
         }
-        def CustomSchema "Prim3" {
+        def TestAdHocTyped "Prim3" {
             add rel customRel = [</Prim1>]
         }
     )usd");
@@ -480,13 +471,13 @@ Test_LargeCyclicRelationshipComputation()
 
     // Prim[i].customRel targets Prim[i+1].
     for (int i = 0; i < SIZE; ++i) {
-        layer << "def CustomSchema \"Prim" << i << "\" {\n"
+        layer << "def TestAdHocTyped \"Prim" << i << "\" {\n"
               << "    add rel customRel = [</Prim" << (i + 1) << ">]\n"
               << "}\n";
     }
 
     // Prim[SIZE].customRel targets Prim[0].
-    layer << "def CustomSchema \"Prim" << SIZE << "\" {\n"
+    layer << "def TestAdHocTyped \"Prim" << SIZE << "\" {\n"
           << "    add rel customRel = [</Prim0>]\n"
           << "}\n";
 
@@ -519,12 +510,12 @@ Test_CyclicAncestorComputation()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "A" {
+        def TestAdHocTyped "A" {
             add rel customRel = [</A/B/C>]
 
-            def CustomSchema "B" {
+            def TestAdHocTyped "B" {
 
-                def CustomSchema "C" {
+                def TestAdHocTyped "C" {
                 }
             }
         }
@@ -550,13 +541,13 @@ Test_CyclicRelationshipComputationAfterRecompile()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "A" {
+        def TestAdHocTyped "A" {
             add rel customRel = [</B>]
         }
-        def CustomSchema "B" {
+        def TestAdHocTyped "B" {
             add rel customRel = [</C>]
         }
-        def CustomSchema "C" {
+        def TestAdHocTyped "C" {
             rel customRel
         }
     )usd");
@@ -602,16 +593,16 @@ Test_CyclicRelationshipComputationFigure8()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "A1" {
+        def TestAdHocTyped "A1" {
             add rel customRel = [</A2>]
         }
-        def CustomSchema "A2" {
+        def TestAdHocTyped "A2" {
             rel customRel
         }
-        def CustomSchema "B1" {
+        def TestAdHocTyped "B1" {
             add rel customRel = [</B2>]
         }
-        def CustomSchema "B2" {
+        def TestAdHocTyped "B2" {
             rel customRel
         }
     )usd");
@@ -678,10 +669,10 @@ Test_CycleDetectionRequestInvalidation()
 {
     Fixture fixture;
     ExecUsdSystem &system = fixture.NewSystemFromLayer(R"usd(#usda 1.0
-        def CustomSchema "A" {
+        def TestAdHocTyped "A" {
             add rel customRel = </B>
         }
-        def CustomSchema "B" {
+        def TestAdHocTyped "B" {
             rel customRel
         }
         def "Other" {
@@ -764,7 +755,7 @@ Test_CycleDetectionRequestInvalidation()
 
 int main()
 {
-    ConfigureTestPlugin();
+    TestExecUsdSchemasRegisterPlugin();
 
     Test_CycleDetectionRequiresRecompilation();
     Test_CyclicComputation();

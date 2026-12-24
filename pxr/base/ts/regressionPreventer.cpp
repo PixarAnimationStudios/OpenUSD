@@ -246,20 +246,6 @@ TsRegressionPreventer::TsRegressionPreventer(
         return;
     }
 
-    // Make sure the active knot isn't an echoed knot.
-    if (_spline->_HasInnerLoops())
-    {
-        const Ts_LoopParams lp = _spline->_GetInnerLoopParams();
-        if (lp.GetLoopedInterval().Contains(activeKnotTime)
-            && !lp.GetPrototypeInterval().Contains(activeKnotTime))
-        {
-            TF_CODING_ERROR(
-                "Cannot edit echoed knot at time %g", activeKnotTime);
-            _valid = false;
-            return;
-        }
-    }
-
     // Set up state for the active and neighbor knots.
     const TsKnot &activeKnot = *activeIt;
     _activeKnotState.emplace(_spline, activeKnot);

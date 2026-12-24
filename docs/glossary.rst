@@ -1519,7 +1519,10 @@ direct USD referencing of layers expressed as files of any format whose encoding
 can reasonably be translated into USD. This is not only how USD supports direct
 consumption of Alembic (:filename:`.abc`) files, but also how USD's native text
 and `crate binary <#usdglossary-cratefileformat>`_ representations are
-provisioned.
+provisioned. :usdcpp:`SdfFileFormat` plugins may need to make assumptions about 
+the encoded data in certain use cases. For example,
+:usdcpp:`SdfUsdcFileFormat::ReadFromString()` assumes the provided
+string contains native text (.usda) data, not crate binary (.usdc) data.
 
 Data authored to layers by applications or scripts **will remain in memory
 until** :usdcpp:`SdfLayer::Save` **is called on the layer**. If a program is
@@ -2635,6 +2638,17 @@ originating Stage would, with all of the composition arcs "baked out".
       more complete discussion of the ramifications of referencing sub-root
       prims, see the :usdcpp:`UsdReferences class documentation
       <UsdReferences>`.
+
+       ..
+
+    * A reference may omit its asset path, its prim path, or both. Omitting
+      the asset path makes it an *internal reference* to the root layer of the
+      LayerStack in which the reference is authored. Omitting the prim path
+      targets the :usda:`defaultPrim` of the referenced layer, as with
+      :usda:`@Marble.usd@` above. Omitting both, written :usda:`<>`, targets
+      the :usda:`defaultPrim` of the root layer of the LayerStack in which the
+      reference is authored. The same rules apply to `Payloads
+      <#usdglossary-payload>`_.
 
 See `List Editing <#usdglossary-listediting>`_ for the rules by which
 references can be combined within a `LayerStack <#usdglossary-layerstack>`_

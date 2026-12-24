@@ -9,6 +9,7 @@
 #include "pxr/base/ts/knotMap.h"
 #include "pxr/base/ts/splineData.h"
 #include "pxr/base/ts/knotData.h"
+#include "pxr/base/ts/valueTypeDispatch.h"
 
 #include <algorithm>
 
@@ -106,7 +107,7 @@ TsKnotMap::TsKnotMap(const Ts_SplineData* const data,
         VtDictionary knotCustom;
 
         ptrdiff_t index = i + offset;
-        
+
         if (haveCustom)
         {
             // If the time is not in data->customData, knotCustom will be
@@ -311,6 +312,24 @@ TsKnotMap::lower_bound(const TsTime time) const
 }
 
 TsKnotMap::iterator
+TsKnotMap::upper_bound(const TsTime time)
+{
+    return std::partition_point(
+        _knots.begin(), _knots.end(),
+        [=](const TsKnot &knot)
+        { return knot.GetTime() <= time; });
+}
+
+TsKnotMap::const_iterator
+TsKnotMap::upper_bound(const TsTime time) const
+{
+    return std::partition_point(
+        _knots.begin(), _knots.end(),
+        [=](const TsKnot &knot)
+        { return knot.GetTime() <= time; });
+}
+
+TsKnotMap::iterator
 TsKnotMap::FindClosest(const TsTime time)
 {
     const const_iterator it =
@@ -390,6 +409,250 @@ bool TsKnotMap::HasCurveSegments() const
     }
 
     return false;
+}
+
+namespace {
+
+    template <typename T>
+    bool _CheckValueOffset(const TsKnot& knot,
+                           const double valueOffset)
+    {
+        // This math looks a little convoluted but there are reasons.
+        //
+        // - We need to store the value into a variable of type T to convert
+        //   overflowing values to infinity.
+        //
+        // - Neither GfTimeCode nor GfDuration support operator+=(double)
+        //
+        // - std::isfinite also does not work for GfTimeCode or GfDuration
+        //
+        // Fortunately everything can cast to and from double.
+        T value;
+
+        knot.GetValue(&value);
+        value = value + valueOffset;
+        if (!std::isfinite(double(value)))
+        {
+            return false;
+        }
+
+        if (knot.IsDualValued()) {
+            knot.GetPreValue(&value);
+            value = value + valueOffset;
+
+            if (!std::isfinite(double(value)))
+            {
+                return false;
+            }
+        }
+
+        return true;  // The knot is ok
+    }
+
+    template <typename T>
+    struct _RepeatInfinityChecker
+    {
+        void operator()(
+            const TsKnotMap::KnotVec& repeatedKnots,
+            const TsTime timeOffset,
+            const double valueOffset,
+            const unsigned int preCount,
+            const unsigned int postCount,
+            bool* foundInfinity)
+        {
+            TsTime minTimeOffset = -timeOffset * preCount;
+            TsTime maxTimeOffset = timeOffset * (postCount + 1);
+
+            TsTime repeatStartTime = repeatedKnots.front().GetTime();
+            if (!std::isfinite(repeatStartTime + minTimeOffset) ||
+                !std::isfinite(repeatStartTime + maxTimeOffset))
+            {
+                *foundInfinity = true;
+                return;
+            }
+
+            double minValueOffset = -valueOffset * preCount;
+            double maxValueOffset = valueOffset * postCount;
+
+            for (const TsKnot& knot : repeatedKnots) {
+                if (!_CheckValueOffset<T>(knot, minValueOffset) ||
+                    !_CheckValueOffset<T>(knot, maxValueOffset))
+                {
+                    *foundInfinity = true;
+                    return;
+                }
+            }
+
+            // One last check. The first knot will be duplicated at the very
+            // last end of the last iteration (i.e., the beginning of the next
+            // iteration).
+            maxValueOffset = valueOffset * (postCount + 1);
+            const TsKnot& lastKnot = repeatedKnots.front();
+            if (!_CheckValueOffset<T>(lastKnot, maxValueOffset))
+            {
+                * foundInfinity = true;
+                return;
+            }
+
+            *foundInfinity = false;
+            return;
+        }
+    };
+
+    template <typename T>
+    void _OffsetKnot(TsKnot& knot,
+                     TsTime timeOffset,
+                     double valueOffset)
+    {
+        knot.SetTime(knot.GetTime() + timeOffset);
+
+        T value;
+        knot.GetValue(&value);
+        knot.SetValue(T(value + valueOffset));
+
+        if (knot.IsDualValued()) {
+            knot.GetPreValue(&value);
+            knot.SetPreValue(T(value + valueOffset));
+        }
+    }
+
+    template <typename T>
+    struct _RepeatInserter
+    {
+        void operator()(
+            TsKnotMap& knotMap,
+            const TsKnotMap::KnotVec& repeatedKnots,
+            const TsTime timeOffset,
+            const double valueOffset,
+            const unsigned int preCount,
+            const unsigned int postCount)
+        {
+            for (int n = -int(preCount); n <= int(postCount); ++n) {
+                // Skip the repeated region itself.
+                if (n == 0) continue;
+
+                const TsTime repeatTimeOffset = timeOffset * n;
+                const double repeatValueOffset = valueOffset * n;
+                for (TsKnot knot : repeatedKnots) {
+                    _OffsetKnot<T>(knot, repeatTimeOffset, repeatValueOffset);
+                    knotMap.insert(knot);
+                }
+            }
+
+            // Insert a copy of the first knot at the very end
+            const TsTime repeatTimeOffset = timeOffset * (postCount + 1);
+            const double repeatValueOffset = valueOffset * (postCount + 1);
+            TsKnot knot = repeatedKnots.front();
+            _OffsetKnot<T>(knot, repeatTimeOffset, repeatValueOffset);
+            knotMap.insert(knot);
+        }
+    };
+}
+
+bool TsKnotMap::RepeatInterval(TsTime repeatStart,
+                               TsTime repeatEnd,
+                               unsigned int preCount,
+                               unsigned int postCount,
+                               double valueOffset)
+{
+    // Validate the inputs
+    const TsTime timeOffset = repeatEnd - repeatStart;
+    if (timeOffset <= 0) {
+        TF_RUNTIME_ERROR("repeatEnd must be greater than repeatStart.");
+        return false;
+    }
+
+    if (!std::isfinite(repeatStart) ||
+        !std::isfinite(repeatEnd) ||
+        !std::isfinite(valueOffset))
+    {
+        TF_RUNTIME_ERROR("repeatStart, repeatEnd, and valueOffset must all be"
+                         " finite.");
+        return false;
+    }
+
+    const iterator iterRepeatStart = find(repeatStart);
+    if (iterRepeatStart == end()) {
+        TF_RUNTIME_ERROR("repeatStart must be the time of a knot in the"
+                         " knot map.");
+        return false;
+    }
+
+    // The inputs appear to be valid
+    if (preCount == 0 && postCount == 0) {
+        // We successfully did nothing.
+        return true;
+    }
+
+    const iterator iterRepeatEnd = lower_bound(repeatEnd);
+
+    // Modifying the _knots array may invalidate these iterators, so
+    // make a copy of the knots to be repeated.
+    KnotVec repeatedKnots{iterRepeatStart, iterRepeatEnd};
+
+    // Before we make any changes, verify that we're not going to generate any
+    // infinities.
+    bool foundInfinity = false;
+    TsDispatchToValueTypeTemplate<_RepeatInfinityChecker>(
+        GetValueType(),
+        repeatedKnots,
+        timeOffset,
+        valueOffset,
+        preCount,
+        postCount,
+        &foundInfinity);
+
+    if (foundInfinity) {
+        TF_RUNTIME_ERROR("Repeated knots would have infinite times or values.");
+        return false;
+    }
+
+    TsTime overwriteStart = repeatStart - timeOffset * preCount;
+    TsTime overwriteEnd = repeatStart + timeOffset * (postCount + 1);
+
+    // Erase everything in [repeatEnd, overwriteEnd]: the post-repeats, plus
+    // any existing knot at the time where the final start-knot copy goes
+    // (the knot at repeatEnd when postCount is 0). This invalidates
+    // iterRepeatEnd.
+    iterator iterOverwriteEnd = upper_bound(overwriteEnd);
+    erase(iterRepeatEnd, iterOverwriteEnd);
+
+    // Maybe erase the pre-repeats
+    if (preCount > 0) {
+        iterator iterOverwriteStart = lower_bound(overwriteStart);
+        erase(iterOverwriteStart, iterRepeatStart);
+    }
+
+    // Dispatch based on value type
+    TsDispatchToValueTypeTemplate<_RepeatInserter>(
+        GetValueType(),
+        *this,
+        repeatedKnots,
+        timeOffset,
+        valueOffset,
+        preCount,
+        postCount);
+
+    return true;
+}
+
+std::ostream& operator<<(std::ostream& out, const TsKnotMap& knotMap)
+{
+    
+    if (knotMap.empty()) {
+        out << "KnotMap {}";
+    } else {
+        out << "KnotMap (valueType="
+            << knotMap.GetValueType().GetTypeName()
+            << ") {\n";
+
+        for (auto it = knotMap.cbegin(); it != knotMap.cend(); ++it) {
+            out << *it << "\n";
+        }
+        out << "}";
+    }
+
+    return out;
 }
 
 

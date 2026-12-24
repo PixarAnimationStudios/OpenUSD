@@ -17,7 +17,7 @@
 #include "pxr/imaging/hd/overlayContainerDataSource.h"
 #include "pxr/imaging/hd/retainedDataSource.h"
 
-#include "pxr/base/tf/hash.h"
+#include "pxr/usd/ar/resolverScopedCache.h"
 #include "pxr/usd/sdf/path.h"
 #include "pxr/usd/usd/attribute.h"
 #include "pxr/usd/usd/primFlags.h"
@@ -25,6 +25,7 @@
 #include "pxr/usd/usdHydra/primAPI.h"
 
 #include "pxr/base/tf/denseHashSet.h"
+#include "pxr/base/tf/hash.h"
 
 #include <deque>
 #include <iterator>
@@ -37,8 +38,25 @@ PXR_NAMESPACE_OPEN_SCOPE
 namespace
 {
 
+const char * const _subprimPrefix = "__";
+    
 using AdapterEntry = UsdImaging_AdapterManager::AdapterEntry;
 using AdapterEntries = UsdImaging_AdapterManager::AdapterEntries;
+
+TfToken
+_AddSubprimPrefix(const TfToken &name)
+{
+    return TfToken(_subprimPrefix + name.GetString());
+}
+
+SdfPath
+_SubPrimPath(const SdfPath &path, const TfToken subprim)
+{
+    if (subprim.IsEmpty()) {
+        return path;
+    }
+    return path.AppendChild(_AddSubprimPrefix(subprim));
+}
 
 bool
 _Contains(const TfTokenVector &vec, const TfToken &t)
@@ -259,24 +277,33 @@ UsdImagingStageSceneIndex::GetPrim(const SdfPath &path) const
         return { TfToken(), UsdImagingDataSourceStage::New(_stage) };
     }
 
-    const SdfPath primPath = path.GetPrimPath();
+    UsdPrim prim = _stage->GetPrimAtPath(path);
+    TfToken subprim;
 
-    const UsdPrim prim = _stage->GetPrimAtPath(primPath);
+    // If the prim doesn't exist, see if it's a subprim, e.g.
+    // /usdPrim/__subprimName where /usdPrim is a valid path.
     if (!prim) {
-        return s_emptyPrim;
+        std::string nameToken = path.GetNameToken().GetString();
+        if (TfStringStartsWith(nameToken, _subprimPrefix)) {
+            subprim = TfToken(nameToken.substr(2));
+            prim = _stage->GetPrimAtPath(path.GetParentPath());
+        }
+
+        if (!prim) {
+            return s_emptyPrim;
+        }
     }
+
     if (prim.IsInstanceProxy()
         && !UsdHydraPrimAPI::ShouldExpandInstancesForPrim(prim)) {
         // Instance proxy prims are not reflected into the scene index
         // unless hydra:expandInstances=1 is set on an ancestor.
         return s_emptyPrim;
     }
+
     if (!_GetPrimPredicate()(prim)) {
         return s_emptyPrim;
     }
-
-    const TfToken subprim =
-        path.IsPropertyPath() ? path.GetNameToken() : TfToken();
 
     const AdapterEntries &entries =
         _adapterManager->LookupAdapters(prim).allAdapters;
@@ -308,7 +335,6 @@ UsdImagingStageSceneIndex::GetChildPrimPaths(
         return {};
     }
 
-    // If this is a subprim path, treat it as a leaf.
     if (!path.IsAbsoluteRootOrPrimPath()) {
         return {};
     }
@@ -359,7 +385,9 @@ UsdImagingStageSceneIndex::GetChildPrimPaths(
     for (const TfToken &subprim : _GetImagingSubprims(
              prim, entry.allAdapters)) {
         if (!subprim.IsEmpty()) {
-            result.push_back(primPath.AppendProperty(subprim));
+            result.push_back(
+                primPath.AppendChild(
+                    _AddSubprimPrefix(subprim)));
         }
     }
 
@@ -402,6 +430,8 @@ void UsdImagingStageSceneIndex::SetStage(UsdStageRefPtr stage)
     }
 
     TRACE_FUNCTION();
+
+    ArResolverScopedCache resolverCache;
 
     if (_stage) {
         TF_DEBUG(USDIMAGING_POPULATION).Msg("[Population] Removing </>\n");
@@ -541,10 +571,8 @@ void UsdImagingStageSceneIndex::_PopulateSubtree(
             _GetImagingSubprims(prim, entry.allAdapters);
 
         for (TfToken const& subprim : subprims) {
-            const SdfPath subpath =
-                subprim.IsEmpty() ? primPath : primPath.AppendProperty(subprim);
-
-            addedPrims->emplace_back(subpath,
+            addedPrims->emplace_back(
+                _SubPrimPath(primPath, subprim),
                 _GetImagingSubprimType(entry.allAdapters, prim, subprim));
         }
     }
@@ -553,25 +581,15 @@ void UsdImagingStageSceneIndex::_PopulateSubtree(
 Usd_PrimFlagsPredicate
 UsdImagingStageSceneIndex::_GetPrimPredicate() const
 {
-    // Note that it differs from the UsdPrimDefaultPredicate by not requiring
-    // UsdPrimIsDefined. This way, we pick up instance and over's and their
-    // namespace descendants which might include prototypes instanced by a
-    // point instancer.
-    //
-    // Over's and their namespace descendants are made unrenderable by changing
-    // their prim type to empty by UsdImaging_PiPrototypeSceneIndex.
-    //
-    // The UsdImaging_NiPrototypeSceneIndex is doing something similar for
-    // native instances.
-    //
-
-    static const Usd_PrimFlagsConjunction commonFlags =
-        UsdPrimIsActive && !UsdPrimIsAbstract;
-
+    // This differs from UsdPrimDefaultPredicate by allowing abstract prims,
+    // such as overs, classes and their namespace descendants.  Such prims
+    // may contain prototypes for UsdGeomPointInstancer.  These prims are
+    // subsequently made unrenderable by overriding their prim type to
+    // empty in UsdImaging_PiPrototypeSceneIndex.
     if (_includeUnloadedPrims) {
-        return commonFlags;
+        return UsdPrimIsActive;
     } else {
-        return commonFlags && UsdPrimIsLoaded;
+        return UsdPrimIsActive && UsdPrimIsLoaded;
     }
 }
 
@@ -765,6 +783,7 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
 
     HdSceneIndexObserver::RemovedPrimEntries removedPrims;
     HdSceneIndexObserver::AddedPrimEntries addedPrims;
+    HdSceneIndexObserver::DirtiedPrimEntries dirtiedPrims;
 
     std::sort(_usdPrimsToResync.begin(), _usdPrimsToResync.end());
     size_t lastResynced = 0;
@@ -799,6 +818,62 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
                     "descendant <%s>\n", primPath.GetText());
                 _usdPropertiesToResync[primPath] = {TfToken()};
                 continue;
+            }
+        }
+
+        // For prims that were removed, check for an ancestor prim adapter
+        // responsible for the removed prim and delegate to it.
+        if (!prim) {
+            for (SdfPath p = primPath.GetParentPath();
+                 !p.IsEmpty(); p = p.GetParentPath()) {
+                const UsdPrim ancestor = _stage->GetPrimAtPath(p);
+                if (!ancestor) {
+                    // This ancestor was also removed, so continue looking
+                    // for an ancestor delegate.
+                    continue;
+                }
+                // Consult the ancestor's adapter.
+                const UsdImagingPrimAdapterSharedPtr &ancestorAdapter =
+                    _adapterManager->LookupAdapters(ancestor).primAdapter;
+                if (!ancestorAdapter) {
+                    // No adapter for this ancestor.  Continue walking upwards.
+                    continue;
+                }
+                const UsdImagingPrimAdapter::PopulationMode mode =
+                    ancestorAdapter->GetPopulationMode();
+                if (mode == UsdImagingPrimAdapter::RepresentedByAncestor) {
+                    // This ancestor adapter is itself represented by
+                    // another ancestor.  Continue walking upwards.
+                    // (See UsdImagingNodeGraphAdapter for an example.)
+                    continue;
+                }
+                if (mode == UsdImagingPrimAdapter::RepresentsSelf) {
+                    // The closest ancestor does not represent descendants.
+                    // No further delegation is required.
+                    break;
+                }
+                if (mode==UsdImagingPrimAdapter::RepresentsSelfAndDescendents) {
+                    // Ancestor delegate represents the removed prim.
+                    // Delegate to it to determine dirty locators.
+                    //
+                    // XXX We use the existing approach of passing a single
+                    // empty property name for this purpose; it might be
+                    // better to have a more explicit way to represent this?
+                    const TfTokenVector singleEmptyProperty = { TfToken() };
+                    const HdDataSourceLocatorSet dirtyLocators =
+                        ancestorAdapter->
+                            InvalidateImagingSubprimFromDescendent(
+                                ancestor, prim,
+                                /* subprim */ TfToken(),
+                                /* properties = */ singleEmptyProperty,
+                                UsdImagingPropertyInvalidationType::Resync);
+
+                    if (!dirtyLocators.IsEmpty()) {
+                        dirtiedPrims.emplace_back(
+                            ancestor.GetPrimPath(), dirtyLocators);
+                    }
+                    break;
+                }
             }
         }
 
@@ -871,6 +946,7 @@ UsdImagingStageSceneIndex::_ApplyPendingResyncs()
 
     _SendPrimsRemoved(removedPrims);
     _SendPrimsAdded(addedPrims);
+    _SendPrimsDirtied(dirtiedPrims);
 }
 
 void
@@ -887,6 +963,8 @@ UsdImagingStageSceneIndex::ApplyPendingUpdates()
     }
 
     TRACE_FUNCTION();
+
+    ArResolverScopedCache resolverCache;
 
     _ApplyPendingResyncs();
 
@@ -958,10 +1036,9 @@ UsdImagingStageSceneIndex::_ComputeDirtiedEntries(
                                 properties, invalidationType);
 
                     if (!dirtyLocators.IsEmpty()) {
-                        const SdfPath path = subprim.IsEmpty()
-                            ? parentPrim.GetPrimPath()
-                            : parentPrim.GetPrimPath().AppendProperty(subprim);
-                        dirtiedPrims->emplace_back(path, dirtyLocators);
+                        dirtiedPrims->emplace_back(
+                            _SubPrimPath(parentPrim.GetPrimPath(), subprim),
+                            dirtyLocators);
                     }
                 }
             }
@@ -993,11 +1070,9 @@ UsdImagingStageSceneIndex::_ComputeDirtiedEntries(
                 if (dirtyLocators.Contains(repopulateLocator)) {
                     primPathsToResync->push_back(primPath);
                 } else {
-                    SdfPath const subpath =
-                        subprim.IsEmpty()
-                            ? primPath
-                            : primPath.AppendProperty(subprim);
-                    dirtiedPrims->emplace_back(subpath, dirtyLocators);
+                    dirtiedPrims->emplace_back(
+                        _SubPrimPath(primPath, subprim),
+                        dirtyLocators);
                 }
             }
         }

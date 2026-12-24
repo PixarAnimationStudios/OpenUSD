@@ -2573,7 +2573,7 @@ public:
 
     /// Postincrement.
     UsdPrimSubtreeIterator operator++(int) {
-        UsdPrimSubtreeIterator result;
+        UsdPrimSubtreeIterator result = *this;
         increment();
         return result;
     }

@@ -37,7 +37,7 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( -3.125, 0.625, 0)
+            double3 xformOp:translate = ( -3.125, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_0_Opacity_Texture>
@@ -47,7 +47,7 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( -1.875, 0.625, 0)
+            double3 xformOp:translate = ( -1.875, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_10_Opacity_Texture>
@@ -57,7 +57,7 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( -0.625, 0.625, 0)
+            double3 xformOp:translate = ( -0.625, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_25_Opacity_Texture>
@@ -67,7 +67,7 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( 0.625, 0.625, 0)
+            double3 xformOp:translate = ( 0.625, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_50_Opacity_Texture>
@@ -77,7 +77,7 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( 1.875, 0.625, 0)
+            double3 xformOp:translate = ( 1.875, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_75_Opacity_Texture>
@@ -87,10 +87,70 @@ def Xform "Scene" (
             references = @sphere.usda@
         )
         {
-            double3 xformOp:translate = ( 3.125, 0.625, 0)
+            double3 xformOp:translate = ( 3.125, 1.875, 0)
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_100_Opacity_Texture>
+        }
+
+        def "CloudSphereEmissive1" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -3.125, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_0_Opacity_Texture_Emissive>
+        }
+
+        def "CloudSphereEmissive2" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -1.875, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_10_Opacity_Texture_Emissive>
+        }
+
+        def "CloudSphereEmissive3" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -0.625, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_25_Opacity_Texture_Emissive>
+        }
+
+        def "CloudSphereEmissive4" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 0.625, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_50_Opacity_Texture_Emissive>
+        }
+
+        def "CloudSphereEmissive5" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 1.875, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_75_Opacity_Texture_Emissive>
+        }
+
+        def "CloudSphereEmissive6" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 3.125, 0.625, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_100_Opacity_Texture_Emissive>
         }
 
         def "ColorSphere1" (
@@ -151,6 +211,66 @@ def Xform "Scene" (
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             rel material:binding = </Scene/Looks/Material_100_Opacity>
+        }
+
+        def "ColorSphereEmissive1" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -3.125, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_0_Opacity_Emissive>
+        }
+
+        def "ColorSphereEmissive2" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -1.875, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_10_Opacity_Emissive>
+        }
+
+        def "ColorSphereEmissive3" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( -0.625, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_25_Opacity_Emissive>
+        }
+
+        def "ColorSphereEmissive4" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 0.625, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_50_Opacity_Emissive>
+        }
+
+        def "ColorSphereEmissive5" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 1.875, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_75_Opacity_Emissive>
+        }
+
+        def "ColorSphereEmissive6" (
+            references = @sphere.usda@
+        )
+        {
+            double3 xformOp:translate = ( 3.125, -1.875, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            rel material:binding = </Scene/Looks/Material_100_Opacity_Emissive>
         }
     }
 

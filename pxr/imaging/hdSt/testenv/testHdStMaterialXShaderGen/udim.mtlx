@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<materialx version="1.39">
+
+  <nodegraph name="NG">
+    <texcoord name="uv" type="vector2" />
+    <image name="image" type="color3" nodedef="ND_image_color3" >
+      <input name="file" type="filename" value="./tex/udims.<UDIM>.png" />
+      <input name="texcoord" type="vector2" nodename="uv" />
+    </image>
+    <output name="base_color_out" type="color3" nodename="image" />
+  </nodegraph>
+
+  <standard_surface name="Surface" type="surfaceshader">
+    <input name="base_color" type="color3" output="base_color_out" nodegraph="NG" />
+    <input name="specular" type="float" value="0" />
+  </standard_surface>
+
+  <surfacematerial name="udims" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="Surface" />
+  </surfacematerial>
+</materialx>

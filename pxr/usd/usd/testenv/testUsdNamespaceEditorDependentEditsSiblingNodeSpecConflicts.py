@@ -1795,7 +1795,6 @@ class TestUsdNamespaceEditorDependentEditsBasicReferencesAndPayloads(
 
         # We'll edit the first stage with stage2 as a dependent stage.
         editor = Usd.NamespaceEditor(stage1)
-        editor.AddDependentStage(stage1)
         editor.AddDependentStage(stage2)
 
         # Verify initial composition fields on layer1 which has the reference

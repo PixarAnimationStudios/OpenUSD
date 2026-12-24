@@ -135,6 +135,20 @@ UsdSkel_CacheImpl::ReadScope::FindOrCreateSkelQuery(const UsdPrim& prim)
 }
 
 
+UsdSkelSkeletonQuery
+UsdSkel_CacheImpl::ReadScope::FindOrCreateSkelQuery(
+    const UsdPrim& skelPrim,
+    const UsdPrim& animPrim)
+{
+    TRACE_FUNCTION();
+
+    if (auto skelDef = FindOrCreateSkelDefinition(skelPrim)) {
+        return UsdSkelSkeletonQuery(skelDef, FindOrCreateAnimQuery(animPrim));
+    }
+    return UsdSkelSkeletonQuery();
+}
+
+
 UsdSkelSkinningQuery
 UsdSkel_CacheImpl::ReadScope::GetSkinningQuery(const UsdPrim& prim) const
 {

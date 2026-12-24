@@ -49,18 +49,14 @@ SdfPredicateExpression::MakeNot(SdfPredicateExpression &&right)
 
 SdfPredicateExpression
 SdfPredicateExpression::MakeOp(
-    Op op, SdfPredicateExpression &&left, SdfPredicateExpression &&right)
+    Op op, SdfPredicateExpression left, SdfPredicateExpression right)
 {
+    // Move the left ops and calls, append the right ones, then push back this
+    // new op.
     SdfPredicateExpression ret;
-    // Move the right ops, ensure we have enough space, then insert left.
-    // Finally push back this new op.
-    ret._ops = std::move(right._ops);
-    ret._ops.reserve(ret._ops.size() + left._ops.size() + 1);
-    ret._ops.insert(
-        ret._ops.end(), left._ops.begin(), left._ops.end());
+    ret._ops = std::move(left._ops);
+    ret._ops.insert(ret._ops.end(), right._ops.begin(), right._ops.end());
     ret._ops.push_back(op);
-
-    // Move the left calls, then move-insert the right calls.
     ret._calls = std::move(left._calls);
     ret._calls.insert(ret._calls.end(),
                       make_move_iterator(right._calls.begin()),
@@ -88,9 +84,23 @@ SdfPredicateExpression::WalkWithOpStack(
         return;
     }
 
-    // Operations are stored in reverse order.
-    using OpIter = std::vector<Op>::const_reverse_iterator;
-    OpIter curOp = _ops.rbegin();
+    // Operations are stored in postfix order.  A binary operation's right
+    // operand ends just before it, and its left operand ends just before the
+    // right operand begins, so record where each subexpression begins.
+    std::vector<size_t> begins(_ops.size());
+    for (size_t i = 0; i != _ops.size(); ++i) {
+        switch (_ops[i]) {
+        case Call:
+            begins[i] = i;
+            break;
+        case Not:
+            begins[i] = begins[i-1];
+            break;
+        default:
+            begins[i] = begins[begins[i-1]-1];
+            break;
+        }
+    }
 
     // Calls are stored in forward order.
     using CallIter = std::vector<FnCall>::const_iterator;
@@ -101,7 +111,10 @@ SdfPredicateExpression::WalkWithOpStack(
     //
     // index ----->    0     1      2
     // operation -> And(<lhs>, <rhs>)
-    std::vector<std::pair<Op, int>> stack {1, {*curOp, 0}};
+    //
+    // A parallel stack holds each operation's position in _ops.
+    std::vector<std::pair<Op, int>> stack {1, {_ops.back(), 0}};
+    std::vector<size_t> positions {1, _ops.size() - 1};
 
     while (!stack.empty()) {
         Op stackOp = stack.back().first;
@@ -118,12 +131,18 @@ SdfPredicateExpression::WalkWithOpStack(
         }
 
         // If we've reached the end of an operation, pop it from the stack,
-        // otherwise push the next operation on.
+        // otherwise push the next operand on.
         if (operandIndex == operandIndexEnd) {
             stack.pop_back();
+            positions.pop_back();
         }
         else {
-            stack.emplace_back(*(++curOp), 0);
+            const size_t pos = positions.back();
+            const size_t operandPos =
+                (stackOp != Not && operandIndex == 1)
+                ? begins[pos-1] - 1 : pos - 1;
+            stack.emplace_back(_ops[operandPos], 0);
+            positions.push_back(operandPos);
         }
     }
 }
@@ -158,7 +177,12 @@ SdfPredicateExpression::GetText() const
         return "<unknown>";
     };
 
-    auto printLogic = [&opName, &result](
+    // Where the last call printed as just its name ended, and where the left
+    // operand of each ImpliedAnd on the stack began, by stack depth.
+    size_t nameOnlyEnd = std::string::npos;
+    std::vector<size_t> leftBegins;
+
+    auto printLogic = [&opName, &result, &nameOnlyEnd, &leftBegins](
         std::vector<std::pair<Op, int>> const &stack) {
 
         const Op op = stack.back().first;
@@ -169,8 +193,8 @@ SdfPredicateExpression::GetText() const
         // - the parent op has the same precedence as this op, and this op is
         //   the right-hand-side of the parent op.
         bool parenthesize = false;
+        Op parentOp = op;
         if (stack.size() >= 2 /* has a parent op */) {
-            Op parentOp;
             int parentIndex;
             std::tie(parentOp, parentIndex) = stack[stack.size()-2];
             parenthesize =
@@ -178,7 +202,22 @@ SdfPredicateExpression::GetText() const
         }
 
         if (parenthesize && argIndex == 0) {
+            // A parenthesized right operand of ImpliedAnd whose left operand
+            // ends with a call printed as just its name would parse as a paren
+            // call: "a (b c)" is a(b c).  Group the left operand, as
+            // "(a) (b c)".  Grouping just the name would not do, since the
+            // new '(' could follow another name, as in "not a (a) (b c)".
+            if (parentOp == ImpliedAnd && nameOnlyEnd != std::string::npos &&
+                nameOnlyEnd + 1 == result.size()) {
+                result.insert(nameOnlyEnd, 1, ')');
+                result.insert(leftBegins[stack.size()-2], 1, '(');
+                nameOnlyEnd = std::string::npos;
+            }
             result += '(';
+        }
+        if (op == ImpliedAnd && argIndex == 0) {
+            leftBegins.resize(stack.size());
+            leftBegins.back() = result.size();
         }
         if (op == Not ? argIndex == 0 : argIndex == 1) {
             result += opName(op);
@@ -188,7 +227,8 @@ SdfPredicateExpression::GetText() const
         }                
     };
 
-    auto printCall = [&result](FnCall const &call) {
+    auto printCall = [&result, &nameOnlyEnd](FnCall const &call) {
+        const size_t begin = result.size();
         result += call.funcName;
         switch (call.kind) {
         case FnCall::BareCall: break;
@@ -220,6 +260,9 @@ SdfPredicateExpression::GetText() const
             result += ")";
         } break;
         };
+        if (result.size() == begin + call.funcName.size()) {
+            nameOnlyEnd = result.size();
+        }
     };
     
     WalkWithOpStack(printLogic, printCall);

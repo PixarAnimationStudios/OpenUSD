@@ -519,6 +519,23 @@ public:
     /// that order.
     SDF_API SdfPathAncestorsRange GetAncestorsRange() const;
 
+    /// Return the \p n th ancestor of this path, counting from this path
+    /// toward the root.  This constructs only the returned path, not the
+    /// intermediate ones.
+    ///
+    /// GetAncestor(0) is this path, and for \p n less than
+    /// GetPathElementCount(), GetAncestor(n) is the \p n th path in
+    /// GetAncestorsRange().  GetAncestor(GetPathElementCount()) is the root:
+    /// AbsoluteRootPath() for an absolute path, ReflexiveRelativePath() for a
+    /// relative path.  If \p n exceeds GetPathElementCount(), return the empty
+    /// path.
+    ///
+    /// Like GetAncestorsRange(), this walks this path's elements, so for
+    /// relative paths with '..' elements it can differ from repeated
+    /// GetParentPath().  For example, GetAncestor(2) of '../a' is '.', while
+    /// calling GetParentPath() twice yields '../..'.
+    SDF_API SdfPath GetAncestor(size_t n) const;
+
     /// Returns the name of the prim, property or relational
     /// attribute identified by the path.
     ///
@@ -1031,6 +1048,7 @@ private:
     friend class Sdfext_PathAccess;
     friend class SdfPathAncestorsRange;
     friend class Sdf_PathInitAccess;
+    friend class Sdf_PathExpressionEvalBase;
 
     SdfPath _ReplacePrimPrefix(SdfPath const &oldPrefix,
                                SdfPath const &newPrefix) const;

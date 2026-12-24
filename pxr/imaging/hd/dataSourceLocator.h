@@ -50,10 +50,11 @@ TF_DECLARE_PUBLIC_TOKENS(HdDataSourceLocatorSentinelTokens, HD_API,
                          HD_DATA_SOURCE_LOCATOR_SENTINEL_TOKENS);
 
 /// \class HdDataSourceLocator
+/// \ingroup group_hd_DataSources
 ///
-/// Represents an object that can identify the location of a data source.
-/// Data Source Locators are meant to be short lists of tokens that, taken
-/// together, can represent the location of a given data source.
+/// HdDataSourceLocator is a list of TfToken values that, taken together,
+/// represent the location of a given data source within an
+/// HdContainerDataSource.  Locators typically contain a short list.
 ///
 class HdDataSourceLocator
 {
@@ -200,13 +201,14 @@ public:
     HD_API
     bool operator<(const HdDataSourceLocator &rhs) const;
 
+    /// Returns true if this locator is empty.
+    /// \see EmptyLocator
     inline bool IsEmpty() const {
         return _tokens.empty();
     }
 
     /// Returns a string representation of this data source locator with the
     /// given \p delimiter inserted between each element.
-    ///
     HD_API
     std::string GetString(const char *delimiter = "/") const;
 
@@ -233,8 +235,8 @@ HD_API std::ostream& operator<<(std::ostream& out,
 
 //-----------------------------------------------------------------------------
 
-///
 /// \class HdDataSourceLocatorSet
+/// \ingroup group_hd_DataSources
 ///
 /// Represents a set of data source locators closed under descendancy. That is,
 /// if a data source locator x is in the set (that is
@@ -261,10 +263,11 @@ public:
     HD_API
     static const HdDataSourceLocatorSet &UniversalSet();
 
+    /// Construct a locator set from a single locator.
     HD_API
     HdDataSourceLocatorSet(const HdDataSourceLocator &locator);
 
-    // Initializer list constructor.
+    /// Initializer list constructor.
     HD_API
     HdDataSourceLocatorSet(
         const std::initializer_list<const HdDataSourceLocator> &l);

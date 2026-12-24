@@ -4,11 +4,14 @@ def Xform "Prim2"
 {
     custom double myAttr = 17.12
     double myAttr.spline = {
+        bezier,
         pre: linear,
         post: sloped(0.57),
-        loop: (15, 25, 0, 2, 11.7),
         7: 5.5 & 7.21; pre (0, 0); post held,
         15: 8.18; post curve (2.49, 1.17); { string comment = "climb!" },
+        25: 19.88; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
+        35: 31.58; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
+        45: 43.279999999999994; pre (0, 0); post curve (2.49, 1.17); { string comment = "climb!" },
     }
 }
 

@@ -1,0 +1,29 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "warn.cap": {
+                            "predecessors": ["usd"],
+                            "name": 3,
+                            "docstring": [],
+                            "style": false,
+                            "subgraph": 42
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "goodstyle": "fill:#ffffff,stroke:#000000",
+                        "badstyle": 7
+                    }
+                }
+            },
+            "Name": "TestPresentationWarnings",
+            "Type": "resource"
+        }
+    ]
+}

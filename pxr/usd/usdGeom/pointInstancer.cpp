@@ -335,13 +335,6 @@ PXR_NAMESPACE_CLOSE_SCOPE
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-// XXX Bug 139215: When we enable this, we can remove
-// SdfListOp::ComposeOperations().
-TF_DEFINE_ENV_SETTING(
-    USDGEOM_POINTINSTANCER_NEW_APPLYOPS, true,
-    "Set to true to use SdfListOp::ApplyOperations() instead of "
-    "ComposeOperations().");
-
 TF_REGISTRY_FUNCTION(TfEnum)
 {
     TF_ADD_ENUM_NAME(UsdGeomPointInstancer::IncludeProtoXform);
@@ -401,12 +394,6 @@ UsdGeomPointInstancer::UsesOrientationsf(TfToken *rotationToken) const
     return false;
 }
 
-bool
-UsdGeomPointInstancerApplyNewStyleListOps()
-{
-    return TfGetEnvSetting(USDGEOM_POINTINSTANCER_NEW_APPLYOPS);
-}
-
 bool 
 UsdGeomPointInstancerSetOrMergeOverOp(std::vector<int64_t> const &items, 
                                       SdfListOpType op,
@@ -428,57 +415,9 @@ UsdGeomPointInstancerSetOrMergeOverOp(std::vector<int64_t> const &items,
 
     proposed.SetItems(items, op);
 
-    if (TfGetEnvSetting(USDGEOM_POINTINSTANCER_NEW_APPLYOPS)) {
-        current = _CanonicalizeListOp(current);
-        return prim.SetMetadata(UsdGeomTokens->inactiveIds,
-                                *proposed.ApplyOperations(current));
-    }
-
-    if (current.IsExplicit()){
-        std::vector<int64_t> explicitItems = current.GetExplicitItems();
-        proposed.ApplyOperations(&explicitItems);
-        current.SetExplicitItems(explicitItems);
-    }
-    else {
-        // We can't use ApplyOperations on an extant, non-explicit listOp
-        // because the result is always flat and explicit.
-        current.ComposeOperations(proposed, op);
-        // ComposeOperations() is too narrow in functionality - it does not
-        // consider that if we "remove over" an existing set of added items,
-        // we need to additionally ensure the removed items get removed
-        // from the added in current, since when applying ops, we first
-        // remove, then add.  Bug #139215 filed to track; when it gets fixed
-        // we can remove this code!
-        if (op == SdfListOpTypeDeleted){
-            std::vector<int64_t> addedItems = current.GetAddedItems();
-            if (!addedItems.empty()){
-                std::set<int64_t> toRemove(items.begin(), items.end());
-                std::vector<int64_t> newAdded;
-                newAdded.reserve(addedItems.size());
-                for (auto elt : addedItems){
-                    if (!toRemove.count(elt))
-                        newAdded.push_back(elt);
-                }
-                if (newAdded.size() != addedItems.size())
-                    current.SetAddedItems(newAdded);
-            }
-        }
-        else if (op == SdfListOpTypeAdded){
-            std::vector<int64_t> deletedItems = current.GetDeletedItems();
-            if (!deletedItems.empty()){
-                std::set<int64_t> toAdd(items.begin(), items.end());
-                std::vector<int64_t> newDeleted;
-                newDeleted.reserve(deletedItems.size());
-                for (auto elt : deletedItems){
-                    if (!toAdd.count(elt))
-                        newDeleted.push_back(elt);
-                }
-                if (newDeleted.size() != deletedItems.size())
-                    current.SetDeletedItems(newDeleted);
-            }
-        }
-    }
-    return prim.SetMetadata(metadataName, current);
+    current = _CanonicalizeListOp(current);
+    return prim.SetMetadata(UsdGeomTokens->inactiveIds,
+                            *proposed.ApplyOperations(current));
 }
 
 bool
@@ -502,7 +441,6 @@ UsdGeomPointInstancer::ActivateAllIds() const
 {
     SdfInt64ListOp  op;
     op.SetExplicitItems(std::vector<int64_t>());
-    
     return GetPrim().SetMetadata(UsdGeomTokens->inactiveIds, op);
 }
 
@@ -510,20 +448,16 @@ bool
 UsdGeomPointInstancer::DeactivateId(int64_t id) const
 {
     std::vector<int64_t> toAdd(1, id);
-    return UsdGeomPointInstancerSetOrMergeOverOp(toAdd,
-        TfGetEnvSetting(USDGEOM_POINTINSTANCER_NEW_APPLYOPS) ?
-        SdfListOpTypeAppended : SdfListOpTypeAdded, GetPrim(),
-        UsdGeomTokens->inactiveIds);
+    return UsdGeomPointInstancerSetOrMergeOverOp(
+        toAdd, SdfListOpTypeAppended, GetPrim(), UsdGeomTokens->inactiveIds);
 }
 
 bool
 UsdGeomPointInstancer::DeactivateIds(VtInt64Array const &ids) const
 {
     std::vector<int64_t> toAdd(ids.begin(), ids.end());
-    return UsdGeomPointInstancerSetOrMergeOverOp(toAdd,
-        TfGetEnvSetting(USDGEOM_POINTINSTANCER_NEW_APPLYOPS) ?
-        SdfListOpTypeAppended : SdfListOpTypeAdded, GetPrim(),
-        UsdGeomTokens->inactiveIds);
+    return UsdGeomPointInstancerSetOrMergeOverOp(
+        toAdd, SdfListOpTypeAppended, GetPrim(), UsdGeomTokens->inactiveIds);
 }
 
 bool
@@ -757,6 +691,11 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const ProtoXformInclusion doProtoXforms,
     const MaskApplication applyMask) const
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
+
     TRACE_FUNCTION();
 
     std::vector<VtArray<GfMatrix4d>> xformsArray;
@@ -924,6 +863,11 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTimes(
     const ProtoXformInclusion doProtoXforms,
     const MaskApplication applyMask) const
 {
+    if (!xformsArray) {
+        TF_CODING_ERROR("'xformsArray' is null");
+        return false;
+    }
+
     UsdAttribute orientationsAttr;
     if (UsesOrientationsf(&orientationsAttr)){
         return _DoComputeInstanceTransformsAtTimes<GfQuatf>(
@@ -1070,6 +1014,10 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const std::vector<bool>& mask,
     float /*velocityScale*/)
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
     return _DoComputeInstanceTransformsAtTime(
         xforms,
         stage,
@@ -1105,6 +1053,10 @@ UsdGeomPointInstancer::ComputeInstanceTransformsAtTime(
     const std::vector<bool>& mask,
     float /*velocityScale*/)
 {
+    if (!xforms) {
+        TF_CODING_ERROR("'xforms' is null");
+        return false;
+    }
     return _DoComputeInstanceTransformsAtTime(
         xforms,
         stage,
@@ -1178,6 +1130,7 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
     const SdfPathVector& protoPaths,
     const VtMatrix4dArray& instanceTransforms,
     UsdTimeCode time,
+    UsdTimeCode baseTime,
     const GfMatrix4d* transform) const
 {
     TRACE_FUNCTION();
@@ -1190,6 +1143,15 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
             protoIndices.size());
     }
 
+    // Give the registered per-instance extent override functions the first
+    // chance at each prototype. A prototype that is handled by any of them
+    // is skipped by the bbox cache path below.
+    std::vector<bool> protoHandled;
+    GfRange3d overrideRange;
+    _ComputeExtentFromOverrides(
+        protoIndices, mask, protoPaths, instanceTransforms, time, baseTime,
+        transform, &protoHandled, &overrideRange);
+
     // We might want to precompute prototype bounds only when the number of 
     // instances is greater than the number of prototypes.
     std::vector<GfBBox3d> protoUntransformedBounds;
@@ -1200,6 +1162,10 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
                       UsdGeomTokens->proxy, 
                       UsdGeomTokens->render });
     for (size_t protoId = 0 ; protoId < protoPaths.size() ; ++protoId) {
+        if (protoHandled[protoId]) {
+            protoUntransformedBounds.emplace_back();
+            continue;
+        }
         const SdfPath& protoPath = protoPaths[protoId];
         const UsdPrim& protoPrim = stage->GetPrimAtPath(protoPath);
         const GfBBox3d protoBounds = 
@@ -1210,16 +1176,22 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
     // Compute all the instance aligned ranges.
     std::vector<GfRange3d> instanceAlignedRanges(protoIndices.size());
     const auto computeInstanceAlignedRange = 
-        [&mask, &protoIndices, &transform, &protoUntransformedBounds, 
-         &instanceTransforms, &instanceAlignedRanges] 
+        [&mask, &protoIndices, &protoHandled, &transform,
+         &protoUntransformedBounds, &instanceTransforms,
+         &instanceAlignedRanges] 
         (size_t start, size_t end) {
             for (size_t instanceId = start ; instanceId < end ; ++instanceId) {
                 if (!mask.empty() && !mask[instanceId]) {
                     continue;
                 }
 
-                // Get the prototype bounding box.
+                // Handled by an extent override provider.
                 const int protoIndex = protoIndices[instanceId];
+                if (protoHandled[protoIndex]) {
+                    continue;
+                }
+
+                // Get the prototype bounding box.
                 GfBBox3d thisBounds = protoUntransformedBounds[protoIndex];
 
                 // Apply the instance transform.
@@ -1249,6 +1221,7 @@ UsdGeomPointInstancer::_ComputeExtentFromTransforms(
                 return GfRange3d::GetUnion(lhs, rhs);
             },
             /* grainSize */ 500);
+    extentRange.UnionWith(overrideRange);
 
     const GfVec3d &extentMin = extentRange.GetMin();
     const GfVec3d &extentMax = extentRange.GetMax();
@@ -1311,6 +1284,7 @@ UsdGeomPointInstancer::_ComputeExtentAtTime(
         protoPaths,
         instanceTransforms,
         time,
+        baseTime,
         transform);
 }
 
@@ -1374,6 +1348,7 @@ UsdGeomPointInstancer::_ComputeExtentAtTimes(
                 protoPaths,
                 instanceTransforms,
                 time,
+                baseTime,
                 transform)) {
             return false;
         }

@@ -61,6 +61,16 @@ UsdSkelCache::GetSkelQuery(const UsdSkelSkeleton& skel) const
 }
 
 
+UsdSkelSkeletonQuery
+UsdSkel_GetSkelQueryWithAnimSource(const UsdSkelCache& cache,
+                                   const UsdSkelSkeleton& skel,
+                                   const UsdPrim& animPrim)
+{
+    return UsdSkel_CacheImpl::ReadScope(cache._impl.get())
+        .FindOrCreateSkelQuery(skel.GetPrim(), animPrim);
+}
+
+
 bool
 UsdSkelCache::Populate(const UsdSkelRoot& root,
                        Usd_PrimFlagsPredicate predicate) const

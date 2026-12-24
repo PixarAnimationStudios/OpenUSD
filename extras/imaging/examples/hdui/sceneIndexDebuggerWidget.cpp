@@ -18,11 +18,13 @@
 
 #include "pxr/base/arch/fileSystem.h"
 #include "pxr/base/tf/envSetting.h"
+#include "pxr/base/tf/scopeDescription.h"
 #include "pxr/base/tf/stringUtils.h"
 
 #include <QHBoxLayout>
 #include <QShortcut>
 #include <QStyle>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
@@ -42,6 +44,9 @@ HduiSceneIndexDebuggerWidget::HduiSceneIndexDebuggerWidget(
 : QWidget(parent)
 , _goToInputButton(Q_NULLPTR)
 , _goToInputButtonMenu(Q_NULLPTR)
+, _sanitizeForDiffCheckBox(Q_NULLPTR)
+, _suppressArrayValuesCheckBox(Q_NULLPTR)
+, _maxDepthSpinBox(Q_NULLPTR)
 , _filterAsYouTypeCheckBox(Q_NULLPTR)
 , _filterLineEdit(Q_NULLPTR)
 {
@@ -66,7 +71,49 @@ HduiSceneIndexDebuggerWidget::HduiSceneIndexDebuggerWidget(
     QPushButton * loggerButton = new QPushButton("Show Notice Logger");
     toolbarLayout->addWidget(loggerButton);
 
-    QPushButton * writeToFileButton = new QPushButton("Write to file");
+    QToolButton *writeToFileButton = new QToolButton;
+    writeToFileButton->setText("Write to file");
+    writeToFileButton->setPopupMode(QToolButton::MenuButtonPopup);
+    {
+        QMenu *writeMenu = new QMenu(this);
+
+        _sanitizeForDiffCheckBox = new QCheckBox("Sanitize for diff");
+        _sanitizeForDiffCheckBox->setToolTip(
+            "Replace pointer addresses in the output with a fixed placeholder\n"
+            "so the output is suitable for diff comparison.");
+        _sanitizeForDiffCheckBox->setChecked(true);
+        QWidgetAction *sanitizeAction = new QWidgetAction(writeMenu);
+        sanitizeAction->setDefaultWidget(_sanitizeForDiffCheckBox);
+        writeMenu->addAction(sanitizeAction);
+
+        _suppressArrayValuesCheckBox = new QCheckBox("Suppress arrays");
+        _suppressArrayValuesCheckBox->setToolTip(
+            "Print \"N values\" to reduce the size of the written output for "
+            "non-path valued arrays with more than 10 elements.");
+        _suppressArrayValuesCheckBox->setChecked(true);
+        QWidgetAction *suppressAction = new QWidgetAction(writeMenu);
+        suppressAction->setDefaultWidget(_suppressArrayValuesCheckBox);
+        writeMenu->addAction(suppressAction);
+
+        QWidget *maxDepthWidget = new QWidget;
+        QHBoxLayout *maxDepthLayout = new QHBoxLayout(maxDepthWidget);
+        maxDepthLayout->setContentsMargins(4, 2, 4, 2);
+        maxDepthLayout->addWidget(new QLabel("Max depth:"));
+        _maxDepthSpinBox = new QSpinBox;
+        _maxDepthSpinBox->setToolTip(
+            "Maximum recursion depth into container/vector data sources.\n"
+            "-1 means unlimited.");
+        _maxDepthSpinBox->setMinimum(-1);
+        _maxDepthSpinBox->setMaximum(100);
+        _maxDepthSpinBox->setValue(-1);
+        _maxDepthSpinBox->setSpecialValueText("unlimited");
+        maxDepthLayout->addWidget(_maxDepthSpinBox);
+        QWidgetAction *maxDepthAction = new QWidgetAction(writeMenu);
+        maxDepthAction->setDefaultWidget(maxDepthWidget);
+        writeMenu->addAction(maxDepthAction);
+
+        writeToFileButton->setMenu(writeMenu);
+    }
     toolbarLayout->addWidget(writeToFileButton);
 
     toolbarLayout->addStretch();
@@ -285,12 +332,19 @@ HduiSceneIndexDebuggerWidget::HduiSceneIndexDebuggerWidget(
                     return;
                 }
 
+                TF_DESCRIBE_SCOPE("Writing scene index to file");
                 // XXX May be useful to allow a subtree to be dumped.
                 //     For now, use the absolute root.
                 const SdfPath &rootPath = SdfPath::AbsoluteRootPath();
 
                 std::fstream output(filePath, std::ios::out);
-                HdUtils::PrintSceneIndex(output, si, rootPath);
+
+                HdUtils::PrintSceneIndex(
+                    output, si, rootPath,
+                    HdUtils::PrintSceneIndexOptions{
+                        _sanitizeForDiffCheckBox->isChecked(),
+                        _suppressArrayValuesCheckBox->isChecked(),
+                        _maxDepthSpinBox->value()});
                 output.close();
 
                 std::cerr << "Wrote scene index contents to "

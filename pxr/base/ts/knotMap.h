@@ -176,6 +176,15 @@ public:
     TS_API
     const_iterator lower_bound(TsTime time) const;
 
+    /// Returns the first knot whose time is strictly greater than the
+    /// specified time, or end() if there is none.
+    TS_API
+    iterator upper_bound(TsTime time);
+
+    /// Const version of upper_bound().
+    TS_API
+    const_iterator upper_bound(TsTime time) const;
+
     /// @}
     /// \name Non-STL Methods
     /// @{
@@ -205,8 +214,50 @@ public:
 
     /// @}
 
+    /// \brief Repeat a region of the knot map multiple times.
+    ///
+    /// The interval [`repeatStart` .. `repeatEnd`) defines a region of knots
+    /// that will be repeated before and/or after the region `preCount` or
+    /// `postCount` times respectively, each repeated copy being offset by
+    /// `valueOffset`. Existing knots in the repeated regions will be removed so
+    /// each repeat faithfully copies the shape of the original region.
+    ///
+    /// In order to be valid
+    ///
+    /// - There must be knot in the map with a time that is exactly equal to
+    ///   `repeatStart`
+    /// - `repeatEnd` must be greater than `repeatStart`
+    /// - all values must be finite.
+    ///
+    /// If these conditions are not met, a coding error will be issued and false
+    /// will be returned.
+    ///
+    /// If the conditions are met, but both `preCount` and `postCount` are 0, no
+    /// changes will be made and true will be returned.
+    ///
+    /// Otherwise, knots in the repeated region starting at `repeatStart` up to
+    /// but not including `repeatEnd` will be repeated. Each repeat will be
+    /// offset in time by `n * (repeatEnd - repeatStart)` where n increments up
+    /// from 1 for the "post" repeats and down from -1 for the "pre"
+    /// repeats. Each repeat will be offset in value by `n * valueOffset`.
+    ///
+    /// A copy of the knot at `repeatStart` is always made at the end of the
+    /// last repeat, even if `postCount` is 0. This ensures that all copied
+    /// regions match the repeated region exactly. In general this may change
+    /// the shape of the curve in the repeated region.
+    ///
+    /// \note This method mimics the "inner looping" feature that TsSpline
+    /// formerly supported.
+    TS_API
+    bool RepeatInterval(TsTime repeatStart,
+                        TsTime repeatEnd,
+                        unsigned int preCount,
+                        unsigned int postCount,
+                        double valueOffset);
+
 private:
     friend class TsSpline;
+    friend struct Ts_BinaryDataAccess;
 
     // Constructor for copying knot data from SplineData into KnotMap.
     TS_API
@@ -221,6 +272,10 @@ private:
     // Knot objects.
     KnotVec _knots;
 };
+
+// Output a text representation of the knot map to a stream.
+TS_API
+std::ostream& operator<<(std::ostream& out, const TsKnotMap& knotMap);
 
 
 PXR_NAMESPACE_CLOSE_SCOPE

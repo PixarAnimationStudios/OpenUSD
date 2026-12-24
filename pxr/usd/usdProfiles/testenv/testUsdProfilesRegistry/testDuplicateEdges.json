@@ -1,0 +1,26 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "dup.edge": {
+                            "predecessors": [
+                                "usd",
+                                { "name": "usd", "deprecated": true }
+                            ],
+                            "docstring": "Duplicate predecessor with conflicting deprecation",
+                            "name": "Duplicate Edge"
+                        }
+                    }
+                }
+            },
+            "Name": "TestDuplicateEdges",
+            "Type": "resource"
+        }
+    ]
+}

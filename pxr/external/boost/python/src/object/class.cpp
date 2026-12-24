@@ -11,6 +11,7 @@
 #include "pxr/external/boost/python/detail/prefix.hpp"
 
 #include "pxr/external/boost/python/object/class.hpp"
+#include "pxr/external/boost/python/object/function.hpp"
 #include "pxr/external/boost/python/object/instance.hpp"
 #include "pxr/external/boost/python/object/class_detail.hpp"
 #include "pxr/external/boost/python/scope.hpp"
@@ -630,6 +631,7 @@ namespace objects
   void class_base::add_property(
     char const* name, object const& fget, char const* docstr)
   {
+      function::name_in_namespace(*this, name, fget);
       object property(
           (python::detail::new_reference)
           PyObject_CallFunction((PyObject*)&PyProperty_Type, const_cast<char*>("Osss"), fget.ptr(), (char*)NULL, (char*)NULL, docstr));
@@ -640,6 +642,8 @@ namespace objects
   void class_base::add_property(
     char const* name, object const& fget, object const& fset, char const* docstr)
   {
+      function::name_in_namespace(*this, name, fget);
+      function::name_in_namespace(*this, name, fset);
       object property(
           (python::detail::new_reference)
           PyObject_CallFunction((PyObject*)&PyProperty_Type, const_cast<char*>("OOss"), fget.ptr(), fset.ptr(), (char*)NULL, docstr));
@@ -649,6 +653,7 @@ namespace objects
 
   void class_base::add_static_property(char const* name, object const& fget)
   {
+      function::name_in_namespace(*this, name, fget);
       object property(
           (python::detail::new_reference) 
           PyObject_CallFunction(static_data(), const_cast<char*>("O"), fget.ptr())
@@ -659,6 +664,8 @@ namespace objects
 
   void class_base::add_static_property(char const* name, object const& fget, object const& fset)
   {
+      function::name_in_namespace(*this, name, fget);
+      function::name_in_namespace(*this, name, fset);
       object property(
           (python::detail::new_reference)
           PyObject_CallFunction(static_data(), const_cast<char*>("OO"), fget.ptr(), fset.ptr()));

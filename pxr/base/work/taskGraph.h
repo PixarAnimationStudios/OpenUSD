@@ -113,6 +113,10 @@ public:
 
     /// Derived classes override this method to implement a parallel unit of 
     /// work.  
+    ///
+    /// This method must not throw.  The task graph tracks task lifetimes and
+    /// continuations by reference counting, and does not recover them if a task
+    /// exits by an exception.
     virtual BaseTask * execute() = 0;
 
     /// Increment the reference count of child tasks that must complete before 

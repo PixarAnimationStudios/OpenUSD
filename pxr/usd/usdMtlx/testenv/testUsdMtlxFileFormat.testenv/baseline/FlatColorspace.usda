@@ -1,0 +1,89 @@
+#usda 1.0
+(
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+def Sphere "Sphere1" (
+    apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Materials/MaterialX/Materials/USD_Default>
+    color3f[] primvars:displayColor = [(0.1, 0.5, 0.8)]
+}
+
+def Scope "Materials"
+{
+    def "MaterialX"
+    {
+        def "Materials"
+        {
+            def Material "USD_Default" (
+                apiSchemas = ["MaterialXConfigAPI"]
+            )
+            {
+                string config:mtlx:version = "1.39"
+                float inputs:clearcoat
+                float inputs:clearcoatRoughness
+                color3f inputs:diffuseColor = (0.398892, 0.157752, 0.0536138) (
+                    colorSpace = "acescg"
+                )
+                float inputs:displacement
+                color3f inputs:emissiveColor
+                float inputs:ior
+                float inputs:metallic
+                float3 inputs:normal
+                float inputs:occlusion
+                float inputs:opacity
+                int inputs:opacityMode
+                float inputs:opacityThreshold
+                float inputs:roughness = 0.5
+                color3f inputs:specularColor
+                int inputs:useSpecularWorkflow
+                token outputs:mtlx:surface.connect = </Materials/MaterialX/Materials/USD_Default/SR_default.outputs:surface>
+
+                def Shader "SR_default"
+                {
+                    uniform token info:id = "ND_UsdPreviewSurface_surfaceshader"
+                    float inputs:clearcoat.connect = </Materials/MaterialX/Materials/USD_Default.inputs:clearcoat>
+                    float inputs:clearcoatRoughness.connect = </Materials/MaterialX/Materials/USD_Default.inputs:clearcoatRoughness>
+                    color3f inputs:diffuseColor.connect = </Materials/MaterialX/Materials/USD_Default.inputs:diffuseColor>
+                    float inputs:displacement.connect = </Materials/MaterialX/Materials/USD_Default.inputs:displacement>
+                    color3f inputs:emissiveColor.connect = </Materials/MaterialX/Materials/USD_Default.inputs:emissiveColor>
+                    float inputs:ior.connect = </Materials/MaterialX/Materials/USD_Default.inputs:ior>
+                    float inputs:metallic.connect = </Materials/MaterialX/Materials/USD_Default.inputs:metallic>
+                    float3 inputs:normal.connect = </Materials/MaterialX/Materials/USD_Default.inputs:normal>
+                    float inputs:occlusion.connect = </Materials/MaterialX/Materials/USD_Default.inputs:occlusion>
+                    float inputs:opacity.connect = </Materials/MaterialX/Materials/USD_Default.inputs:opacity>
+                    int inputs:opacityMode.connect = </Materials/MaterialX/Materials/USD_Default.inputs:opacityMode>
+                    float inputs:opacityThreshold.connect = </Materials/MaterialX/Materials/USD_Default.inputs:opacityThreshold>
+                    float inputs:roughness.connect = </Materials/MaterialX/Materials/USD_Default.inputs:roughness>
+                    color3f inputs:specularColor.connect = </Materials/MaterialX/Materials/USD_Default.inputs:specularColor>
+                    int inputs:useSpecularWorkflow.connect = </Materials/MaterialX/Materials/USD_Default.inputs:useSpecularWorkflow>
+                    token outputs:surface
+                }
+            }
+        }
+
+        def "Shaders"
+        {
+            def Shader "SR_default"
+            {
+                uniform token info:id = "ND_UsdPreviewSurface_surfaceshader"
+                token outputs:surface
+            }
+        }
+    }
+}
+
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        uniform token renderingColorSpace = "lin_rec2020_scene"
+        bool ri:hider:jitter = 0
+        int ri:hider:maxsamples = 4
+        int ri:hider:minsamples = 4
+        float ri:Ri:PixelVariance = 0
+    }
+}
+

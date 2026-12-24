@@ -7,6 +7,9 @@
 #include "pxr/imaging/hd/dataSource.h"
 #include "pxr/imaging/hd/timeSampleArray.h"
 
+#include "pxr/usd/sdf/assetPath.h"
+#include "pxr/usd/sdf/path.h"
+#include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/trace/trace.h"
 
 #include <iostream>
@@ -122,29 +125,70 @@ void
 HdDebugPrintDataSource(
     std::ostream &s,
     HdDataSourceBaseHandle dataSource,
-    int level)
+    int level,
+    const HdDebugPrintDataSourceOptions &options)
 {
     if (HdContainerDataSourceHandle handle =
             HdContainerDataSource::Cast(dataSource)) {
+        if (options.maxDepth == 0) {
+            s << std::string(level, '\t') << "...\n";
+            return;
+        }
+        HdDebugPrintDataSourceOptions childOpts = options;
+        if (childOpts.maxDepth > 0) {
+            --childOpts.maxDepth;
+        }
         TfTokenVector nameVec(handle->GetNames());
         std::set<TfToken> names(nameVec.begin(), nameVec.end());
         for (TfToken const &name : names) {
             // null children from a container should be treated as not present
             if (HdDataSourceBaseHandle childhandle = handle->Get(name)) {
                 s << std::string(level, '\t') << "[" << name << "]\n";
-                HdDebugPrintDataSource(s, childhandle, level+1);
+                HdDebugPrintDataSource(s, childhandle, level+1, childOpts);
             }
         }
     } else if (HdVectorDataSourceHandle handle =
                 HdVectorDataSource::Cast(dataSource)) {
+        if (options.maxDepth == 0) {
+            s << std::string(level, '\t') << "...\n";
+            return;
+        }
+        HdDebugPrintDataSourceOptions childOpts = options;
+        if (childOpts.maxDepth > 0) {
+            --childOpts.maxDepth;
+        }
         size_t nElements = handle->GetNumElements();
         for (size_t i = 0; i < nElements; ++i) {
             s << std::string(level, '\t') << "[" << i << "]\n";
-            HdDebugPrintDataSource(s, handle->GetElement(i), level+1);
+            HdDebugPrintDataSource(s, handle->GetElement(i), level+1, childOpts);
         }
     } else if (HdSampledDataSourceHandle handle =
                 HdSampledDataSource::Cast(dataSource)) {
-        s << std::string(level, '\t') << handle->GetValue(0.0f) << "\n";
+        VtValue value = handle->GetValue(0.0f);
+        if (options.suppressArrayValues
+                && value.IsArrayValued()
+                && value.GetArraySize() > 10
+                && !value.IsHolding<VtArray<SdfPath>>()) {
+            s << std::string(level, '\t')
+              << value.GetArraySize() << " values\n";
+        } else {
+            if (options.sanitizeAssetPaths && value.IsHolding<SdfAssetPath>()) {
+                const SdfAssetPath &assetPath =
+                    value.UncheckedGet<SdfAssetPath>();
+                if (TfStringStartsWith(assetPath.GetResolvedPath(),
+                                       "openvdb-stream://")) {
+                    static const SdfAssetPath sanitized(
+                        "openvdb-stream://<MEMORY_ADDRESS>",
+                        "openvdb-stream://<MEMORY_ADDRESS>");
+                    value = VtValue(sanitized);
+                } else {
+                    // Strip machine-specific resolved paths.
+                    value = VtValue(SdfAssetPath(assetPath.GetAssetPath(),
+                                                 assetPath.GetAssetPath()));
+                }
+            }
+            s << std::string(level, '\t') << value << "\n";
+        }
     } else if (dataSource) {
         s << std::string(level, '\t') << "UNKNOWN\n";
     } else {
@@ -153,9 +197,18 @@ HdDebugPrintDataSource(
 }
 
 void
+HdDebugPrintDataSource(
+    std::ostream &s,
+    HdDataSourceBaseHandle dataSource,
+    int level)
+{
+    HdDebugPrintDataSource(s, dataSource, level, {});
+}
+
+void
 HdDebugPrintDataSource(HdDataSourceBaseHandle dataSource, int level)
 {
-    HdDebugPrintDataSource(std::cout, dataSource, level);
+    HdDebugPrintDataSource(std::cout, dataSource, level, {});
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

@@ -12,13 +12,7 @@ pxr_plugin(sdrOsl
         vt
         ar
         sdr
-        ${OSL_QUERY_LIBRARY}
-        ${OIIO_LIBRARIES}
-        Imath::Imath
-
-    INCLUDE_DIRS
-        ${OSL_INCLUDE_DIR}
-        ${OIIO_INCLUDE_DIRS}
+        OSL::oslquery
 
     PRIVATE_CLASSES
         oslParser

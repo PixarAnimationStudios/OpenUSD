@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdGeomTokens->rightHanded
 /// as the value.
 ///
-class UsdGeomCylinder : public UsdGeomGprim
+class USDGEOM_API_TYPE UsdGeomCylinder
+    : public UsdGeomGprim
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

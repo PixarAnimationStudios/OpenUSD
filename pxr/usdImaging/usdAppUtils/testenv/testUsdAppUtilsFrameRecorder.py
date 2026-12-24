@@ -19,28 +19,16 @@ class TestUsdAppUtilsFrameRecorder(unittest.TestCase):
 
     @staticmethod
     def _SetupOpenGLContext():
-        try:
-            from PySide6.QtOpenGLWidgets import QOpenGLWidget
-            from PySide6.QtGui import QSurfaceFormat
-            from PySide6.QtWidgets import QApplication
-            PySideModule = 'PySide6'
-        except ImportError:
-            from PySide2 import QtOpenGL
-            from PySide2.QtWidgets import QApplication
-            PySideModule = 'PySide2'
+        from PySide6.QtOpenGLWidgets import QOpenGLWidget
+        from PySide6.QtGui import QSurfaceFormat
+        from PySide6.QtWidgets import QApplication
 
         application = QApplication(sys.argv)
 
-        if PySideModule == 'PySide6':
-            glFormat = QSurfaceFormat()
-            glFormat.setSamples(4)
-            glWidget = QOpenGLWidget()
-            glWidget.setFormat(glFormat)
-        else:
-            glFormat = QtOpenGL.QGLFormat()
-            glFormat.setSampleBuffers(True)
-            glFormat.setSamples(4)
-            glWidget = QtOpenGL.QGLWidget(glFormat)
+        glFormat = QSurfaceFormat()
+        glFormat.setSamples(4)
+        glWidget = QOpenGLWidget()
+        glWidget.setFormat(glFormat)
 
         glWidget.setFixedSize(640, 480)
         glWidget.show()

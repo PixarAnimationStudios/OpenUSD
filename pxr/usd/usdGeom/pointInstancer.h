@@ -256,7 +256,8 @@ class SdfAssetPath;
 /// \endcode
 /// 
 ///
-class UsdGeomPointInstancer : public UsdGeomBoundable
+class USDGEOM_API_TYPE UsdGeomPointInstancer
+    : public UsdGeomBoundable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -1191,7 +1192,25 @@ private:
         const SdfPathVector& protoPaths,
         const VtMatrix4dArray& instanceTransforms,
         UsdTimeCode time,
+        UsdTimeCode baseTime,
         const GfMatrix4d* transform) const;
+
+    // Offers each prototype to the extent override functions registered
+    // with UsdGeomRegisterPointInstancerExtentOverride for the API schemas
+    // applied to this instancer, and unions the ranges they return into
+    // \p range. Prototypes that were handled are flagged in \p protoHandled.
+    // Returns true if any prototype was handled. Defined in
+    // pointInstancerComputeExtent.cpp.
+    bool _ComputeExtentFromOverrides(
+        const VtIntArray& protoIndices,
+        const std::vector<bool>& mask,
+        const SdfPathVector& protoPaths,
+        const VtMatrix4dArray& instanceTransforms,
+        UsdTimeCode time,
+        UsdTimeCode baseTime,
+        const GfMatrix4d* transform,
+        std::vector<bool>* protoHandled,
+        GfRange3d* range) const;
 
     bool _ComputeExtentAtTime(
         VtVec3fArray* extent,
@@ -1245,12 +1264,6 @@ UsdGeomPointInstancer::ApplyMaskToArray(std::vector<bool> const &mask,
     }
     return true;
 }
-
-/// Returns true if list ops should be composed with SdfListOp::ApplyOperations()
-/// Returns false if list ops should be composed with SdfListOp::ComposeOperations().
-USDGEOM_API
-bool
-UsdGeomPointInstancerApplyNewStyleListOps();
 
 /// Applies a list operation of type \p op using \p items
 /// over the existing list operation on \p prim with the name

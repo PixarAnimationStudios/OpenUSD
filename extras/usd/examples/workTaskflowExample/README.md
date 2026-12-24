@@ -14,7 +14,7 @@ below, its headers and shared library will be installed under
 `/path/to/install`.
 
 ```
-cmake --install-prefix /path/to/install -B /path/to/build -S OpenUSD/pxr/extras/usd/examples/workTaskflowExample
+cmake --install-prefix /path/to/install -B /path/to/build -S OpenUSD/extras/usd/examples/workTaskflowExample
 cmake --build /path/to/build --target install --config Release
 ```
 

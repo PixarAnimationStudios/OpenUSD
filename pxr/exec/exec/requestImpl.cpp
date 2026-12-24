@@ -200,11 +200,14 @@ Exec_RequestImpl::DidInvalidateComputedValues(
             "No value invalidation callback");
 
         // If the callback is empty, it is still necessary to invalidate 
-        // the schedule if any of the disconnected leaf nodes correspond to 
-        // value keys in this request. However, we can skip building the set 
-        // of invalid indices, since there is no callback to invoke. 
+        // the schedule if any of the disconnected or deleted leaf nodes
+        // correspond to value keys in this request. However, we can skip
+        // building the set of invalid indices, since there is no callback to
+        // invoke. 
         _InvalidateScheduleForLeafNodes(
             invalidationResult.disconnectedLeafNodes);
+        _InvalidateScheduleForLeafNodes(
+            invalidationResult.deletedLeafNodes);
         return;
     }
 
@@ -218,11 +221,17 @@ Exec_RequestImpl::DidInvalidateComputedValues(
         _lastInvalidatedInterval = invalidInterval;
     }
 
-    // Build a set of invalid indices from the provided invalid leaf nodes.
+    // Build a set of invalid indices from the provided lists of disconnected,
+    // deleted, and invalidated leaf nodes.
+
     ExecRequestIndexSet invalidIndices;
     _InvalidateLeafOutputs(
         isNewlyInvalidInterval,
         invalidationResult.disconnectedLeafNodes,
+        &invalidIndices);
+    _InvalidateLeafOutputs(
+        isNewlyInvalidInterval,
+        invalidationResult.deletedLeafNodes,
         &invalidIndices);
 
     // If any disconnected leaf nodes correspond to value keys in the request, 
@@ -653,24 +662,50 @@ Exec_RequestImpl::_InvalidateLeafOutputs(
 
     TRACE_FUNCTION();
 
-    // Build a set of invalid indices from the provided invalid leaf nodes.
     for (const VdfNode *const leafNode : leafNodes) {
-        // All requests are notified about all computed value invalidation, but
-        // not all the invalid leaf nodes may be included in this particular
-        // request.
-        const auto it = _leafNodeToIndex.find(leafNode->GetId());
-        if (it == _leafNodeToIndex.end()) {
-            continue;
-        }
-
-        // Determine if invalidation has already been sent out for the invalid
-        // index. If not, record this index as being invalid.
-        const size_t index = it->second;
-        if (isNewlyInvalidInterval || !_lastInvalidatedIndices.IsSet(index)) {
-            invalidIndices->insert(index);
-        }
-        _lastInvalidatedIndices.Set(index); 
+        _InvalidateLeafOutput(
+            isNewlyInvalidInterval, leafNode->GetId(), invalidIndices);
     }
+}
+
+void
+Exec_RequestImpl::_InvalidateLeafOutputs(
+    const bool isNewlyInvalidInterval,
+    TfSpan<const VdfId> leafNodeIds,
+    ExecRequestIndexSet *const invalidIndices)
+{
+    if (leafNodeIds.empty() || !TF_VERIFY(invalidIndices)) {
+        return;
+    }
+
+    TRACE_FUNCTION();
+
+    for (const VdfId leafNodeId : leafNodeIds) {
+        _InvalidateLeafOutput(isNewlyInvalidInterval, leafNodeId, invalidIndices);
+    }
+}
+
+void
+Exec_RequestImpl::_InvalidateLeafOutput(
+    const bool isNewlyInvalidInterval,
+    const VdfId leafNodeId,
+    ExecRequestIndexSet *const invalidIndices)
+{
+    // All requests are notified about all computed value invalidation, but
+    // not all the invalid leaf nodes may be included in this particular
+    // request.
+    const auto it = _leafNodeToIndex.find(leafNodeId);
+    if (it == _leafNodeToIndex.end()) {
+        return;
+    }
+
+    // Determine if invalidation has already been sent out for the invalid
+    // index. If not, record this index as being invalid.
+    const size_t index = it->second;
+    if (isNewlyInvalidInterval || !_lastInvalidatedIndices.IsSet(index)) {
+        invalidIndices->insert(index);
+    }
+    _lastInvalidatedIndices.Set(index);
 }
 
 void Exec_RequestImpl::_InvalidateScheduleForLeafNodes(
@@ -683,8 +718,24 @@ void Exec_RequestImpl::_InvalidateScheduleForLeafNodes(
     TRACE_FUNCTION();
 
     for (const VdfNode *const leafNode : disconnectedLeafNodes) {
-        const auto it = _leafNodeToIndex.find(leafNode->GetId());
-        if (it != _leafNodeToIndex.end()) { 
+        if (_leafNodeToIndex.count(leafNode->GetId())) {
+            _schedule.reset();
+            return;
+        }
+    }
+}
+
+void Exec_RequestImpl::_InvalidateScheduleForLeafNodes(
+    TfSpan<const VdfId> leafNodeIds)
+{
+    if (leafNodeIds.empty()) {
+        return;
+    }
+
+    TRACE_FUNCTION();
+
+    for (const VdfId leafNodeId : leafNodeIds) {
+        if (_leafNodeToIndex.count(leafNodeId)) {
             _schedule.reset();
             return;
         }

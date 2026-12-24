@@ -14,7 +14,6 @@
 
 #include <iosfwd>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -88,7 +87,7 @@ public:
         }
 
         friend bool operator==(FnArg const &l, FnArg const &r) {
-            return std::tie(l.argName, l.value) == std::tie(r.argName, r.value);
+            return l.argName == r.argName && l.value == r.value;
         }
         friend bool operator!=(FnArg const &l, FnArg const &r) {
             return !(l == r);
@@ -121,16 +120,18 @@ public:
         }
 
         friend bool operator==(FnCall const &l, FnCall const &r) {
-            return std::tie(l.kind, l.funcName, l.args) ==
-                std::tie(r.kind, r.funcName, r.args);
+            return l.kind == r.kind &&
+                l.funcName == r.funcName &&
+                l.args == r.args;
         }
         friend bool operator!=(FnCall const &l, FnCall const &r) {
             return !(l == r);
         }
         friend void swap(FnCall &l, FnCall &r) {
-            auto lt = std::tie(l.kind, l.funcName, l.args);
-            auto rt = std::tie(r.kind, r.funcName, r.args);
-            swap(lt, rt);
+            using std::swap;
+            swap(l.kind, r.kind);
+            swap(l.funcName, r.funcName);
+            swap(l.args, r.args);
         }        
     };
 
@@ -168,11 +169,21 @@ public:
 
     /// Produce a new expression by combining \p left and \p right with the
     /// operator \p op.  The \p op must be one of ImpliedAnd, And, or Or.
+    ///
+    /// The result reuses the storage of \p left and appends \p right to it, so
+    /// this takes time linear in the size of \p right.  Pass \p left as an
+    /// rvalue to avoid copying it.  When building a large expression, keep
+    /// the larger operand on the left: a left-deep chain, such as repeatedly
+    /// combining an accumulated expression with a call, takes linear time
+    /// overall.  And and Or are commutative, so any expression can be built
+    /// this way in O(n log n) time for n calls, at the cost of a different
+    /// GetText().  Parsing takes linear time regardless of the expression's
+    /// shape.
     SDF_API
     static SdfPredicateExpression
     MakeOp(Op op,
-           SdfPredicateExpression &&left,
-           SdfPredicateExpression &&right);
+           SdfPredicateExpression left,
+           SdfPredicateExpression right);
 
     /// Produce a new expression containing just a the function call \p call.
     SDF_API
@@ -259,8 +270,9 @@ private:
     friend bool
     operator==(SdfPredicateExpression const &l,
                SdfPredicateExpression const &r) {
-        return std::tie(l._ops, l._calls, l._parseError) ==
-               std::tie(r._ops, r._calls, r._parseError);
+        return l._ops == r._ops &&
+            l._calls == r._calls &&
+            l._parseError == r._parseError;
     }
 
     friend bool
@@ -273,17 +285,16 @@ private:
     friend std::ostream &
     operator<<(std::ostream &, SdfPredicateExpression const &);
 
-    // The expression is represented in function-call style, but *in reverse* to
-    // facilitate efficient assembly.  For example, an expression like "a and b"
-    // would be represented as { Call(b), Call(a), And } rather than { And,
-    // Call(a), Call(b) }.  This way, joining two expressions like "a" 'and' "b"
-    // can be done by appending to a vector, avoiding having to shift all the
-    // elements down to insert the new operation at the head.  See the
+    friend struct SdfPredicateExprBuilder;
+
+    // Operations are stored in postfix order, so each subexpression occupies a
+    // contiguous range ending with its operation.  For example, "a and b" is
+    // { Call(a), Call(b), And }.  This way, joining two expressions appends to
+    // the left one, and the parser can append as it goes.  See the
     // implementation of Walk() for guidance.
     std::vector<Op> _ops;
 
-    // On the contrary, the elements in _calls are in forward-order, so the last
-    // Call in _ops corresponds to the first element of _calls.
+    // Calls are stored in the order they appear in the expression.
     std::vector<FnCall> _calls;
 
     // This member holds a parsing error string if this expression was

@@ -56,9 +56,9 @@ private:
 /// the same type that is valid, i.e. it is active, loaded, defined, and 
 /// non-abstract (see EsfAttribute::IsValid()).
 ///
-/// This computation does not currently support providers that own multiple 
-/// connections or a single connection that targets any object other than a 
-/// valid attribute. 
+/// By design, this computation should only be used to compute dataflow across a
+/// single valid connection. It should not be invoked on provider attributes
+/// with multiple valid connections.
 ///
 class Exec_ComputeConnectedValueComputationDefinition final
     : public Exec_ComputationDefinition
@@ -67,6 +67,38 @@ public:
     Exec_ComputeConnectedValueComputationDefinition();
 
     ~Exec_ComputeConnectedValueComputationDefinition() override;
+
+    TfType GetResultType(
+        const EsfObjectInterface &providerObject,
+        const TfToken &disambiguatingId,
+        EsfJournal *journal) const override;
+
+    TfType GetExtractionType(
+        const EsfObjectInterface &providerObject) const override;
+
+    Exec_InputKeyVectorConstRefPtr GetInputKeys(
+        const EsfObjectInterface &providerObject,
+        EsfJournal *journal) const override;
+
+    VdfNode *CompileNode(
+        const EsfObjectInterface &providerObject,
+        const TfToken &disambiguatingId,
+        EsfJournal *nodeJournal,
+        Exec_Program *program) const override;
+};
+
+/// A computation that yields an empty value of the provider attribute's type.
+///
+/// This is used for attributes with ambiguous connections, e.g. more than one
+/// connection that targets a valid object.
+///
+class Exec_ComputeAmbiguousConnectedValueComputationDefinition final
+    : public Exec_ComputationDefinition
+{
+public:
+    Exec_ComputeAmbiguousConnectedValueComputationDefinition();
+
+    ~Exec_ComputeAmbiguousConnectedValueComputationDefinition() override;
 
     TfType GetResultType(
         const EsfObjectInterface &providerObject,

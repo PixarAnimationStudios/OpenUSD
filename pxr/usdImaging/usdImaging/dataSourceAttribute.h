@@ -18,7 +18,7 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-/// \class UsdImagingDataSourceAttribute<T>
+/// \class UsdImagingDataSourceAttribute
 ///
 /// A data source that represents a USD Attribute
 ///

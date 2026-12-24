@@ -1,0 +1,44 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "usd.hard": {
+                            "predecessors": ["usd"],
+                            "docstring": "Hard usage test capability",
+                            "name": "Hard Capability"
+                        },
+                        "usd.soft": {
+                            "predecessors": ["usd"],
+                            "docstring": "Soft usage test capability",
+                            "name": "Soft Capability"
+                        },
+                        "usd.enhancement": {
+                            "predecessors": ["usd"],
+                            "docstring": "Enhancement usage test capability",
+                            "name": "Enhancement Capability"
+                        },
+                        "profile.basic": {
+                            "predecessors": ["usd", "usd.hard"],
+                            "docstring": "Profile covering only the hard capability",
+                            "name": "Basic Profile",
+                            "isProfile": true
+                        },
+                        "profile.empty": {
+                            "docstring": "Profile with no requirements",
+                            "name": "Empty Profile",
+                            "isProfile": true
+                        }
+                    }
+                }
+            },
+            "Name": "TestUsageClasses",
+            "Type": "resource"
+        }
+    ]
+}

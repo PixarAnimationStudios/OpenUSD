@@ -105,6 +105,21 @@ function(add_py_dll_link_test)
 
 endfunction()
 
+set(pyModuleTestFiles "")
+if (PXR_BUILD_TESTS)
+    set(pyModuleTestFiles
+        testenv/__init__.py
+        testenv/testTfScriptModuleLoader_AAA_RaisesError.py
+        testenv/testTfScriptModuleLoader_DepLoadsAll.py
+        testenv/testTfScriptModuleLoader_LoadsAll.py
+        testenv/testTfScriptModuleLoader_LoadsUnknown.py
+        testenv/testTfScriptModuleLoader_Other.py
+        testenv/testTfScriptModuleLoader_Test.py
+        testenv/testTfScriptModuleLoader_Unknown.py
+        testenv/testTfPyInvoke_callees.py
+    )
+endif()
+
 pxr_library(tf
     LIBRARIES
         arch
@@ -205,6 +220,7 @@ pxr_library(tf
         pyPtrHelpers
         pyResultConversions
         pySingleton
+        pySpan
         pyUtils
         pyWrapContext
         scriptModuleLoader
@@ -243,7 +259,6 @@ pxr_library(tf
         type_Impl.h
 
     PYTHON_PUBLIC_HEADERS
-        py3Compat.h
         pySafePython.h
         pySignatureExt.h
         pyStaticTokens.h
@@ -321,6 +336,7 @@ pxr_library(tf
         wrapStringUtils.cpp
         wrapTestPyAnnotatedBoolResult.cpp
         wrapTestPyContainerConversions.cpp
+        wrapTestPySpan.cpp
         wrapTestPyStaticTokens.cpp
         wrapTestTfPython.cpp
         wrapTestTfPyOptional.cpp
@@ -331,15 +347,7 @@ pxr_library(tf
 
     PYMODULE_FILES 
         __init__.py
-        testenv/__init__.py
-        testenv/testTfScriptModuleLoader_AAA_RaisesError.py
-        testenv/testTfScriptModuleLoader_DepLoadsAll.py
-        testenv/testTfScriptModuleLoader_LoadsAll.py
-        testenv/testTfScriptModuleLoader_LoadsUnknown.py
-        testenv/testTfScriptModuleLoader_Other.py
-        testenv/testTfScriptModuleLoader_Test.py
-        testenv/testTfScriptModuleLoader_Unknown.py
-        testenv/testTfPyInvoke_callees.py
+        ${pyModuleTestFiles}
 
     DOXYGEN_FILES
         diagnosticOverview.dox
@@ -513,6 +521,7 @@ pxr_test_scripts(
     testenv/testTfPyNotice.py
     testenv/testTfPyOptional.py
     testenv/testTfPyScopeDescription.py
+    testenv/testTfPySpan.py
     testenv/testTfPyStaticTokens.py
     testenv/testTfScriptModuleLoader.py
     testenv/testTfStringUtils.py
@@ -565,6 +574,9 @@ if(WIN32)
     )
 endif()
 
+pxr_register_test(TfBigRWMutex
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTf TfBigRWMutex"
+)
 pxr_register_test(TfBits
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTf TfBits"
 )
@@ -860,6 +872,10 @@ pxr_register_test(testTf_PyContainerConversions
 pxr_register_test(testTf_PyOptional
     PYTHON
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTfPyOptional"
+)
+pxr_register_test(testTfPySpan
+    PYTHON
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testTfPySpan"
 )
 pxr_register_test(testTf_PyStaticTokens
     PYTHON

@@ -35,6 +35,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 #define HD_RENDER_PASS_SCHEMA_TOKENS \
     (renderPass) \
+    (namespacedSettings) \
     (passType) \
     (renderSource) \
 
@@ -73,6 +74,9 @@ public:
     /// @{
 
     HD_API
+    HdSampledDataSourceContainerSchema GetNamespacedSettings() const;
+
+    HD_API
     HdTokenDataSourceHandle GetPassType() const;
 
     HD_API
@@ -104,6 +108,10 @@ public:
     /// HdDataSourceLocatorSet sent with HdDataSourceObserver::PrimsDirtied.
     /// @{
 
+    /// Prim-level relative data source locator to locate namespacedSettings.
+    HD_API
+    static const HdDataSourceLocator &GetNamespacedSettingsLocator();
+
     /// Prim-level relative data source locator to locate passType.
     HD_API
     static const HdDataSourceLocator &GetPassTypeLocator();
@@ -126,6 +134,7 @@ public:
     HD_API
     static HdContainerDataSourceHandle
     BuildRetained(
+        const HdContainerDataSourceHandle &namespacedSettings,
         const HdTokenDataSourceHandle &passType,
         const HdPathDataSourceHandle &renderSource
     );
@@ -140,6 +149,9 @@ public:
     {
     public:
         HD_API
+        Builder &SetNamespacedSettings(
+            const HdContainerDataSourceHandle &namespacedSettings);
+        HD_API
         Builder &SetPassType(
             const HdTokenDataSourceHandle &passType);
         HD_API
@@ -151,6 +163,7 @@ public:
         HdContainerDataSourceHandle Build();
 
     private:
+        HdContainerDataSourceHandle _namespacedSettings;
         HdTokenDataSourceHandle _passType;
         HdPathDataSourceHandle _renderSource;
 

@@ -54,6 +54,27 @@
         ],
     ),
 
+    #--------------------------------------------------------------------------
+    # usdSkelImaging/instancedAnimationSources
+    dict(
+        SCHEMA_NAME = 'InstancedAnimationSources',
+        SCHEMA_TOKEN = 'skelInstancedAnimationSources',
+        ADD_DEFAULT_LOCATOR = True,
+        DOC = '''Corresponds to UsdSkelInstancedAnimationSourcesAPI.''',
+        MEMBERS = [
+            ('ALL_MEMBERS', '', dict(ADD_LOCATOR=True)),
+
+            # We skip sourceIndices here. Animation sources get flattened in 
+            # dataSourceAnimationSourcesAPI.
+            ('sources', T_PATHARRAY,
+             dict(DOC = '''Flattened per-instance animation sources.''')),
+
+            ('offsets', T_DURATIONARRAY,
+             dict(DOC = '''
+                Per-instance time offset for animation sources. This is of type
+                GfDuration and will be evaluated with layer offsets.''')),
+        ],
+    ),
 
     #--------------------------------------------------------------------------
     # usdSkelImaging/binding
@@ -115,7 +136,6 @@
             ('normalOffsets', T_VEC3FARRAY, {}),
         ],
     ),
-
 
     #--------------------------------------------------------------------------
     # usdSkelImaging/blendShape

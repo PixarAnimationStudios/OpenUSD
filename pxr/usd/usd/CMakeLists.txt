@@ -330,6 +330,15 @@ pxr_build_test(testUsdAttributeLimitsCpp
         testenv/testUsdAttributeLimits.cpp
 )
 
+pxr_build_test(testUsdCollectionAPICpp
+    LIBRARIES
+        sdf
+        tf
+        usd
+    CPPFILES
+        testenv/testUsdCollectionAPICpp.cpp
+)
+
 pxr_build_test(testUsdColorSpaceAPI
     LIBRARIES
         usd
@@ -428,6 +437,17 @@ pxr_build_test(testUsdThreadedAuthoring
         TBB::tbb
     CPPFILES
         testenv/testUsdThreadedAuthoring.cpp
+)
+
+pxr_build_test(testUsdValueClipsThreaded
+    LIBRARIES
+        arch
+        tf
+        work
+        sdf
+        usd
+    CPPFILES
+        testenv/testUsdValueClipsThreaded.cpp
 )
 
 pxr_build_test(testUsdTimeCodeStream
@@ -634,6 +654,11 @@ pxr_register_test(testUsdCollectionAPI
     EXPECTED_RETURN_CODE 0
 )
 
+pxr_register_test(testUsdCollectionAPICpp
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdCollectionAPICpp"
+    EXPECTED_RETURN_CODE 0
+)
+
 pxr_register_test(testUsdClasses
     PYTHON
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdClasses"
@@ -801,6 +826,10 @@ pxr_register_test(testUsdStageThreading
 )
 pxr_register_test(testUsdThreadedAuthoring
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdThreadedAuthoring"
+    EXPECTED_RETURN_CODE 0
+)
+pxr_register_test(testUsdValueClipsThreaded
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdValueClipsThreaded"
     EXPECTED_RETURN_CODE 0
 )
 pxr_register_test(testUsdTimeCodeStream

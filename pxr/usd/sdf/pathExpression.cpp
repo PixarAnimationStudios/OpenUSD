@@ -54,6 +54,8 @@ TF_REGISTRY_FUNCTION(VtValue)
         +[](SdfPathExpression const &strong, VtBackgroundType const &) {
             return strong.ComposeOver(SdfPathExpression::Nothing());
         });
+
+    VtRegisterArrayEditComposeOver<SdfPathExpression>();
 }
 
 SdfPathExpression::ExpressionReference const &
@@ -63,6 +65,205 @@ SdfPathExpression::ExpressionReference::Weaker()
         new ExpressionReference { SdfPath(), "_" };
     return *theWeaker;
 }
+
+// Builds an expression in postfix order directly into the result's storage.
+// Each finished operand occupies the tails of the storage vectors, so applying
+// an operation only appends or truncates, never moving its operands.  Nothing
+// and Everything operands are tracked as flags instead of being stored, since
+// every operation folds them away: they can only be a whole result.
+class Sdf_PathExpressionBuilder
+{
+    using Expr = SdfPathExpression;
+    using Op = Expr::Op;
+
+public:
+    void PushNothing() {
+        _stack.push_back(_Mark(_Nothing));
+    }
+
+    void PushAtom(Expr::ExpressionReference &&ref) {
+        _stack.push_back(_Mark(_Stored));
+        _expr._ops.push_back(Expr::ExpressionRef);
+        _expr._refs.push_back(std::move(ref));
+    }
+
+    void PushAtom(Expr::PathPattern &&pattern) {
+        if (pattern == SdfPathPattern::Everything()) {
+            _stack.push_back(_Mark(_Everything));
+            return;
+        }
+        _stack.push_back(_Mark(_Stored));
+        _expr._ops.push_back(Expr::Pattern);
+        _expr._patterns.push_back(std::move(pattern));
+    }
+
+    template <class ExprArg>
+    void Push(ExprArg &&expr) {
+        // An empty expression with a parse error is treated as Nothing.
+        if (expr.IsEmpty()) {
+            PushNothing();
+            return;
+        }
+        if (expr == Expr::Everything()) {
+            _stack.push_back(_Mark(_Everything));
+            return;
+        }
+        _stack.push_back(_Mark(_Stored));
+        if (_expr._ops.empty() && _expr._refs.empty() &&
+            _expr._patterns.empty()) {
+            // Adopt the storage, which keeps its capacity.
+            _expr = std::forward<ExprArg>(expr);
+            return;
+        }
+        _Append(_expr._ops, std::forward<ExprArg>(expr)._ops);
+        _Append(_expr._refs, std::forward<ExprArg>(expr)._refs);
+        _Append(_expr._patterns, std::forward<ExprArg>(expr)._patterns);
+    }
+
+    // Replace the top operand with its complement.
+    void Complement() {
+        _Complement(_stack.back());
+    }
+
+    // Replace the top two operands with the result of the binary \p op.
+    void Apply(Op op) {
+        // Flagged operands store nothing, so when either operand is flagged,
+        // the other's storage is last in the vectors even after popping
+        // 'right', as _Complement and _Truncate require.
+        _Operand right = _stack.back();
+        _stack.pop_back();
+        _Operand &left = _stack.back();
+
+        // With a Nothing or Everything operand, transform A - B into A & ~B.
+        // This makes all cases commutative.
+        if (op == Expr::Difference &&
+            (left.kind != _Stored || right.kind != _Stored)) {
+            op = Expr::Intersection;
+            _Complement(right);
+        }
+        const bool isect = op == Expr::Intersection;
+
+        // A flagged operand's storage is empty, so when the result is the
+        // other operand, its storage is already in place.
+        if (left.kind == _Nothing) {
+            if (isect) {
+                _Truncate(right);
+            }
+            else {
+                left = right;
+            }
+        }
+        else if (right.kind == _Nothing) {
+            if (isect) {
+                _Truncate(left);
+                left.kind = _Nothing;
+            }
+        }
+        else if (left.kind == _Everything) {
+            if (isect) {
+                left = right;
+            }
+            else {
+                _Truncate(right);
+            }
+        }
+        else if (right.kind == _Everything) {
+            if (!isect) {
+                _Truncate(left);
+                left.kind = _Everything;
+            }
+        }
+        else {
+            _expr._ops.push_back(op);
+        }
+    }
+
+    // Apply operations as directed by SdfPathExpression::Walk()'s logic
+    // callback.
+    void WalkLogic(Op op, int argIndex) {
+        if (op == Expr::Complement) {
+            if (argIndex == 1) {
+                Complement();
+            }
+        }
+        else if (argIndex == 2) {
+            Apply(op);
+        }
+    }
+
+    // Return the single remaining operand and reset this builder.
+    Expr Finish() {
+        TF_DEV_AXIOM(_stack.size() <= 1);
+        const _Kind kind = _stack.empty() ? _Nothing : _stack.back().kind;
+        _stack.clear();
+        Expr ret = std::move(_expr);
+        _expr = Expr {};
+        if (kind == _Nothing) {
+            return {};
+        }
+        if (kind == _Everything) {
+            return Expr::Everything();
+        }
+        return ret;
+    }
+
+private:
+    enum _Kind { _Nothing, _Everything, _Stored };
+
+    // An operand's kind and where its storage begins.  A stored operand's
+    // storage extends to the ends of the vectors until another operand is
+    // pushed.
+    struct _Operand {
+        size_t ops, refs, patterns;
+        _Kind kind;
+    };
+
+    _Operand _Mark(_Kind kind) const {
+        return { _expr._ops.size(), _expr._refs.size(),
+                 _expr._patterns.size(), kind };
+    }
+
+    // Discard the storage of \p operand, whose storage must be last in the
+    // vectors.
+    void _Truncate(_Operand const &operand) {
+        _expr._ops.resize(operand.ops);
+        _expr._refs.erase(_expr._refs.begin() + operand.refs,
+                          _expr._refs.end());
+        _expr._patterns.erase(_expr._patterns.begin() + operand.patterns,
+                              _expr._patterns.end());
+    }
+
+    // Complement \p operand, whose storage must be last in the vectors.
+    void _Complement(_Operand &operand) {
+        if (operand.kind == _Nothing) {
+            operand.kind = _Everything;
+        }
+        else if (operand.kind == _Everything) {
+            operand.kind = _Nothing;
+        }
+        // Complement of complement cancels.
+        else if (_expr._ops.back() == Expr::Complement) {
+            _expr._ops.pop_back();
+        }
+        else {
+            _expr._ops.push_back(Expr::Complement);
+        }
+    }
+
+    template <class T>
+    static void _Append(std::vector<T> &dst, std::vector<T> const &src) {
+        dst.insert(dst.end(), src.begin(), src.end());
+    }
+
+    template <class T>
+    static void _Append(std::vector<T> &dst, std::vector<T> &&src) {
+        dst.insert(dst.end(), make_move_iterator(src.begin()),
+                   make_move_iterator(src.end()));
+    }
+
+    Expr _expr;
+    std::vector<_Operand> _stack;
+};
 
 static bool
 ParsePathExpression(std::string const &inputStr,
@@ -85,7 +286,8 @@ SdfPathExpression::SdfPathExpression(std::string const &inputStr,
 SdfPathExpression const &
 SdfPathExpression::Everything()
 {
-    static SdfPathExpression const *theEverything = new SdfPathExpression("//");
+    static SdfPathExpression const *theEverything =
+        new SdfPathExpression(MakeAtom(SdfPathPattern::Everything()));
     return *theEverything;
 }
 
@@ -116,80 +318,21 @@ SdfPathExpression::WeakerRef()
 SdfPathExpression
 SdfPathExpression::MakeComplement(SdfPathExpression &&right)
 {
-    SdfPathExpression ret;
-
-    // If right is either Everything or Nothing, its complement is just the
-    // other.
-    if (right == Everything()) {
-        ret = Nothing();
-    }
-    else if (right == Nothing()) {
-        ret = Everything();
-    }
-    else {
-        // Move over the state, then push back 'Complement'.
-        ret._ops = std::move(right._ops);
-        ret._refs = std::move(right._refs);
-        ret._patterns = std::move(right._patterns);
-        // Complement of complement cancels.
-        if (ret._ops.back() == Complement) {
-            ret._ops.pop_back();
-        }
-        else {
-            ret._ops.push_back(Complement);
-        }
-    }
-    return ret;
+    Sdf_PathExpressionBuilder builder;
+    builder.Push(std::move(right));
+    builder.Complement();
+    return builder.Finish();
 }
 
 SdfPathExpression
 SdfPathExpression::MakeOp(
-    Op op, SdfPathExpression &&left, SdfPathExpression &&right)
+    Op op, SdfPathExpression left, SdfPathExpression right)
 {
-    SdfPathExpression ret;
-
-    // If we have a Nothing or an Everything operand, then transform A - B into
-    // A & ~B.  This makes all cases commutative, simplifying the code.
-    if (op == Difference && (left == Nothing() || right == Nothing() ||
-                             left == Everything() || right == Everything())) {
-        op = Intersection;
-        right = MakeComplement(std::move(right));
-    }
-
-    // Handle nothing and everything.
-    if (left == Nothing()) {
-        ret = (op == Intersection) ? Nothing() : std::move(right);
-    }
-    else if (right == Nothing()) {
-        ret = (op == Intersection) ? Nothing() : std::move(left);
-    }
-    else if (left == Everything()) {
-        ret = (op == Intersection) ? std::move(right) : Everything();
-    }
-    else if (right == Everything()) {
-        ret = (op == Intersection) ? std::move(left) : Everything();
-    }
-    else {
-        // Move the right ops, ensure we have enough space, then insert left.
-        // Finally push back this new op.
-        ret._ops = std::move(right._ops);
-        ret._ops.reserve(ret._ops.size() + left._ops.size() + 1);
-        ret._ops.insert(
-            ret._ops.end(), left._ops.begin(), left._ops.end());
-        ret._ops.push_back(op);
-        
-        // Move the left patterns & refs, then move-insert the same of the
-        // right.
-        ret._refs = std::move(left._refs);
-        ret._refs.insert(ret._refs.end(),
-                         make_move_iterator(right._refs.begin()),
-                         make_move_iterator(right._refs.end()));
-        ret._patterns = std::move(left._patterns);
-        ret._patterns.insert(ret._patterns.end(),
-                             make_move_iterator(right._patterns.begin()),
-                             make_move_iterator(right._patterns.end()));
-    }
-    return ret;
+    Sdf_PathExpressionBuilder builder;
+    builder.Push(std::move(left));
+    builder.Push(std::move(right));
+    builder.Apply(op);
+    return builder.Finish();
 }
 
 SdfPathExpression
@@ -223,9 +366,24 @@ SdfPathExpression::WalkWithOpStack(
         return;
     }
 
-    // Operations are stored in reverse order.
-    using OpIter = std::vector<Op>::const_reverse_iterator;
-    OpIter curOp = _ops.rbegin();
+    // Operations are stored in postfix order.  A binary operation's right
+    // operand ends just before it, and its left operand ends just before the
+    // right operand begins, so record where each subexpression begins.
+    std::vector<size_t> begins(_ops.size());
+    for (size_t i = 0; i != _ops.size(); ++i) {
+        switch (_ops[i]) {
+        case ExpressionRef:
+        case Pattern:
+            begins[i] = i;
+            break;
+        case Complement:
+            begins[i] = begins[i-1];
+            break;
+        default:
+            begins[i] = begins[begins[i-1]-1];
+            break;
+        }
+    }
 
     // Calls are stored in forward order.
     using RefIter = std::vector<ExpressionReference>::const_iterator;
@@ -235,12 +393,16 @@ SdfPathExpression::WalkWithOpStack(
     using PatternIter = std::vector<PathPattern>::const_iterator;
     PatternIter curPattern = _patterns.begin();
 
-    // A stack of iterators and indexes tracks where we are in the expression.
-    // The indexes delimit the operands while processing an operation:
+    // A stack of operations and indexes tracks where we are in the
+    // expression.  The indexes delimit the operands while processing an
+    // operation:
     //
     // index ----->      0     1      2
     // operation -> Union(<lhs>, <rhs>)
-    std::vector<std::pair<Op, int>> stack {1, {*curOp, 0}};
+    //
+    // A parallel stack holds each operation's position in _ops.
+    std::vector<std::pair<Op, int>> stack {1, {_ops.back(), 0}};
+    std::vector<size_t> positions {1, _ops.size() - 1};
 
     while (!stack.empty()) {
         Op stackOp = stack.back().first;
@@ -261,12 +423,22 @@ SdfPathExpression::WalkWithOpStack(
         }
 
         // If we've reached the end of an operation, pop it from the stack,
-        // otherwise push the next operation on.
+        // otherwise push the next operand on.
         if (operandIndex == operandIndexEnd) {
             stack.pop_back();
+            positions.pop_back();
         }
         else {
-            stack.emplace_back(*(++curOp), 0);
+            // operandIndex was incremented above, so 1 means the left operand
+            // is next and 2 means the right.  The right operand ends just
+            // before this operation, and the left ends just before the right
+            // begins.
+            const size_t pos = positions.back();
+            const size_t operandPos =
+                (stackOp != Complement && operandIndex == 1)
+                ? begins[pos-1] - 1 : pos - 1;
+            stack.emplace_back(_ops[operandPos], 0);
+            positions.push_back(operandPos);
         }
     }
 }
@@ -284,38 +456,40 @@ SdfPathExpression::Walk(
 }
 
 SdfPathExpression
+SdfPathExpression::TransformAtoms(
+    TfFunctionRef<SdfPathExpression (ExpressionReference const &)> ref,
+    TfFunctionRef<SdfPathExpression (PathPattern const &)> pattern) const
+{
+    Sdf_PathExpressionBuilder builder;
+
+    auto logic = [&builder](Op op, int argIndex) {
+        builder.WalkLogic(op, argIndex);
+    };
+    auto transformRef = [&builder, &ref](ExpressionReference const &r) {
+        builder.Push(ref(r));
+    };
+    auto transformPattern = [&builder, &pattern](PathPattern const &p) {
+        builder.Push(pattern(p));
+    };
+    Walk(logic, transformRef, transformPattern);
+
+    return builder.Finish();
+}
+
+SdfPathExpression
 SdfPathExpression::ReplacePrefix(SdfPath const &oldPrefix,
                                  SdfPath const &newPrefix) &&
 {    
     if (IsEmpty()) {
         return {};
     }
-        
-    std::vector<SdfPathExpression> stack;
-    
-    // Make no changes to logical operators.
-    auto logic = [&stack](Op op, int argIndex) {
-        if (op == Complement) {
-            if (argIndex == 1) {
-                stack.back() = MakeComplement(std::move(stack.back()));
-            }
-        }
-        else {
-            if (argIndex == 2) {
-                SdfPathExpression arg2 = std::move(stack.back());
-                stack.pop_back();
-                stack.back() = MakeOp(
-                    op, std::move(stack.back()), std::move(arg2));
-            }
-        }
-    };
 
-    auto replaceRefPrefix = [&stack, &oldPrefix, &newPrefix](ExpressionReference const &ref) {
+    auto replaceRefPrefix = [&oldPrefix, &newPrefix](
+        ExpressionReference const &ref) {
         // If the expression reference path doesn't have oldPrefix, keep it 
         // unchanged.
         if (!ref.path.HasPrefix(oldPrefix)) {
-            stack.push_back(MakeAtom(ref));
-            return;
+            return MakeAtom(ref);
         }
         ExpressionReference newRef (ref);
         newRef.path = newRef.path.ReplacePrefix(oldPrefix, newPrefix);
@@ -323,17 +497,16 @@ SdfPathExpression::ReplacePrefix(SdfPath const &oldPrefix,
         // If replacing the prefix returns an empty path, we set the current
         // expression reference to empty. Otherwise, we save the updated path.
         if (newRef.path.IsEmpty() && !ref.path.IsEmpty()) {
-            stack.push_back(SdfPathExpression::Nothing());
-        } else {
-            stack.push_back(MakeAtom(newRef));
+            return Nothing();
         }
+        return MakeAtom(std::move(newRef));
     };
     
-    auto replacePatternPrefix = [&stack, &oldPrefix, &newPrefix](PathPattern const &pattern) {
+    auto replacePatternPrefix = [&oldPrefix, &newPrefix](
+        PathPattern const &pattern) {
         // If the pattern doesn't have oldPrefix, keep it unchanged.
         if (!pattern.GetPrefix().HasPrefix(oldPrefix)) {
-            stack.push_back(MakeAtom(pattern));
-            return;
+            return MakeAtom(pattern);
         }
 
         SdfPath newPatternPrefix = 
@@ -342,20 +515,14 @@ SdfPathExpression::ReplacePrefix(SdfPath const &oldPrefix,
         // If replacing the prefix returns an empty path, we set the current
         // pattern to empty. Otherwise, we save the updated pattern.
         if (newPatternPrefix.IsEmpty() && !pattern.GetPrefix().IsEmpty()) {
-            stack.push_back(SdfPathExpression::Nothing());
-        } else {
-            PathPattern newPattern(pattern);
-            newPattern.SetPrefix(newPatternPrefix);
-            stack.push_back(MakeAtom(newPattern));
+            return Nothing();
         }
+        PathPattern newPattern(pattern);
+        newPattern.SetPrefix(newPatternPrefix);
+        return MakeAtom(std::move(newPattern));
     };
 
-    // Walk, replacing prefixes.
-    Walk(logic, replaceRefPrefix, replacePatternPrefix);
-
-    TF_DEV_AXIOM(stack.size() == 1);
-
-    return std::move(stack.back());
+    return TransformAtoms(replaceRefPrefix, replacePatternPrefix);
 }
 
 bool
@@ -406,39 +573,10 @@ SdfPathExpression::ResolveReferences(
     if (IsEmpty()) {
         return {};
     }
-    
-    std::vector<SdfPathExpression> stack;
-    
-    auto logic = [&stack](Op op, int argIndex) {
-        if (op == Complement) {
-            if (argIndex == 1) {
-                stack.back() = MakeComplement(std::move(stack.back()));
-            }
-        }
-        else {
-            if (argIndex == 2) {
-                SdfPathExpression arg2 = std::move(stack.back());
-                stack.pop_back();
-                stack.back() = MakeOp(
-                    op, std::move(stack.back()), std::move(arg2));
-            }
-        }
+    auto patternIdent = [](PathPattern const &pattern) {
+        return MakeAtom(pattern);
     };
-
-    auto resolveRef = [&stack, &resolve](ExpressionReference const &ref) {
-        stack.push_back(resolve(ref));
-    };
-    
-    auto patternIdent = [&stack](PathPattern const &pattern) {
-        stack.push_back(MakeAtom(pattern));
-    };
-
-    // Walk, resolving references.
-    Walk(logic, resolveRef, patternIdent);
-
-    TF_DEV_AXIOM(stack.size() == 1);
-
-    return std::move(stack.back());
+    return TransformAtoms(resolve, patternIdent);
 }
 
 SdfPathExpression
@@ -530,95 +668,64 @@ struct Sdf_PathExprBuilder
 {
     Sdf_PathExprBuilder() { OpenGroup(); }
     
-    void PushOp(SdfPathExpression::Op op) { _stacks.back().PushOp(op); }
+    void PushOp(SdfPathExpression::Op op) {
+        // Reduce while prior ops in this group have higher precedence.
+        std::vector<SdfPathExpression::Op> &opStack = _opStacks.back();
+        while (!opStack.empty() && opStack.back() <= op) {
+            _Reduce();
+        }
+        opStack.push_back(op);
+    }
 
     void PushExpressionRef(SdfPath &&path, std::string &&name) {
-        _stacks.back().PushExpressionRef(std::move(path), std::move(name));
+        _builder.PushAtom({ std::move(path), std::move(name) });
     }
 
     void PushPattern(SdfPathPattern &&pattern) {
-        _stacks.back().PushPattern(std::move(pattern));
+        _builder.PushAtom(std::move(pattern));
     }
 
-    void OpenGroup() { _stacks.emplace_back(); }
+    // A group's operands are the builder's top operands, so a group only needs
+    // its own operator stack.
+    void OpenGroup() { _opStacks.emplace_back(); }
 
     void CloseGroup() {
-        SdfPathExpression innerExpr = _stacks.back().Finish();
-        _stacks.pop_back();
-        _stacks.back().PushExpr(std::move(innerExpr));
+        _ReduceGroup();
+        _opStacks.pop_back();
     }
 
+    // The number of open groups, maintained by the grammar's group rules;
+    // see SdfPredicateExpressionParser::AddGroupDepth.
+    size_t groupDepth = 0;
+
     SdfPathExpression Finish() {
-        SdfPathExpression result = _stacks.back().Finish();
-        _stacks.clear();
-        return result;
+        _ReduceGroup();
+        _opStacks.clear();
+        return _builder.Finish();
     }
 
 private:
-    struct _Stack {
-
-        void PushOp(SdfPathExpression::Op op) {
-            // Reduce while prior ops have higher precendence.
-            while (!opStack.empty() && opStack.back() <= op) {
-                _Reduce();
-            }
-            opStack.push_back(op);
+    void _Reduce() {
+        SdfPathExpression::Op op = _opStacks.back().back();
+        _opStacks.back().pop_back();
+        if (op == SdfPathExpression::Complement) {
+            // Complement is the only unary op.
+            _builder.Complement();
         }
-
-        void PushExpressionRef(SdfPath &&path, std::string &&name) {
-            exprStack.push_back(
-                SdfPathExpression::MakeAtom(
-                    { std::move(path), std::move(name) }));
-                    
+        else {
+            // All other ops are all binary.
+            _builder.Apply(op);
         }
+    }
 
-        void PushPattern(SdfPathPattern &&pattern) {
-            exprStack.push_back(
-                SdfPathExpression::MakeAtom(std::move(pattern)));
+    void _ReduceGroup() {
+        while (!_opStacks.back().empty()) {
+            _Reduce();
         }
+    }
 
-        void PushExpr(SdfPathExpression &&expr) {
-            exprStack.push_back(std::move(expr));
-        }
-
-        SdfPathExpression Finish() {
-            while (!opStack.empty()) {
-                _Reduce();
-            }
-            SdfPathExpression ret = std::move(exprStack.back());
-            exprStack.clear();
-            return ret;
-        }
-
-    private:
-        void _Reduce() {
-            SdfPathExpression::Op op = opStack.back();
-            opStack.pop_back();
-            SdfPathExpression right = std::move(exprStack.back());
-            exprStack.pop_back();
-
-            if (op == SdfPathExpression::Complement) {
-                // Complement is the only unary op.
-                exprStack.push_back(
-                    SdfPathExpression::MakeComplement(std::move(right)));
-            }
-            else {
-                // All other ops are all binary.
-                SdfPathExpression left = std::move(exprStack.back());
-                exprStack.pop_back();
-                exprStack.push_back(
-                    SdfPathExpression::MakeOp(
-                        op, std::move(left), std::move(right))
-                    );
-            }
-        }                
-        
-        // Working space.
-        std::vector<SdfPathExpression::Op> opStack;
-        std::vector<SdfPathExpression> exprStack;
-    };
-
-    std::vector<_Stack> _stacks;
+    Sdf_PathExpressionBuilder _builder;
+    std::vector<std::vector<SdfPathExpression::Op>> _opStacks;
 };
 
 ////////////////////////////////////////////////////////////////////////
@@ -670,29 +777,40 @@ struct ExpressionReference :
 ////////////////////////////////////////////////////////////////////////
 // Path exprs.
 
-struct PathExpr;
-
-struct PathExprOpenGroup  : one<'('> {};
-struct PathExprCloseGroup : one<')'> {};
-
-// Named wrapper so a '(' that commits to a group gets a targeted error message.
-struct GroupedPathExpr : OptSpaced<PathExpr> {};
-
-struct PathExprAtom
-    : sor<
-    ExpressionReference,
-    SdfPathPatternParser::PathPattern,
-    if_must<PathExprOpenGroup, GroupedPathExpr, PathExprCloseGroup>
-    >
-{};
-
 struct PathSetComplement    : one<'~'> {};
 struct PathSetImpliedUnion  : plus<blank> {};
 struct PathSetUnion         : one<'+'> {};
 struct PathSetIntersection  : one<'&'> {};
 struct PathSetDifference    : one<'-'> {};
 
-struct PathFactor : seq<opt<OptSpaced<PathSetComplement>>, PathExprAtom> {};
+struct PathExprAtom
+    : sor<ExpressionReference, SdfPathPatternParser::PathPattern> {};
+
+struct PathExprComplement : OptSpaced<PathSetComplement> {};
+
+// Groups are flat tokens around atoms; see AddGroupDepth in
+// predicateExpressionParser.h.
+struct PathExprOpenGroup
+    : SdfPredicateExpressionParser::GroupOpen<Sdf_PathExprBuilder> {};
+struct PathExprCloseGroup
+    : SdfPredicateExpressionParser::GroupClose<Sdf_PathExprBuilder> {};
+
+// An optionally complemented '('.  The lookahead keeps a '~' that precedes an
+// atom from being consumed here, since its action would run twice.
+struct PathExprGroupStart : seq<
+    at<opt<PathExprComplement>, one<'('>>,
+    opt<PathExprComplement>,
+    PathExprOpenGroup> {};
+
+// Named so a group's first atom gets a targeted error message.  Further
+// complemented groups may precede it.
+struct GroupedPathExpr : seq<
+    star<PathExprGroupStart>, opt<PathExprComplement>, PathExprAtom> {};
+
+struct PathFactor : seq<
+    opt<PathExprComplement>,
+    if_then_else<PathExprOpenGroup, must<GroupedPathExpr>, PathExprAtom>,
+    star<PathExprCloseGroup>> {};
 
 // Explicit binary operators: once consumed, a PathFactor is required.
 // opt<> around the whole expression keeps implicit union as a fallback.
@@ -704,13 +822,23 @@ struct ExplicitPathOperator : sor<
 struct PathExprStep : if_must<ExplicitPathOperator, PathFactor> {};
 
 // Implied union (whitespace-separated): lookahead required because trailing
-// whitespace must not commit to a following factor.
+// whitespace must not commit to a following factor.  A factor that begins
+// with '(' or an atom either matches or raises an error, so the lookahead
+// checks only that, which keeps it from spanning group tokens.
 struct ImpliedUnionStep : seq<
-    at<seq<PathSetImpliedUnion, PathFactor>>,
+    at<PathSetImpliedUnion, opt<PathExprComplement>,
+       sor<one<'('>, PathExprAtom>>,
     PathSetImpliedUnion,
     PathFactor> {};
 
-struct PathExpr : seq<PathFactor, star<sor<PathExprStep, ImpliedUnionStep>>> {};
+// Named for the error message when a group is not closed.
+struct PathExprMissingCloseGroup : one<')'> {};
+
+struct PathExpr : seq<
+    PathFactor,
+    star<sor<PathExprStep, ImpliedUnionStep>>,
+    SdfPredicateExpressionParser::GroupsClosed<
+        Sdf_PathExprBuilder, PathExprMissingCloseGroup>> {};
 
 // Named wrapper so the Errors class can provide a top-level message when
 // the entire expression fails to match.
@@ -743,7 +871,8 @@ PARSE_ERROR(TopLevelPathExpr,        "expected path expression");
 PARSE_ERROR(PathExprEnd,             "expected end of path expression");
 PARSE_ERROR(PathFactor,              "expected path expression after operator");
 PARSE_ERROR(GroupedPathExpr,         "expected path expression after '('");
-PARSE_ERROR(PathExprCloseGroup,      "expected ')' to close expression group");
+PARSE_ERROR(PathExprMissingCloseGroup,
+            "expected ')' to close expression group");
 PARSE_ERROR(ExpressionRefIdent,      "expected identifier");
 PARSE_ERROR(ExpressionRefPathAndName,"expected expression reference path "
                                      "after '/'");

@@ -130,6 +130,9 @@ public:
     HGIGL_API
     TfToken const& GetAPIName() const override;
 
+    HGI_API
+    std::string GetDebugToolName() const override;
+
     HGIGL_API
     HgiGLCapabilities const* GetCapabilities() const override;
 

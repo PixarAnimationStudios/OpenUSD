@@ -57,6 +57,7 @@ HgiGLCapabilities::_LoadCapabilities()
     _maxUniformBlockSize              = _DefaultMaxUniformBlockSize;
     _maxShaderStorageBlockSize        = _DefaultMaxShaderStorageBlockSize;
     _uniformBufferOffsetAlignment     = 0;
+    _shaderStorageBufferOffsetAlignment = 0;
     _maxClipDistances                 = _DefaultMaxClipDistances;
     bool multiDrawIndirectEnabled     = false;
     bool bindlessTextureEnabled       = false;
@@ -127,6 +128,12 @@ HgiGLCapabilities::_LoadCapabilities()
         glGetIntegerv(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,
                       &maxShaderStorageBlockSize);
         _maxShaderStorageBlockSize = maxShaderStorageBlockSize;
+
+        GLint shaderStorageBufferOffsetAlignment = 0;
+        glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT,
+                      &shaderStorageBufferOffsetAlignment);
+        _shaderStorageBufferOffsetAlignment =
+            shaderStorageBufferOffsetAlignment;
     }
     if (_glVersion >= 450) {
         multiDrawIndirectEnabled = true;
@@ -226,6 +233,8 @@ HgiGLCapabilities::_LoadCapabilities()
             <<    _maxShaderStorageBlockSize << "\n"
             << "  GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT = "
             <<    _uniformBufferOffsetAlignment << "\n"
+            << "  GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT = "
+            <<    _shaderStorageBufferOffsetAlignment << "\n"
 
             // order alphabetically
             << "  ARB_bindless_texture               = "

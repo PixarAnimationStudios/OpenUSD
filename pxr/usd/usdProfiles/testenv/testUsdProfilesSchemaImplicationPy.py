@@ -31,7 +31,7 @@ class TestSeededCapabilityGraph(unittest.TestCase):
 
 
 class TestDirectRegistryQuery(unittest.TestCase):
-    """Verify GetSchemaImpliedCapabilities for known annotated schemas.
+    """Verify GetTypeImpliedCapabilities for known annotated schemas.
 
     The registry returns just the set of implied capability names; strengths
     are recorded by the consumer on its ClaimsAPI, not on the implication.
@@ -40,32 +40,32 @@ class TestDirectRegistryQuery(unittest.TestCase):
     def test_ColorSpaceAPIImpliesColorspace(self):
         t = Usd.SchemaRegistry.GetTypeFromName("ColorSpaceAPI")
         self.assertFalse(t.isUnknown)
-        caps = PR.GetSchemaImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertIn("usd.core.colorspace", caps)
 
     def test_ColorSpaceDefinitionAPIImpliesColorspace(self):
         t = Usd.SchemaRegistry.GetTypeFromName("ColorSpaceDefinitionAPI")
         self.assertFalse(t.isUnknown)
-        caps = PR.GetSchemaImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertIn("usd.core.colorspace", caps)
 
     def test_UnknownTypeReturnsEmpty(self):
         t = Tf.Type.Unknown
-        caps = PR.GetSchemaImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertEqual(caps, set())
 
     def test_UnannotatedSchemaReturnsEmpty(self):
         # ClipsAPI has no impliesCapabilities annotation.
         t = Usd.SchemaRegistry.GetTypeFromName("ClipsAPI")
         self.assertFalse(t.isUnknown)
-        caps = PR.GetSchemaImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertNotIn("usd.core.colorspace", caps)
 
     def test_ResultIsCached(self):
         # Calling twice returns identical results (exercises cache path).
         t = Usd.SchemaRegistry.GetTypeFromName("ColorSpaceAPI")
-        caps1 = PR.GetSchemaImpliedCapabilities(t)
-        caps2 = PR.GetSchemaImpliedCapabilities(t)
+        caps1 = PR.GetTypeImpliedCapabilities(t)
+        caps2 = PR.GetTypeImpliedCapabilities(t)
         self.assertEqual(caps1, caps2)
 
 
@@ -108,7 +108,8 @@ class TestDefaultStrengthIsHard(unittest.TestCase):
 
 class TestAuthoredStrengthsAreRespected(unittest.TestCase):
     """User-authored strengths survive aggregation. Implied capabilities the
-    user has not declared a strength for default to 'hard'."""
+    user has not declared a strength for default to 'hard'. A class lowers an
+    implication only on the prim that implies it."""
 
     def test_UserDeclaresEnhancement(self):
         # User says: for this application, colorspace is just an enhancement.
@@ -117,8 +118,8 @@ class TestAuthoredStrengthsAreRespected(unittest.TestCase):
         leaf = stage.DefinePrim("/Root/Leaf")
         Usd.ColorSpaceAPI.Apply(leaf)
 
+        CA.Apply(leaf).SetCapabilityUsage("usd.core.colorspace", "enhancement")
         claims = CA.Apply(root)
-        claims.SetCapabilityUsage("usd.core.colorspace", "enhancement")
 
         merged = claims.PopulateCapabilityUsages()
         self.assertEqual(merged.get("usd.core.colorspace"), "enhancement")
@@ -129,8 +130,8 @@ class TestAuthoredStrengthsAreRespected(unittest.TestCase):
         leaf = stage.DefinePrim("/Root/Leaf")
         Usd.ColorSpaceAPI.Apply(leaf)
 
+        CA.Apply(leaf).SetCapabilityUsage("usd.core.colorspace", "soft")
         claims = CA.Apply(root)
-        claims.SetCapabilityUsage("usd.core.colorspace", "soft")
 
         merged = claims.PopulateCapabilityUsages()
         self.assertEqual(merged.get("usd.core.colorspace"), "soft")
@@ -210,6 +211,38 @@ class TestEndToEndAggregator(unittest.TestCase):
         merged = claims.PopulateCapabilityUsages()
         self.assertEqual(merged.get("usd.core.colorspace"), "soft")
         self.assertEqual(claims.GetCapabilityUsages(), merged)
+
+
+class TestPopulateOrderIndependence(unittest.TestCase):
+    """The strongest class any prim contributes wins, and an unclaimed
+    implication contributes hard, so populate order doesn't matter."""
+
+    CAP = "usd.core.colorspace"
+
+    def _build(self):
+        stage = Usd.Stage.CreateInMemory()
+        asset = stage.DefinePrim("/Asset")
+        body = stage.DefinePrim("/Asset/Body")
+        Usd.ColorSpaceAPI.Apply(body)
+        CA.Apply(asset).SetCapabilityUsage(self.CAP, "soft")
+        return stage, asset, body
+
+    def test_AncestorSoftDoesNotLowerImplication(self):
+        stage, asset, _ = self._build()
+        self.assertEqual(CA(asset).PopulateCapabilityUsages()[self.CAP],
+                         "hard")
+
+    def test_DescendantPopulatedFirst(self):
+        stage, asset, body = self._build()
+        CA.Apply(body).PopulateCapabilityUsages()
+        self.assertEqual(CA(asset).PopulateCapabilityUsages()[self.CAP],
+                         "hard")
+
+    def test_ClaimOnImplyingPrimLowersClass(self):
+        stage, asset, body = self._build()
+        CA.Apply(body).SetCapabilityUsage(self.CAP, "soft")
+        self.assertEqual(CA(asset).PopulateCapabilityUsages()[self.CAP],
+                         "soft")
 
 
 if __name__ == '__main__':

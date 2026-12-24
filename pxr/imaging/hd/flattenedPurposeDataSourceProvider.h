@@ -13,6 +13,13 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \class HdFlattenedPurposeDataSourceProvider
+/// \ingroup group_hd_Flattening
+///
+/// Flattens the `purpose` data source.
+///
+/// \see HdPurposeSchema
+///
 class HdFlattenedPurposeDataSourceProvider :
     public HdFlattenedDataSourceProvider
 {

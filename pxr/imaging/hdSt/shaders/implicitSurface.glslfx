@@ -17,10 +17,13 @@
 #import $TOOLS/hdSt/shaders/terminals.glslfx
 #import $TOOLS/hdSt/shaders/edgeId.glslfx
 #import $TOOLS/hdSt/shaders/pointId.glslfx
+#import $TOOLS/hdSt/shaders/pointDisk.glslfx
 
 #import $TOOLS/hdSt/shaders/capsule.glslfx
 #import $TOOLS/hdSt/shaders/conicalFrustum.glslfx
 #import $TOOLS/hdSt/shaders/sphere.glslfx
+
+#import $TOOLS/hdSt/shaders/implicitSurfaceWire.glslfx
 
 
 --- --------------------------------------------------------------------------
@@ -47,9 +50,21 @@
 ---   -- glsl ImplicitSurface.Fragment.<Shape>
 ---   // Sorted hits in shape space, nearest first.
 ---   // Set t = INF for invalid hits.
----   SortedHits ComputeHitsShape(const Shape shape, const Ray rayShape);
+---   SortedHits ComputeHitsShape(const Shape shape,
+---                               const Rays raysShape,
+---                               const bool isCoverageEnabled);
 ---   // Unnormalized outward normal in shape space at the given point.
 ---   vec3 ComputeNormalShape(const Shape shape, const Point pointShape);
+---
+---   -- glsl ImplicitSurface.Wire.<Shape>
+---   // Pixel distance to the nearest wireframe edge.
+---   // Used by GetMinEdgeDistance in implicitSurfaceWire.glslfx.
+---   float ComputeWireDist(const Shape shape,
+---                         const Point pointShape,
+---                         const MAT4 shapeToEye,
+---                         const MAT4 shapeToPixelClip,
+---                         const mat3 NshapeToNeye,
+---                         const vec3 rayDirEye);
 --- --------------------------------------------------------------------------
 
 --- --------------------------------------------------------------------------
@@ -59,6 +74,21 @@
 const float EPS = 1e-5;
 // Sentinel for invalid hits.
 const float INF = 1e+37;
+// Iteration count for the Newton-Raphson algorithm.
+const int NR_ITER_COUNT = 2;
+// Finite-difference step in pixels for coverage calculations.
+const float COVERAGE_STEP_PX = 0.5;
+// The indices of the center, X offset and Y offset samples. They are the
+// pre-defined sample locations in the pixel: the center, and the points offset
+// by COVERAGE_STEP_PX in X and Y, respectively.
+const int CENTER_IDX = 0;
+const int XOFFSET_IDX = 1;
+const int YOFFSET_IDX = 2;
+// The number of pre-defined sample locations in the pixel.
+#define NUM_PIXEL_SAMPLES (3)
+// The number of samples of a value inside its covered region held inside
+// CoveredRegionSamples.
+#define NUM_COVERED_REGION_SAMPLES (3)
 
 --- --------------------------------------------------------------------------
 -- layout ImplicitSurface.Vertex
@@ -100,12 +130,119 @@ struct Hit
 {
     float t;
     uint segment;
+    // Fraction of the pixel covered by the hit.
+    float coverage;
 };
 
 struct SortedHits
 {
     // Set t = INF for invalid hits.
     Hit hits[MAX_HITS];
+};
+
+const uint RING_AXIS_X = 0u;
+const uint RING_AXIS_Y = 1u;
+const uint RING_AXIS_Z = 2u;
+
+struct Ring
+{
+    vec3 center;
+    float radius;
+    uint axis;
+};
+
+struct LineSeg3D
+{
+    vec3 endPoint1;
+    vec3 endPoint2;
+};
+
+struct LineSeg2D
+{
+    vec2 endPoint1;
+    vec2 endPoint2;
+};
+
+// Rays sampled at 3 pre-defined points in the pixel: the center and the points
+// offset by COVERAGE_STEP_PX in X and Y, respectively.
+// We compute the finite differences analytically instead of using screen-space
+// partial derivatives because of their non-deterministic nature and
+// inconsistency between different backends.
+struct Rays
+{
+    Ray samples[NUM_PIXEL_SAMPLES];
+};
+
+// A coverage function sampled at 3 pre-defined points in the pixel: the center
+// and the points offset by COVERAGE_STEP_PX in X and Y, respectively.
+// A coverage function is an abstract function used for computing coverage,
+// that is positive in the region of the pixel that is considered to be covered
+// by this function.
+struct CoverageFnSamples
+{
+    float samples[NUM_PIXEL_SAMPLES];
+};
+
+// A CoverageFnSamples and the line segment where its zero line intersects the
+// pixel.
+struct CoverageFnData
+{
+    CoverageFnSamples fnSamples;
+    LineSeg2D zeroLine;
+};
+
+// The value sampled at a point in the pixel.
+// Set point = vec2(INF) and value = INF for an invalid object.
+struct FnSample
+{
+    vec2 point;
+    float value;
+};
+
+// A coverage function sampled at NUM_COVERED_REGION_SAMPLES points inside its
+// covered region in the pixel.
+struct CoveredRegionSamples
+{
+    FnSample samples[NUM_COVERED_REGION_SAMPLES];
+};
+
+// How the covered regions corresponding to 2 zero lines are arranged in the
+// pixel. See IntersectionRegion.
+const uint INTERSECTION_CASE_NO_CHORDS = 0u;
+const uint INTERSECTION_CASE_ONLY_F1_CHORD = 1u;
+const uint INTERSECTION_CASE_ONLY_F2_CHORD = 2u;
+const uint INTERSECTION_CASE_DISJOINT = 3u;
+const uint INTERSECTION_CASE_SANDWICH = 4u;
+const uint INTERSECTION_CASE_F1_IN_F2 = 5u;
+const uint INTERSECTION_CASE_F2_IN_F1 = 6u;
+const uint INTERSECTION_CASE_INTERSECT = 7u;
+
+// The point of intersection inside the pixel, I, between 2 zero lines,
+// and end points P1 and P2 where both coverage functions are non-negative.
+// intersectionCase identifies how the 2 covered regions are arranged (one of
+// the INTERSECTION_CASE_* values above).
+struct IntersectionRegion
+{
+    vec2 I;
+    vec2 P1;
+    vec2 P2;
+    uint intersectionCase;
+};
+
+struct QuadraticCoeffs
+{
+    vec3 samples[NUM_PIXEL_SAMPLES];
+};
+
+struct QuadraticRoots
+{
+    vec2 samples[NUM_PIXEL_SAMPLES];
+};
+
+struct QuadraticResult
+{
+    QuadraticRoots roots;
+    CoverageFnData discriminantData;
 };
 
 --- --------------------------------------------------------------------------
@@ -142,11 +279,654 @@ PlanarRowLengths(const mat3 m)
 --- --------------------------------------------------------------------------
 -- glsl ImplicitSurface.Fragment.Utils
 
-// Computes the roots of a quadratic equation given its coefficients.
+uint GetMultisampleCount()
+{
+#ifdef HD_HAS_multisampleCount
+    return HdGet_multisampleCount();
+#else
+    return 1;
+#endif
+}
+
+bool IsCoverageEnabled()
+{
+    return GetMultisampleCount() > 1;
+}
+
+// Sets hd_SampleMask based on the pixel coverage fraction.
+// Returns false if no samples are kept.
+bool
+ApplyCoverageSampleMask(const float coverage)
+{
+    const uint multisampleCount = GetMultisampleCount();
+    if (multisampleCount == 1) {
+        hd_SampleMask = int(hd_SampleMaskIn);
+        return true;
+    }
+
+    // By using the sample mask directly, don't depend on the
+    // alpha-to-coverage or multisampling state, similar to pointDisk.glslfx.
+    const int n = int(round(multisampleCount * min(coverage, 1.0)));
+    hd_SampleMask = int(hd_SampleMaskIn) & ((1 << n) - 1);
+    return n > 0;
+}
+
+// Checks if the ray parameter for a hit is valid.
+bool
+IsValidHit(const float t)
+{
+    return t < INF;
+}
+
+// Returns true if the segment's end points are different.
+bool
+IsValidLineSeg(const LineSeg2D lineSeg)
+{
+    return !all(equal(lineSeg.endPoint1, lineSeg.endPoint2));
+}
+
+bool
+IsValidCoverageFnSamples(const CoverageFnSamples f)
+{
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        if (f.samples[i] >= INF) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Returns true if both the point and the value of the sample are valid.
+bool IsValidFnSample(const FnSample s)
+{
+    return s.point.x < INF && s.point.y < INF && s.value < INF;
+}
+
+// Returns true if the center point and the X and Y offset points in the pixel
+// all have a valid root for the given rootIndex.
+// rootIndex is 0 for the near root, and 1 for the far root.
+bool AllRootsValid(const QuadraticRoots roots, const int rootIndex)
+{
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        if (!IsValidHit(roots.samples[i][rootIndex])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Returns true if neither the center point nor the X and Y offset points in
+// the pixel have a valid root for the given rootIndex.
+// rootIndex is 0 for the near root, and 1 for the far root.
+bool NoRootValid(const QuadraticRoots roots, const int rootIndex)
+{
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        if (IsValidHit(roots.samples[i][rootIndex])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Returns the location of the sample with the given index in the pixel, in
+// pixels relative to the pixel center.
+vec2 ComputeSamplePoint(const int sampleIdx)
+{
+    if (sampleIdx == XOFFSET_IDX) {
+        return vec2(COVERAGE_STEP_PX, 0.0);
+    }
+
+    if (sampleIdx == YOFFSET_IDX) {
+        return vec2(0.0, COVERAGE_STEP_PX);
+    }
+
+    return vec2(0.0);
+}
+
+LineSeg2D
+InvalidLineSeg()
+{
+    LineSeg2D invalidSeg;
+    invalidSeg.endPoint1 = vec2(INF);
+    invalidSeg.endPoint2 = vec2(INF);
+    return invalidSeg;
+}
+
+FnSample
+InvalidFnSample()
+{
+    FnSample invalidFnSample;
+    invalidFnSample.point = vec2(INF);
+    invalidFnSample.value = INF;
+    return invalidFnSample;
+}
+
+CoverageFnSamples
+InvalidCoverageFnSamples()
+{
+    CoverageFnSamples invalidFnSamples;
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        invalidFnSamples.samples[i] = INF;
+    }
+
+    return invalidFnSamples;
+}
+
+// Returns the approximate gradient of f wrt x and y in screen space.
+vec2
+ComputeCoverageFnSamplesGradient(const CoverageFnSamples f)
+{
+    const float centerValue = f.samples[CENTER_IDX];
+    const vec2 offsetDiff = vec2(f.samples[XOFFSET_IDX] - centerValue,
+                                 f.samples[YOFFSET_IDX] - centerValue);
+    const vec2 gradient = offsetDiff / COVERAGE_STEP_PX;
+    return gradient;
+}
+
+// Computes the fraction of a pixel covered by the region where f is
+// non-negative.
+// f is approximated as linear over the pixel.
+float
+ComputePixelCoverage(const CoverageFnSamples f)
+{
+    const vec2 gradient = ComputeCoverageFnSamplesGradient(f);
+
+    // Rotate the gradient into the first octant of the pixel square, using
+    // symmetry.
+    // g.x >= g.y >= 0.
+    const vec2 g = vec2(max(abs(gradient.x), abs(gradient.y)),
+                        min(abs(gradient.x), abs(gradient.y)));
+
+    const float fCenter = f.samples[CENTER_IDX];
+
+    // Gradient = change in f due to change in 1 pixel unit in X and Y.
+    // => f(x + deltaX, y + deltaY) = f(x, y) + g.x * deltaX + g.y * deltaY
+    //                              = f(x, y) + dot(g, vec2(deltaX, deltaY))
+
+    // In order for there to be a zero line in the pixel, the following
+    // condition must be satisifed.
+    // f(x, y) = fCenter + dot(gradient, vec2(x, y)) = 0
+    // => fCenter = -(gradient.x * x + gradient.y * y)
+    // => abs(fCenter) = abs(gradient.x * x + gradient.y * y)
+    // => abs(fCenter) <= abs(gradient.x * x) + abs(gradient.y * y)
+    // => 0.5 * abs(fCenter) <= abs(gradient.x * x) ||
+    //    0.5 * abs(fCenter) <= abs(gradient.y * y)
+    // max(|x|) = max(|y|) = 0.5 in the pixel
+    // => 0.5 * abs(fCenter) <= 0.5 * abs(gradient.x) ||
+    //    0.5 * abs(fCenter) <= 0.5 * abs(gradient.y)
+    // Since g.x >= g.y, this simplifies to abs(fCenter) <= g.x.
+    if (abs(fCenter) > g.x) {
+        // The pixel is either fully covered or fully uncovered.
+        return f.samples[CENTER_IDX] > 0.0 ? 1.0 : 0.0;
+    }
+
+    // The direction of the f = 0 line is always perpendicular to the gradient:
+    // Let's take any point (x, y) on the f = 0 line.
+    // f(x + dir.x, y + dir.y) = 0
+    // => f(x, y) + dot(g, dir) = 0
+    // => dot(g, dir) = 0
+
+    // For convenience, we take the center of the pixel to be (0,0), with
+    // +X to the right, and +Y pointing upwards. We also take a -ve value for
+    // f at the center.
+    const float newFCenter = -abs(fCenter);
+
+    // Because we have folded the gradient into the first octant, with f < 0 at
+    // (0,0), the altered f = 0 line must have an intercept on the top edge,
+    // and another on the right or bottom edge of the pixel (if it intersects
+    // the pixel).
+    // This means that it must either form a trapezoid with the 2 right corners,
+    // or a triangle with the top-right corner.
+    // We compute the area of this region, which is equivalent to either the
+    // area covered by the original function or 1.0 minus that area,
+    // depending on the original sign of f at the center.
+
+    float area = 0.0;
+    if (newFCenter + dot(g, vec2(0.5, -0.5)) > 0.0) {
+        // The bottom right corner has f > 0.0, implying that the f = 0 line
+        // intersects the top and bottom edges, creating a trapezoid.
+
+        // Find the vertical center point for f = 0:
+        // newFCenter + gradient.x * x = 0.0
+        // => x = -newFCenter / gradient.x
+        const float x = -newFCenter / g.x;
+
+        // Trapezoid area = pixel height * average width.
+        // Pixel height = 1.0
+        // Average width = right-edge x-coord - vertical center (f = 0) x-coord
+        area = 0.5 - x;
+    } else if (newFCenter + dot(g, vec2(0.5, 0.5)) > 0.0) {
+        // The top right corner has f > 0.0, implying that the f = 0 line
+        // intersects the top and right edges, creating a triangle.
+
+        // Top-edge (f = 0) x-coord
+        // newFCenter + dot(g, vec2(x, 0.5)) = 0
+        // => x = (-newFCenter - 0.5 * g.y) / g.x
+        const float x = (-newFCenter - 0.5 * g.y) / g.x;
+
+        // Right-edge (f = 0) y-coord
+        // newFCenter + dot(g, vec2(0.5, y)) = 0
+        // => y = (-newFCenter - 0.5 * g.x) / g.y
+        const float y = (-newFCenter - 0.5 * g.x) / g.y;
+
+        // Triangle area = 0.5 * width * height
+        // width = top-right corner x-coord - top-edge (f = 0) x-coord
+        // height = top-right corner y-coord - right-edge (f = 0) y-coord
+        area = 0.5 * (0.5 - x) * (0.5 - y);
+    }
+
+    // If f at (0,0) is +ve, return the major area, otherwise, return the
+    // minor area.
+    return f.samples[CENTER_IDX] > 0.0 ? 1.0 - area : area;
+}
+
+// Returns the two end points (in pixel units, relative to the pixel center)
+// of the segment where the line f = 0 intersects the pixel.
+// Returns InvalidLineSeg() if the line misses the pixel or the gradient is
+// (nearly) zero.
+LineSeg2D
+ComputePixelZeroLine(const float fCenter, const vec2 gradient)
+{
+    LineSeg2D lineSeg = InvalidLineSeg();
+
+    // Condition for there to be no zero line in the pixel
+    // (See derivation in ComputePixelCoverage()).
+    if (abs(fCenter) > max(abs(gradient.x), abs(gradient.y))) {
+        return lineSeg;
+    }
+
+    // The point on the f = 0 line closest to the pixel center lies along the
+    // gradient.
+    // Let k be a scalar:
+    // Point = (0,0) + k * gradient
+    // => fCenter + dot(gradient, k * gradient) = 0
+    // (See derivation in ComputePixelCoverage()).
+    // => k = -fCenter / dot(gradient, gradient)
+    // => Point = -fCenter * gradient / dot(gradient, gradient)
+    const float gLenSq = dot(gradient, gradient);
+    const vec2 pClosest = -fCenter * gradient / gLenSq;
+
+    // The direction of the f = 0 line is always perpendicular to the gradient
+    // (See derivation in ComputePixelCoverage()).
+    const vec2 lineDir = vec2(-gradient.y, gradient.x);
+
+    // A point on the f = 0 line intersecting the pixel is of the form:
+    //      p = pClosest + scale * lineDir.
+    // Find the min and max values of scale for the intersection points of
+    // the f = 0 line with the pixel.
+    float scaleMin = -INF;
+    float scaleMax = INF;
+    for (int axis = 0; axis < 2; axis++) {
+        // Case where the line is perpendicular to this axis.
+        // Let theta = angle between lineDir and axis:
+        // Check if cos(theta) < EPS.
+        if (lineDir[axis] * lineDir[axis] / gLenSq < EPS * EPS) {
+            // If the line's constant axis coordinate is beyond the pixel
+            // (-0.5, +0.5), there is no lineSeg.
+            if (abs(pClosest[axis]) >= 0.5) {
+                return lineSeg;
+            }
+        } else {
+            // Find the intersection point of f = 0 with the edges of the pixel
+            // that are perpendicular to this axis:
+            // pClosest[axis] + scale * lineDir[axis] = +-0.5
+            // => scale = (+-0.5 - pClosest[axis]) / lineDir[axis]
+            const float s0 = (-0.5 - pClosest[axis]) / lineDir[axis];
+            const float s1 = (0.5 - pClosest[axis]) / lineDir[axis];
+
+            // The interval holding the scales for these intersection points.
+            const vec2 currInterval = vec2(min(s0, s1), max(s0, s1));
+
+            // The intersection of 2 intervals (a,b) and (c,d) is:
+            // (max(a, c), min(b, d)).
+            scaleMin = max(scaleMin, currInterval.x);
+            scaleMax = min(scaleMax, currInterval.y);
+        }
+    }
+
+    // Case where the final interval is invalid.
+    if (scaleMin >= scaleMax) {
+        return lineSeg;
+    }
+
+    lineSeg.endPoint1 = pClosest + scaleMin * lineDir;
+    lineSeg.endPoint2 = pClosest + scaleMax * lineDir;
+
+    return lineSeg;
+}
+
+// Computes the point of intersection of the 2 given zero lines (if it's inside
+// the pixel), and the end-points of the zero lines on the pixel boundary where
+// both functions are non-negative. Also indicates the case describing how the
+// covered regions are arranged in the pixel.
+IntersectionRegion
+ComputeIntersectionRegion(const CoverageFnData fnData1,
+                          const CoverageFnData fnData2)
+{
+    IntersectionRegion result;
+    result.intersectionCase = INTERSECTION_CASE_NO_CHORDS;
+    result.I = vec2(INF);
+    result.P1 = vec2(INF);
+    result.P2 = vec2(INF);
+
+    const CoverageFnSamples f1 = fnData1.fnSamples;
+    const CoverageFnSamples f2 = fnData2.fnSamples;
+
+    // Gradients of f1 and f2.
+    const vec2 g1 = ComputeCoverageFnSamplesGradient(f1);
+    const vec2 g2 = ComputeCoverageFnSamplesGradient(f2);
+
+    // End points of the chord for f1.
+    const vec2 a0 = fnData1.zeroLine.endPoint1;
+    const vec2 a1 = fnData1.zeroLine.endPoint2;
+    const bool f1HasChord = IsValidLineSeg(fnData1.zeroLine);
+
+    // End points of the chord for f2.
+    const vec2 b0 = fnData2.zeroLine.endPoint1;
+    const vec2 b1 = fnData2.zeroLine.endPoint2;
+    const bool f2HasChord = IsValidLineSeg(fnData2.zeroLine);
+
+    // A function without an intercept on the pixel is constant over it.
+    if (!f1HasChord && !f2HasChord) {
+        result.intersectionCase = INTERSECTION_CASE_NO_CHORDS;
+        return result;
+    }
+    if (!f1HasChord) {
+        result.intersectionCase = INTERSECTION_CASE_ONLY_F2_CHORD;
+        return result;
+    }
+    if (!f2HasChord) {
+        result.intersectionCase = INTERSECTION_CASE_ONLY_F1_CHORD;
+        return result;
+    }
+
+    // f1 at the end points of f2's chord, and f2 at those of f1's.
+    const vec2 f1AtChord2 = vec2(f1.samples[CENTER_IDX] + dot(g1, b0),
+                                 f1.samples[CENTER_IDX] + dot(g1, b1));
+    const vec2 f2AtChord1 = vec2(f2.samples[CENTER_IDX] + dot(g2, a0),
+                                 f2.samples[CENTER_IDX] + dot(g2, a1));
+
+    // Finding the intersection point involves solving a system of 2 linear
+    // equations with 2 unknowns:
+    // f1Center + dot(g1, p) = f2Center + dot(g2, p) = 0.
+    // In matrix form, with the gradients as rows:
+    //     | g1.x  g1.y | | p.x |   | -f1Center |
+    //     | g2.x  g2.y | | p.y | = | -f2Center |
+    // By Cramer's rule, p.x and p.y are the determinants of the matrix with
+    // its x and y column, respectively, replaced by the right-hand side,
+    // divided by the determinant of the matrix:
+    //     det = g1.x * g2.y - g1.y * g2.x
+    //     p.x = (-f1Center * g2.y - g1.y * -f2Center) / det
+    //     p.y = (g1.x * -f2Center - -f1Center * g2.x) / det
+    // det is 0 if the gradients are parallel, i.e., the lines do not cross.
+    const float det = g1.x * g2.y - g1.y * g2.x;
+
+    // Cross product = determinant = |g1||g2|sin(theta).
+    // sin(theta) being close to 0 means that the lines are parallel
+    const bool linesNotParallel = abs(det) / (length(g1) * length(g2)) > EPS;
+
+    // The lines intersect inside the pixel if one function has opposite signs
+    // at the 2 end points of the other function's chord.
+    const bool chordsIntersectInPixel = linesNotParallel &&
+                                        f1AtChord2.x * f1AtChord2.y < 0.0;
+
+    if (!chordsIntersectInPixel) {
+        const bool line2InRegion1 = f1AtChord2.x >= 0.0;
+        const bool line1InRegion2 = f2AtChord1.x >= 0.0;
+
+        if (line2InRegion1 && line1InRegion2) {
+            result.intersectionCase = INTERSECTION_CASE_SANDWICH;
+            return result;
+        }
+
+        if (line1InRegion2) {
+            result.intersectionCase = INTERSECTION_CASE_F1_IN_F2;
+            return result;
+        }
+
+        if (line2InRegion1) {
+            result.intersectionCase = INTERSECTION_CASE_F2_IN_F1;
+            return result;
+        }
+
+        result.intersectionCase = INTERSECTION_CASE_DISJOINT;
+        return result;
+    }
+
+    // The lines cross inside the pixel at I, which is the solution p of the
+    // system above (see Cramer's rule).
+    const float f1Center = f1.samples[CENTER_IDX];
+    const float f2Center = f2.samples[CENTER_IDX];
+    result.I = vec2(-f1Center * g2.y + g1.y * f2Center,
+                    -g1.x * f2Center + g2.x * f1Center) / det;
+
+    // The 2 points on the pixel's boundary where both functions are +ve.
+    result.P1 = f1AtChord2.x > f1AtChord2.y ? b0 : b1;
+    result.P2 = f2AtChord1.x > f2AtChord1.y ? a0 : a1;
+
+    result.intersectionCase = INTERSECTION_CASE_INTERSECT;
+    return result;
+}
+
+// Computes the fraction of the pixel covered by the intersection of the
+// covered regions corresponding to the 2 given zero lines.
+float
+ComputeIntersectionCoverage(const CoverageFnData fnData1,
+                            const CoverageFnData fnData2)
+{
+    const CoverageFnSamples f1 = fnData1.fnSamples;
+    const CoverageFnSamples f2 = fnData2.fnSamples;
+
+    const bool f1CoversCenter = f1.samples[CENTER_IDX] >= 0.0;
+    const bool f2CoversCenter = f2.samples[CENTER_IDX] >= 0.0;
+
+    const IntersectionRegion region = ComputeIntersectionRegion(fnData1,
+                                                                fnData2);
+    const uint intersectionCase = region.intersectionCase;
+
+    if (intersectionCase == INTERSECTION_CASE_NO_CHORDS) {
+        // Return full coverage if both f1 and f2 cover the pixel.
+        return (f1CoversCenter && f2CoversCenter) ? 1.0 : 0.0;
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_ONLY_F1_CHORD) {
+        // If f2 covers the whole pixel, use f1's area.
+        return f2CoversCenter ? ComputePixelCoverage(f1) : 0.0;
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_ONLY_F2_CHORD) {
+        // If f1 covers the whole pixel, use f2's area.
+        return f1CoversCenter ? ComputePixelCoverage(f2) : 0.0;
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_SANDWICH) {
+        // The regions overlap without subsumption.
+        return max(ComputePixelCoverage(f1) +
+                   ComputePixelCoverage(f2) - 1.0, 0.0);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_F1_IN_F2) {
+        return ComputePixelCoverage(f1);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_F2_IN_F1) {
+        return ComputePixelCoverage(f2);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_DISJOINT) {
+        return 0.0;
+    }
+
+    // INTERSECTION_CASE_INTERSECT
+    const vec2 I = region.I;
+    const vec2 P1 = region.P1;
+    const vec2 P2 = region.P2;
+
+    // Triangle area for (I, P1, P2).
+    const vec2 side1 = P1 - I;
+    const vec2 side2 = P2 - I;
+    // Cross product = |A||B|sin(theta) = 2 * area of tri
+    const float triArea = 0.5 * abs(side1.x * side2.y - side1.y * side2.x);
+
+    // We need to calculate the area of the region beyond the chord P1-P2.
+    // We do so by using the signed distance of a point from the chord as our
+    // coverage function.
+    float areaBeyondChord = 0.0;
+    const vec2 chord = P2 - P1;
+    const float chordLen = length(chord);
+    if (chordLen > EPS) {
+        const vec2 chordNormal = vec2(-chord.y, chord.x) / chordLen;
+
+        // Signed distance of the chord from any point P
+        // = dot(pointOnChord - P, chordNormal)
+        const float centerSignedDist = dot(P1, chordNormal);
+        const float ISignedDist = dot(P1 - I, chordNormal);
+
+        // We want to choose the normal for the chord that gives us a negative
+        // signed distance for I, since we are trying to compute the area for
+        // the region that is on the opposite side of the chord as I.
+        const float normalSign = ISignedDist > 0.0 ? -1.0 : 1.0;
+
+        // dot(pointOnChord - P, normalSign * chordNormal)
+        // = normalSign * dot(pointOnChord - P, chordNormal)
+        // = normalSign * (dot(pointOnChord, normalSign * chordNormal)
+        //                  - centerSignedDist)
+        CoverageFnSamples chordSignedDistFnSamples;
+        chordSignedDistFnSamples.samples[CENTER_IDX] =
+            normalSign * -centerSignedDist;
+        chordSignedDistFnSamples.samples[XOFFSET_IDX] =
+            normalSign * (chordNormal.x * COVERAGE_STEP_PX - centerSignedDist);
+        chordSignedDistFnSamples.samples[YOFFSET_IDX] =
+            normalSign * (chordNormal.y * COVERAGE_STEP_PX - centerSignedDist);
+        areaBeyondChord = ComputePixelCoverage(chordSignedDistFnSamples);
+    }
+
+    return clamp(triArea + areaBeyondChord, 0.0, 1.0);
+}
+
+// Returns a point inside the covered region of the pixel corresponding
+// to the given zero line (in pixel units, relative to the pixel center).
+// If there is no valid zero line in the pixel, returns the pixel center if
+// the function is non-negative there, and vec2(INF) otherwise.
+vec2
+ComputeRegionInteriorPoint(const CoverageFnData fnData)
+{
+    if (!IsValidLineSeg(fnData.zeroLine)) {
+        if (fnData.fnSamples.samples[CENTER_IDX] >= 0.0) {
+            return vec2(0.0);
+        }
+
+        return vec2(INF);
+    }
+
+    const vec2 gradient = ComputeCoverageFnSamplesGradient(fnData.fnSamples);
+
+    // Find a pixel corner that is contained in the covered region, and return
+    // the centroid of the triangle formed by the end points of the zero line
+    // and that corner.
+    for (int y = -1; y <= 1; y += 2) {
+        for (int x = -1; x <= 1; x += 2) {
+            const vec2 corner = 0.5 * vec2(x, y);
+
+            // f(point) = f(center) + dot(gradient, point)
+            // (See derivation in ComputePixelCoverage()).
+            const float fnAtCorner = fnData.fnSamples.samples[CENTER_IDX] +
+                                        dot(gradient, corner);
+            if (fnAtCorner >= 0.0) {
+                return (fnData.zeroLine.endPoint1 +
+                        fnData.zeroLine.endPoint2 +
+                        corner) / 3.0;
+            }
+        }
+    }
+
+    // Fallback: mid-point of the zero line.
+    return 0.5 * (fnData.zeroLine.endPoint1 + fnData.zeroLine.endPoint2);
+}
+
+// Returns a point inside the covered region of the pixel corresponding
+// to the given zero lines (in pixel units, relative to the pixel center).
+// Returns the pixel center if there are no valid zero lines in the pixel and
+// both functions are non-negative. Returns vec2(INF) if the covered region is
+// empty.
+vec2
+ComputeRegionInteriorPoint(const CoverageFnData fnData1,
+                           const CoverageFnData fnData2)
+{
+    const bool f1CoversCenter = fnData1.fnSamples.samples[CENTER_IDX] >= 0.0;
+    const bool f2CoversCenter = fnData2.fnSamples.samples[CENTER_IDX] >= 0.0;
+
+    const IntersectionRegion region = ComputeIntersectionRegion(fnData1,
+                                                                fnData2);
+    const uint intersectionCase = region.intersectionCase;
+
+    if (intersectionCase == INTERSECTION_CASE_ONLY_F1_CHORD) {
+        // If f2 covers the whole pixel, use f1's region.
+        return f2CoversCenter ? ComputeRegionInteriorPoint(fnData1)
+                              : vec2(INF);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_ONLY_F2_CHORD) {
+        // If f1 covers the whole pixel, use f2's region.
+        return f1CoversCenter ? ComputeRegionInteriorPoint(fnData2)
+                              : vec2(INF);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_SANDWICH) {
+        // The regions overlap without subsumption.
+        return 0.25 * (fnData1.zeroLine.endPoint1 +
+                       fnData1.zeroLine.endPoint2 +
+                       fnData2.zeroLine.endPoint1 +
+                       fnData2.zeroLine.endPoint2);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_F1_IN_F2) {
+        return ComputeRegionInteriorPoint(fnData1);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_F2_IN_F1) {
+        return ComputeRegionInteriorPoint(fnData2);
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_INTERSECT) {
+        // Centroid of triangle formed by I, P1, P2.
+        return (region.I + region.P1 + region.P2) / 3.0;
+    }
+
+    if (intersectionCase == INTERSECTION_CASE_NO_CHORDS) {
+        // Both functions are constant over the pixel.
+        return (f1CoversCenter && f2CoversCenter) ? vec2(0.0) : vec2(INF);
+    }
+
+    // INTERSECTION_CASE_DISJOINT
+    return vec2(INF);
+}
+
+// Returns a quarter of the discriminant of a*t^2 + 2*halfB*t + c = 0, given its
+// coefficients (a, halfB, c).
+float
+ComputeQuarterDiscriminant(const vec3 coeffs)
+{
+    const float a = coeffs.x;
+    const float halfB = coeffs.y;
+    const float c = coeffs.z;
+
+    return halfB * halfB - a * c;
+}
+
+// Computes the roots of a quadratic equation given its coefficients and a
+// quarter of its discriminant.
 // Returns roots in ascending order, using INF for invalid roots.
 vec2
-ComputeRoots(const float a, const float halfB, const float c)
+ComputeRoots(const vec3 coeffs, const float quarterH)
 {
+    const float a = coeffs.x;
+    const float halfB = coeffs.y;
+    const float c = coeffs.z;
+
     if (abs(a * c) <= halfB * halfB * EPS) {
         // Infinite solution/no solution
         if (abs(halfB) == 0.0) {
@@ -159,9 +939,6 @@ ComputeRoots(const float a, const float halfB, const float c)
         return vec2(root, INF);
     }
 
-    // Discriminant
-    const float quarterH = halfB * halfB - a * c;
-
     if (quarterH < 0.0) {
         return vec2(INF);
     }
@@ -171,14 +948,469 @@ ComputeRoots(const float a, const float halfB, const float c)
     const float t1 = -halfB - sqrtQuarterH;
     const float t2 = -halfB + sqrtQuarterH;
 
+    // Single-root case.
+    if (t1 == t2) {
+        return vec2(t1/a, INF);
+    }
+
+    // Ensure ascending order.
+    if (a < 0.0) {
+        return vec2(t2, t1)/a;
+    }
+
     return vec2(t1, t2)/a;
 }
 
-// Checks if the ray parameter for a hit is valid.
-bool
-IsValidHit(const float t)
+// Computes the roots of a quadratic equation given its coefficients.
+// Returns roots in ascending order, using INF for invalid roots.
+vec2
+ComputeRoots(const vec3 coeffs)
 {
-    return t < INF;
+    const float quarterH = ComputeQuarterDiscriminant(coeffs);
+    return ComputeRoots(coeffs, quarterH);
+}
+
+// Computes the roots of the quadratic equation corresponding to the given
+// coefficients for the center ray.
+// If coverage is enabled, the roots are also computed for the offset rays, in
+// addition to the zero line of the discriminant.
+QuadraticResult
+ComputeQuadraticResult(const QuadraticCoeffs coeffs,
+                       const bool isCoverageEnabled)
+{
+    QuadraticResult result;
+
+    // Stubbed values, in case coverage is not enabled.
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        result.roots.samples[i] = vec2(INF);
+        result.discriminantData.fnSamples.samples[i] = 1.0;
+    }
+
+    result.discriminantData.zeroLine = InvalidLineSeg();
+
+    // The roots and the discriminant at the center and, if coverage is enabled,
+    // at the offsets.
+    const int sampleCount = isCoverageEnabled ? NUM_PIXEL_SAMPLES : 1;
+
+    for (int i = 0; i < sampleCount; i++) {
+        const vec3 sampleCoeffs = coeffs.samples[i];
+        const float quarterH = ComputeQuarterDiscriminant(sampleCoeffs);
+        result.roots.samples[i] = ComputeRoots(sampleCoeffs, quarterH);
+
+        if (isCoverageEnabled) {
+            result.discriminantData.fnSamples.samples[i] = quarterH;
+        }
+    }
+
+    if (!isCoverageEnabled) {
+        return result;
+    }
+
+    // Calculations for the zero line of the discriminant.
+    const CoverageFnSamples discriminantFnSamples =
+        result.discriminantData.fnSamples;
+    const vec2 gradient = ComputeCoverageFnSamplesGradient(
+        discriminantFnSamples);
+    result.discriminantData.zeroLine = ComputePixelZeroLine(
+        discriminantFnSamples.samples[CENTER_IDX],
+        gradient);
+
+    return result;
+}
+
+// Computes 3 rays through the pixel: at the center, and at an offset of
+// COVERAGE_STEP_PX along X and Y, if coverage is enabled.
+Rays
+ComputeRaysEye(const Ray centerRayEye,
+               const bool isCoverageEnabled,
+               const vec2 viewportResolution)
+{
+    Rays rays;
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        rays.samples[i] = centerRayEye;
+    }
+
+    if (!isCoverageEnabled) {
+        return rays;
+    }
+
+    const MAT4 proj = GetProjectionMatrix();
+    const vec3 originNDC = TransformPoint(proj, centerRayEye.origin);
+
+    const MAT4 invProj = GetProjectionInverseMatrix();
+    const vec2 ndcPerPixel = 2.0 / viewportResolution;
+
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        if (i != CENTER_IDX) {
+            const vec2 ndcOffset = ComputeSamplePoint(i) * ndcPerPixel;
+            const vec3 sampleNDC = originNDC + vec3(ndcOffset, 0.0);
+
+            rays.samples[i].origin = TransformPoint(invProj, sampleNDC);
+            rays.samples[i].dir = ComputeRayDirectionEye(rays.samples[i].origin);
+        }
+    }
+
+    return rays;
+}
+
+// Transforms a ray by the given matrix. The direction is not normalized.
+Ray
+TransformRay(const Ray ray, const MAT4 transformMat)
+{
+    Ray transformedRay;
+    transformedRay.origin = TransformPoint(transformMat, ray.origin);
+    transformedRay.dir = TransformDir(transformMat, ray.dir);
+    return transformedRay;
+}
+
+// Transforms the rays through a pixel by the given matrix.
+Rays
+TransformRays(const Rays rays, const MAT4 transformMat)
+{
+    Rays transformedRays;
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        transformedRays.samples[i] = TransformRay(rays.samples[i],
+                                                  transformMat);
+    }
+
+    return transformedRays;
+}
+
+// Returns the ray through the given point (in pixel units relative to the pixel
+// center), interpolated using the pixel rays.
+Ray
+ComputeRayThroughPoint(const Rays rays, const vec2 pixelPoint)
+{
+    // The fraction of the way from the center ray to the x and y offset rays.
+    const vec2 stepFraction = pixelPoint / COVERAGE_STEP_PX;
+    Ray ray = rays.samples[CENTER_IDX];
+
+    const Ray xOffsetRay = rays.samples[XOFFSET_IDX];
+    const Ray yOffsetRay = rays.samples[YOFFSET_IDX];
+
+    const vec3 originDiffX = xOffsetRay.origin - ray.origin;
+    const vec3 originDiffY = yOffsetRay.origin - ray.origin;
+    ray.origin += stepFraction.x * originDiffX + stepFraction.y * originDiffY;
+
+    const vec3 dirDiffX = xOffsetRay.dir - ray.dir;
+    const vec3 dirDiffY = yOffsetRay.dir - ray.dir;
+    ray.dir += stepFraction.x * dirDiffX + stepFraction.y * dirDiffY;
+
+    return ray;
+}
+
+// Returns the root that is closest to t, or INF if no root is valid.
+float SelectRootClosestToT(const vec2 roots, const float t)
+{
+    const bool root0Valid = IsValidHit(roots.x);
+    const bool root1Valid = IsValidHit(roots.y);
+
+    if (root0Valid && root1Valid) {
+        // Check distance of each root from t and return the closest one.
+        if (abs(roots.x - t) <= abs(roots.y - t)) {
+            return roots.x;
+        }
+
+        return roots.y;
+    }
+
+    if (root0Valid) {
+        return roots.x;
+    } else if (root1Valid) {
+        return roots.y;
+    }
+
+    return INF;
+}
+
+// Returns the vertex of the parabola a*t^2 + 2*halfB*t + c = 0, given its
+// coefficients coeffs = (a, halfB).
+float ComputeExtremumT(const vec2 coeffs)
+{
+    const float a = coeffs.x;
+    const float halfB = coeffs.y;
+
+    // Handle the case where t might go to infinity.
+    if (abs(a) <= EPS * abs(halfB)) {
+        return INF;
+    }
+
+    // The vertex of the parabola.
+    return -halfB / a;
+}
+
+// Computes the coverage function for the z-coordinate of the quadric's hit for
+// the given rootIndex.
+// rootIndex is 0 for the near root, and 1 for the far root.
+// Returns an invalid function if the function cannot be computed.
+CoverageFnSamples
+ComputeQuadricZFnSamples(const Rays rays,
+                         const QuadraticRoots roots,
+                         const CoveredRegionSamples zSamples,
+                         const int rootIndex)
+{
+    CoverageFnSamples zFnSamples;
+
+    // If the roots at the pixel's center and X and Y offsets are valid, use
+    // them to compute zFnSamples.
+    if (AllRootsValid(roots, rootIndex)) {
+        const float tCenter = roots.samples[CENTER_IDX][rootIndex];
+
+        // For the X and Y offset points, we choose the t that is closest to
+        // the center's t instead of using rootIndex because when moving from
+        // the center ray to a neighboring ray, the hits for the same rootIndex
+        // could land on different surfaces for certain quadrics, e.g., for
+        // a double-cone.
+        for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+            float t = tCenter;
+            if (i != CENTER_IDX) {
+                t = SelectRootClosestToT(roots.samples[i], tCenter);
+            }
+
+            zFnSamples.samples[i] = rays.samples[i].origin.z +
+                                  t * rays.samples[i].dir.z;
+        }
+
+        return zFnSamples;
+    }
+
+    // Choose 3 points in the pixel with valid z-coordinates.
+    // We prefer the pixel's center, and X and Y offset points. Then we use the
+    // points provided in zSamples.
+    FnSample points[NUM_COVERED_REGION_SAMPLES];
+    int numPoints = 0;
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        const float t = roots.samples[i][rootIndex];
+        if (IsValidHit(t) && numPoints < NUM_COVERED_REGION_SAMPLES) {
+            points[numPoints].point = ComputeSamplePoint(i);
+            points[numPoints].value = rays.samples[i].origin.z +
+                                      t * rays.samples[i].dir.z;
+            numPoints++;
+        }
+    }
+
+    for (int i = 0; i < NUM_COVERED_REGION_SAMPLES; i++) {
+        if (numPoints < NUM_COVERED_REGION_SAMPLES &&
+            IsValidFnSample(zSamples.samples[i])) {
+            points[numPoints++] = zSamples.samples[i];
+        }
+    }
+
+    // If we couldn't find 3 points in the pixel with valid z-coordinates, a
+    // zFnSamples cannot be computed.
+    if (numPoints < NUM_COVERED_REGION_SAMPLES) {
+        return InvalidCoverageFnSamples();
+    }
+
+    const vec2 p0 = points[0].point;
+    const vec2 p1 = points[1].point;
+    const vec2 p2 = points[2].point;
+    const float z0 = points[0].value;
+    const float z1 = points[1].value;
+    const float z2 = points[2].value;
+
+    // For any point p:
+    // z(p) = z0 + dot(g, p - p0),
+    // where g is the gradient of z over the pixel
+    // (See derivation in ComputePixelCoverage()).
+    //
+    // Requiring the plane to pass through (p1, z1) and (p2, z2) gives a system
+    // of 2 linear equations with 2 unknowns, g.x and g.y:
+    //     dot(g, d1) = z1 - z0, where d1 = p1 - p0
+    //     dot(g, d2) = z2 - z0, where d2 = p2 - p0
+    // In matrix form, with d1 and d2 as rows:
+    //     | d1.x  d1.y | | g.x |   | z1 - z0 |
+    //     | d2.x  d2.y | | g.y | = | z2 - z0 |
+    // By Cramer's rule, g.x and g.y are the determinants of the matrix with its
+    // x and y column, respectively, replaced by the right-hand side, divided by
+    // the determinant of the matrix:
+    //     det = d1.x * d2.y - d1.y * d2.x
+    //     g.x = ((z1 - z0) * d2.y - d1.y * (z2 - z0)) / det
+    //     g.y = (d1.x * (z2 - z0) - (z1 - z0) * d2.x) / det
+    // det is twice the area of the triangle (p0, p1, p2). It is 0 if the 3
+    // points are on a line, in which case there is no unique plane.
+    const vec2 d1 = p1 - p0;
+    const vec2 d2 = p2 - p0;
+    const float det = d1.x * d2.y - d1.y * d2.x;
+
+    if (abs(det) < EPS) {
+        return InvalidCoverageFnSamples();
+    }
+
+    const vec2 g = vec2((z1 - z0) * d2.y - (z2 - z0) * d1.y,
+                        (z2 - z0) * d1.x - (z1 - z0) * d2.x) / det;
+
+    const float zCenter = z0 + dot(g, -p0);
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        zFnSamples.samples[i] = zCenter + dot(g, ComputeSamplePoint(i));
+    }
+
+    return zFnSamples;
+}
+
+// Returns the squared distance of the point at which the ray meets the plane
+// described by z = planeZ, from the center of that plane.
+float
+ComputePlaneHitRadiusSq(const Ray ray, const float planeZ)
+{
+    if (abs(ray.dir.z) < EPS) {
+        return INF;
+    }
+
+    // ro.z + t * rd.z = planeZ
+    // => t = (planeZ - ro.z) / rd.z
+    const float t = (planeZ - ray.origin.z) / ray.dir.z;
+    const vec2 planePoint = ray.origin.xy + t * ray.dir.xy;
+
+    return dot(planePoint, planePoint);
+}
+
+// Coverage function of the disc/annulus with inner radius rMin and outer
+// radius rMax, on the plane defined by z = planeZ, for a ray: positive between
+// the inner and outer rims, and negative outside them.
+// Returns -INF if the ray is parallel to the plane.
+float ComputeDiscFnVal(const float rMin,
+                       const float rMax,
+                       const Ray ray,
+                       const float planeZ)
+{
+    const float rSq = ComputePlaneHitRadiusSq(ray, planeZ);
+
+    if (!IsValidHit(rSq)) {
+        return -INF;
+    }
+
+    const float outerFnVal = rMax * rMax - rSq;
+
+    if (rMin <= 0.0) {
+        return outerFnVal;
+    }
+
+    const float innerFnVal = rSq - rMin * rMin;
+
+    return min(outerFnVal, innerFnVal);
+}
+
+// Computes a virtual hit on a disc/annulus by casting a ray through a point
+// inside the pixel's covered region for the disc/annulus.
+// Returns INF if there is no virtual hit.
+float
+ComputeDiscVirtualHit(const Rays rays,
+                      const float planeZ,
+                      const float rMin,
+                      const float rMax,
+                      const CoverageFnData discData)
+{
+    if (rMin >= rMax) {
+        return INF;
+    }
+
+    const vec2 interiorPoint = ComputeRegionInteriorPoint(discData);
+
+    // Check that there's a valid interior point.
+    if (interiorPoint.x >= INF || interiorPoint.y >= INF) {
+        return INF;
+    }
+
+    const Ray interiorPointRay = ComputeRayThroughPoint(rays, interiorPoint);
+
+    if (abs(interiorPointRay.dir.z) <= EPS) {
+        return INF;
+    }
+
+    // Check that the ray through the interior point hits the disc or annulus.
+    const float rSq = ComputePlaneHitRadiusSq(interiorPointRay, planeZ);
+    if (rSq < rMin * rMin || rSq > rMax * rMax) {
+        return INF;
+    }
+
+    // ro.z + t * rd.z = planeZ
+    // => t = (planeZ - ro.z) / rd.z
+    const float t = (planeZ - interiorPointRay.origin.z)
+                    / interiorPointRay.dir.z;
+    return t;
+}
+
+// Computes the hit on the disc/annulus with inner radius rMin and outer
+// radius rMax on the plane defined by z = planeZ, and its coverage.
+// If the center ray misses it but the pixel is partly covered by it, a virtual
+// hit is used.
+// Returns a hit with t = INF if there is no valid hit.
+Hit ComputeDiscHit(const float rMin,
+                   const float rMax,
+                   const float planeZ,
+                   const Rays rays,
+                   const bool isCoverageEnabled)
+{
+    Hit hit;
+    hit.t = INF;
+    hit.segment = 0u;
+    hit.coverage = 0.0;
+
+    // The ray is parallel to the plane.
+    if (abs(rays.samples[CENTER_IDX].dir.z) <= EPS) {
+        return hit;
+    }
+
+    // ro.z + t * rd.z = planeZ
+    // => t = (planeZ - ro.z) / rd.z
+    const float centerT = (planeZ - rays.samples[CENTER_IDX].origin.z)
+                            / rays.samples[CENTER_IDX].dir.z;
+
+    // The disc's coverage function at the center and, if coverage is enabled,
+    // at the offsets.
+    const int sampleCount = isCoverageEnabled ? NUM_PIXEL_SAMPLES : 1;
+
+    CoverageFnSamples discFnSamples;
+    for (int i = 0; i < sampleCount; i++) {
+        discFnSamples.samples[i] = ComputeDiscFnVal(
+                                        rMin,
+                                        rMax,
+                                        rays.samples[i],
+                                        planeZ);
+    }
+
+    const bool centerHitsDisc = discFnSamples.samples[CENTER_IDX] >= 0.0;
+
+    // The center ray's hit must be on the disc and in front of the ray's
+    // origin.
+    const bool centerHasHit = centerHitsDisc && centerT >= 0.0;
+
+    if (centerHitsDisc) {
+        hit.coverage = 1.0;
+    }
+
+    if (centerHasHit) {
+        hit.t = centerT;
+    }
+
+    if (!isCoverageEnabled) {
+        return hit;
+    }
+
+    // An offset ray parallel to the plane has no coverage function.
+    for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+        if (discFnSamples.samples[i] <= -INF) {
+            return hit;
+        }
+    }
+
+    hit.coverage = ComputePixelCoverage(discFnSamples);
+
+    // Compute a virtual hit if the center ray misses the disc but the pixel is
+    // partially covered by it.
+    if (hit.coverage > 0.0 && !centerHasHit) {
+        const vec2 gradient = ComputeCoverageFnSamplesGradient(discFnSamples);
+        CoverageFnData discData;
+        discData.fnSamples = discFnSamples;
+        discData.zeroLine = ComputePixelZeroLine(
+                                discFnSamples.samples[CENTER_IDX],
+                                gradient);
+
+        hit.t = ComputeDiscVirtualHit(rays, planeZ, rMin, rMax, discData);
+    }
+
+    return hit;
 }
 
 // Sorts hits in ascending order by t. Invalid (INF) values sort to the end.
@@ -200,27 +1432,275 @@ CreateDefaultHits()
 
     for (int i = 0; i < MAX_HITS; i++) {
         result.hits[i].t = INF;
+        result.hits[i].coverage = 0.0;
     }
 
     return result;
 }
 
-// Conditionally inserts a hit at the end if it is valid and
-// the hits array has space.
+// Conditionally inserts a hit at the end if it is valid, it is in front of the
+// ray's origin, it has non-zero coverage, and the hits array has space.
 void
 ConditionalInsertHit(REF(thread, SortedHits) shapeHits,
                      REF(thread, int) numInserted,
                      const float t,
                      const uint segment,
+                     const float coverage,
                      const bool valid)
 {
-    if (!valid || numInserted >= MAX_HITS) {
+    if (!valid || t < 0.0 || coverage <= 0.0 || numInserted >= MAX_HITS) {
         return;
     }
 
     shapeHits.hits[numInserted].t = t;
     shapeHits.hits[numInserted].segment = segment;
+    shapeHits.hits[numInserted].coverage = coverage;
     numInserted++;
+}
+
+// Computes the facing characteristic of a surface with the given normal.
+// Returns +1 for front-facing, -1 for back-facing, and 0 for surfaces that
+// are orthogonal to the view direction.
+float ComputeFacing(const mat3 NshapeToNeye,
+                    const vec3 Nshape,
+                    const vec3 rayDirEye)
+{
+    return sign(dot(NshapeToNeye * Nshape, -rayDirEye));
+}
+
+// Returns true if a surface with the given normal is front-facing. Surfaces
+// that are orthogonal to the view direction are treated as front-facing.
+bool IsFrontFacing(const mat3 NshapeToNeye,
+                   const vec3 Nshape,
+                   const vec3 rayDirEye)
+{
+    return ComputeFacing(NshapeToNeye, Nshape, rayDirEye) >= 0.0;
+}
+
+// Returns the distance in pixels between the screen-space point Pscreen and
+// the shape-space point Qshape.
+float ComputeScreenDist(const vec2 Pscreen,
+                        const vec3 Qshape,
+                        const MAT4 shapeToPixelClip)
+{
+    return length(Pscreen - TransformPoint(shapeToPixelClip, Qshape).xy);
+}
+
+// Returns the distance in pixels between Pscreen and Qshape.
+// Returns INF if the surface point at Pscreen and Qshape have opposite facing
+// characteristics.
+// QNshape need not be normalized.
+float ComputeFacingAwareScreenDist(const vec2 Pscreen,
+                                   const vec3 Qshape,
+                                   const float Pfacing,
+                                   const vec3 QNshape,
+                                   const mat3 NshapeToNeye,
+                                   const MAT4 shapeToEye,
+                                   const MAT4 shapeToPixelClip)
+{
+    const vec3 Qeye = TransformPoint(shapeToEye, Qshape);
+    const float Qfacing = ComputeFacing(NshapeToNeye,
+                                        QNshape,
+                                        ComputeRayDirectionEye(Qeye));
+
+    if (Pfacing * Qfacing < 0.0) {
+        return INF;
+    }
+
+    return ComputeScreenDist(Pscreen, Qshape, shapeToPixelClip);
+}
+
+// Returns (cosT, sinT) via Newton-Raphson such that the screen-space distance^2
+// from the corresponding ring point to the surface point is minimized.
+// initRingDir is the initial guess (cosT, sinT).
+vec2 RingDistNR(const vec2 Pscreen,
+                const vec4 ringBasis0Clip,
+                const vec4 ringBasis1Clip,
+                const vec4 ringCenterClip,
+                const vec2 initRingDir)
+{
+    vec2 ringDir = initRingDir;
+    for (int iter = 0; iter < NR_ITER_COUNT; iter++) {
+        const float cosT = ringDir.x;
+        const float sinT = ringDir.y;
+
+        const vec4 ringPointClip = cosT * ringBasis0Clip +
+                                   sinT * ringBasis1Clip +
+                                   ringCenterClip;
+
+        const vec4 ringPointClip_1d = -sinT * ringBasis0Clip +
+                                       cosT * ringBasis1Clip;
+
+        // Let f = ringPointClip
+        // f'' = -cosT * ringBasis0Clip - sinT * ringBasis1Clip
+        //     = -(ringPointClip - ringCenterClip)
+        const vec4 ringPointClip_2d = -(ringPointClip - ringCenterClip);
+
+        const vec2 ringPointScreen = ringPointClip.xy / ringPointClip.w;
+
+        // Let f = u/v
+        // => f' = (u/v)' = (u'v - uv')/v^2
+        //                = u'/v - uv'/v^2
+        // u = f * v
+        // => f' = u'/v - f * v * v'/v^2
+        //       = (u' - f * v')/v
+        const vec2 ringPointScreen_1d = (ringPointClip_1d.xy
+                                        - ringPointScreen * ringPointClip_1d.w)
+                                        / ringPointClip.w;
+
+        const vec2 ringPointScreen_2d = (ringPointClip_2d.xy
+                                        - 2.0 * ringPointScreen_1d * ringPointClip_1d.w
+                                        - ringPointScreen * ringPointClip_2d.w)
+                                        / ringPointClip.w;
+
+        const vec2 PtoRingPoint = ringPointScreen - Pscreen;
+
+        // dist^2 = dot(p2 - p1, p2 - p1)
+        //        = dot(p2, p2) + dot(p1, p1) - 2 * dot(p1, p2)
+        // Since p1 is a constant in our case, the function that we want to
+        // minimize is:
+        // f(theta) = dot(p2, p2) - 2 * dot(p1, p2)
+        //          = dot(p2, p2 - 2 * p1)
+        // => f'(theta) = dot(p2', p2 - 2 * p1) + dot(p2, p2')
+        //              = dot(p2', 2 * p2 - 2 * p1)
+        //              = 2 * dot(p2', p2 - p1)
+        const float f_1d = 2.0 * dot(ringPointScreen_1d, PtoRingPoint);
+        const float f_2d = 2.0 * (dot(ringPointScreen_1d, ringPointScreen_1d) +
+                                  dot(PtoRingPoint, ringPointScreen_2d));
+
+        if (abs(f_1d) < EPS || f_2d < EPS) {
+            break;
+        }
+
+        // Setting cos and sin for the next iteration.
+        // Since we want to minimize f(theta), we are attempting to find the
+        // nearest root of f'(theta).
+        // => nextTheta - theta = -f'(theta) / f''(theta)
+        const float delta = f_1d / f_2d;
+
+        float sinDelta, cosDelta;
+
+        // Avoid evaluating transcendentals for small angles.
+        if (abs(delta) < 0.1) {
+            // For small angles, sin(x) can be approximated as x.
+            sinDelta = delta;
+            cosDelta = sqrt(1.0 - sinDelta * sinDelta);
+        } else {
+            sinDelta = sin(delta);
+            cosDelta = cos(delta);
+        }
+
+        // cos(A - B) = cos(A) * cos(B) + sin(A) * sin(B)
+        // sin(A - B) = sin(A) * cos(B) - cos(A) * sin(B)
+        ringDir = vec2(cosT * cosDelta + sinT * sinDelta,
+                       sinT * cosDelta - cosT * sinDelta);
+    }
+
+    return ringDir;
+}
+
+// Returns the shape-space ring point with the smallest pixel distance
+// to Pshape.
+vec3 ComputeNearestRingPointShape(const Ring ring,
+                                  const vec3 Pshape,
+                                  const vec2 Pscreen,
+                                  const MAT4 shapeToPixelClip)
+{
+    // If radius is 0, the nearest ring point is the ring's center.
+    if (abs(ring.radius) < EPS) {
+        return ring.center;
+    }
+
+    // We use the closest ring point in shape space as the initial guess
+    // for Newton-Raphson.
+    uint ringBasis0Idx;
+    uint ringBasis1Idx;
+
+    if (ring.axis == RING_AXIS_X) {
+        ringBasis0Idx = 1;
+        ringBasis1Idx = 2;
+    } else if (ring.axis == RING_AXIS_Y) {
+        ringBasis0Idx = 0;
+        ringBasis1Idx = 2;
+    } else {
+        ringBasis0Idx = 0;
+        ringBasis1Idx = 1;
+    }
+
+    // The closest ring point in shape space can be obtained by projecting
+    // Pshape onto the ring plane, and then pushing the projected point to
+    // the ring's boundary along the radial direction.
+    const vec3 ringCenterToP = Pshape - ring.center;
+
+    const vec2 radialDir = vec2(ringCenterToP[ringBasis0Idx],
+                                ringCenterToP[ringBasis1Idx]);
+
+    // If Pshape lies on the ring's axis, use an arbitrary initial direction.
+    const vec2 initRingDir = SafeNormalize(radialDir, vec2(1.0, 0.0));
+
+    // Converting to vec4 explicitly in case shapeToPixelClip is a
+    // double-precision matrix.
+    const vec4 ringBasis0Clip = ring.radius *
+                                vec4(shapeToPixelClip[ringBasis0Idx]);
+    const vec4 ringBasis1Clip = ring.radius *
+                                vec4(shapeToPixelClip[ringBasis1Idx]);
+
+    // Run Newton-Raphson on initial ring dir to obtain the ring dir
+    // corresponding to the (approx.) smallest screen-space distance.
+    const vec4 ringCenterClip = vec4(shapeToPixelClip * vec4(ring.center, 1.0));
+
+    const vec2 finalRingDir = RingDistNR(Pscreen,
+                                         ringBasis0Clip,
+                                         ringBasis1Clip,
+                                         ringCenterClip,
+                                         initRingDir);
+    const float cosT = finalRingDir.x;
+    const float sinT = finalRingDir.y;
+
+    vec3 ringBasis0Shape = vec3(0.0);
+    ringBasis0Shape[ringBasis0Idx] = 1.0;
+
+    vec3 ringBasis1Shape = vec3(0.0);
+    ringBasis1Shape[ringBasis1Idx] = 1.0;
+
+    const vec3 ringDirShape = cosT * ringBasis0Shape + sinT * ringBasis1Shape;
+
+    return ring.center + ring.radius * ringDirShape;
+}
+
+// Returns the screen-space line segment point with the smallest pixel distance
+// to Pscreen.
+vec2 ComputeNearestLinePointScreen(const LineSeg3D lineSegShape,
+                                   const vec2 Pscreen,
+                                   const MAT4 shapeToPixelClip)
+{
+    const vec2 endPoint1Screen = TransformPoint(shapeToPixelClip,
+                                                lineSegShape.endPoint1).xy;
+    const vec2 endPoint2Screen = TransformPoint(shapeToPixelClip,
+                                                lineSegShape.endPoint2).xy;
+
+    const vec2 lineSegVec = endPoint1Screen - endPoint2Screen;
+
+    // Case where the 2 end points project to the same screen-space point.
+    const float lineSegLenSq = dot(lineSegVec, lineSegVec);
+    if (lineSegLenSq < EPS) {
+        return endPoint1Screen;
+    }
+
+    const vec2 lineDir = lineSegVec * inversesqrt(lineSegLenSq);
+
+    // Out-of-bounds cases.
+    if (dot(lineDir, Pscreen - endPoint2Screen) <= 0.0) {
+        return endPoint2Screen;
+    }
+
+    if (dot(lineDir, Pscreen - endPoint1Screen) >= 0.0) {
+        return endPoint1Screen;
+    }
+
+    // General case.
+    return endPoint2Screen
+           + dot(Pscreen - endPoint2Screen, lineDir) * lineDir;
 }
 
 --- --------------------------------------------------------------------------
@@ -361,6 +1841,78 @@ bool ShouldDiscardByClipPlanes(vec3 Peye)
     return false;
 }
 
+// Returns a matrix whose output xy coordinates, after the perspective divide,
+// are measured in pixels (relative to the viewport center) instead of NDC.
+// viewportResolution is the viewport size in pixels.
+MAT4 GetShapeToPixelClip(const MAT4 projMat,
+                         const MAT4 shapeToEye,
+                         const vec2 viewportResolution)
+{
+    const vec2 pixelsPerNdc = 0.5 * viewportResolution;
+
+    // Scale the x and y rows.
+    const vec4 rowScale = vec4(pixelsPerNdc, 1.0, 1.0);
+
+    MAT4 projPixel = projMat;
+    projPixel[0] *= rowScale;
+    projPixel[1] *= rowScale;
+    projPixel[2] *= rowScale;
+    projPixel[3] *= rowScale;
+
+    return projPixel * shapeToEye;
+}
+
+// Returns the window-space depth of Peye, offset by the wireframe depth bias
+// and clamped to be no less than gl_FragCoord.z so that the depth_greater
+// qualifier is respected.
+float WindowDepthFromPeye(const MAT4 projMat, const vec3 Peye)
+{
+    const float ndcDepth = TransformPoint(projMat, Peye).z;
+    const float windowDepth = NDCToWindowDepth(ndcDepth);
+
+    return max(windowDepth + GetEdgeDepthBias(), gl_FragCoord.z);
+}
+
+bool ShouldDiscardByDepthReadback(const MAT4 projMat,
+                                  const vec3 Peye,
+                                  const float opaqueZWindow)
+{
+    const float windowDepth = WindowDepthFromPeye(projMat, Peye);
+    return windowDepth >= opaqueZWindow;
+}
+
+#ifdef HD_MATERIAL_TAG_TRANSLUCENT
+#ifdef HD_HAS_depthReadback
+#define OIT_TRANSLUCENT_PASS
+#else
+// Translucent implicits without depthReadback are in the OIT opaque pass.
+#define OIT_OPAQUE_PASS
+#endif
+#endif
+
+bool RenderAccumulatedOutput(const MAT4 projMat,
+                             const vec3 Peye,
+                             const vec3 Neye,
+                             const vec4 color,
+                             const float coverage)
+{
+    if (!ApplyCoverageSampleMask(coverage)) {
+        return false;
+    }
+
+    // hard code patchCoord since the entire implicit surface is one "patch"
+    const vec4 patchCoord = vec4(0);
+    RenderOutput(vec4(Peye, 1), Neye, color, patchCoord);
+
+#ifndef OIT_TRANSLUCENT_PASS
+    // If we are not in the OIT translucent pass, set gl_FragDepth at the first
+    // hit that gets rendered.
+    gl_FragDepth = WindowDepthFromPeye(projMat, Peye);
+#endif
+
+    return true;
+}
+
 void main(void)
 {
     const Shape shape = ConstructShape();
@@ -374,20 +1926,56 @@ void main(void)
                                 HdGet_transformInverse()) *
                             GetWorldToViewInverseMatrix();
 
+    const MAT4 projMat = GetProjectionMatrix();
+    const bool isCoverageEnabled = IsCoverageEnabled();
+    const vec2 viewportResolution = GetViewport().zw;
+
+    const MAT4 shapeToPixelClip = GetShapeToPixelClip(projMat,
+                                                      shapeToEye,
+                                                      viewportResolution);
+
     const vec3 rayDirEye = ComputeRayDirectionEye(inData.Peye);
 
-    Ray rayShape;
-    rayShape.origin = TransformPoint(eyeToShape, inData.Peye);
-    rayShape.dir = TransformDir(eyeToShape, rayDirEye);
+#ifdef OIT_TRANSLUCENT_PASS
+    // This section needs to come here to keep texture sampling in uniform
+    // control flow.
+    const float opaqueZWindow = SampleZBuffer(gl_FragCoord.xy);
+#endif
 
-    const SortedHits shapeHits = ComputeHitsShape(shape, rayShape);
+    Ray centerRayEye;
+    centerRayEye.origin = inData.Peye;
+    centerRayEye.dir = rayDirEye;
 
-    // Iterate over the sorted hits and choose the first one not clipped away
-    bool frontFacing;
-    vec3 Peye;
-    Point pointShape;
+    const Rays raysEye = ComputeRaysEye(centerRayEye,
+                                        isCoverageEnabled,
+                                        viewportResolution);
+    const Rays raysShape = TransformRays(raysEye, eyeToShape);
+    const Ray rayShape = raysShape.samples[CENTER_IDX];
 
-    int chosenIdx = -1;
+    SortedHits shapeHits = ComputeHitsShape(shape, raysShape, isCoverageEnabled);
+
+    vec4 albedo = vec4(0.5, 0.5, 0.5, 1);
+#ifdef HD_HAS_displayColor
+    albedo.rgb = HdGet_displayColor().rgb;
+#endif
+#ifdef HD_HAS_displayOpacity
+    albedo.a = HdGet_displayOpacity();
+#endif
+
+    // Process all hits.
+    float pixelCoverage = 0.0;
+    bool anyRendered = false;
+    vec4 weightedColorSum = vec4(0.0);
+
+    // Track the Neye and Peye for the most dominant hit.
+    float maxHitCoverage = 0.0;
+    vec3 maxWeightNeye = vec3(0.0);
+    vec3 maxWeightPeye = vec3(0.0);
+
+    bool hasPartialFrontHit = false;
+
+    const mat3 NshapeToNeye = transpose(Mat4ToMat3(eyeToShape));
+
     for (int i = 0; i < MAX_HITS; i++) {
         // Invalids sort to the end
         if (!IsValidHit(shapeHits.hits[i].t)) {
@@ -399,38 +1987,209 @@ void main(void)
             continue;
         }
 
-        pointShape.position = rayShape.origin + shapeHits.hits[i].t * rayShape.dir;
-        Peye = TransformPoint(shapeToEye, pointShape.position);
+        Point pointShape;
+        pointShape.position = rayShape.origin +
+                              shapeHits.hits[i].t * rayShape.dir;
+        pointShape.segment = shapeHits.hits[i].segment;
 
-        if (!ShouldDiscardByClipPlanes(Peye)) {
-            // Hits at even indices are marked as frontFacing
-            frontFacing = (i % 2) == 0;
-            pointShape.segment = shapeHits.hits[i].segment;
+        const vec3 Nshape = ComputeNormalShape(shape, pointShape);
 
-            chosenIdx = i;
+        const bool frontFacing = IsFrontFacing(NshapeToNeye, Nshape, rayDirEye);
 
+        if (ShouldDiscardBasedOnShading(frontFacing)) {
+            continue;
+        }
+
+        // If a front-facing partial hit exists, we want to make sure that
+        // we only account for front-facing hits in the coverage
+        // accumulation.
+        if (hasPartialFrontHit && !frontFacing) {
+            continue;
+        }
+
+        const vec3 Peye = TransformPoint(shapeToEye, pointShape.position);
+        if (ShouldDiscardByClipPlanes(Peye)) {
+            continue;
+        }
+
+#ifdef OIT_TRANSLUCENT_PASS
+        if (ShouldDiscardByDepthReadback(projMat, Peye, opaqueZWindow)) {
+            continue;
+        }
+#endif
+
+        // XXX: We can probably add an optimization to prevent duplicate
+        // calculations for edge-only cases. If we do that, we will need to
+        // ensure that we write the correct depth.
+        const float edgeDist = GetMinEdgeDistance(shape,
+                                                  pointShape,
+                                                  shapeToEye,
+                                                  shapeToPixelClip,
+                                                  NshapeToNeye,
+                                                  rayDirEye);
+
+        const float edgeBlend = GetEdgeBlendFactor(edgeDist);
+        if (ShouldDiscardBasedOnEdgeCoverage(edgeBlend)) {
+            continue;
+        }
+
+        // We get -Neye if this is a backface and the surface is double-sided
+        const vec3 Neye = GetShadingNormal(
+                            normalize(NshapeToNeye * Nshape), frontFacing);
+
+        // hard code patchCoord since the entire implicit surface is one "patch"
+        const vec4 patchCoord = vec4(0);
+
+        vec4 color = ShadingTerminal(vec4(Peye, 1), Neye, albedo, patchCoord);
+
+        color = ApplyEdgeColor(color, edgeBlend);
+
+#ifdef HD_MATERIAL_TAG_MASKED
+        if (ShouldDiscardByAlpha(color)) {
+            continue;
+        }
+#endif
+
+#ifdef OIT_TRANSLUCENT_PASS
+        // OIT translucent pass does not handle opaque pixels.
+        if (color.a >= 1.0) {
             break;
         }
+#endif
+
+#ifdef OIT_OPAQUE_PASS
+        // OIT opaque pass does not handle translucent pixels.
+        if (color.a < 1.0) {
+            continue;
+        }
+#endif
+
+        float hitCoverage = shapeHits.hits[i].coverage;
+
+        if (hitCoverage <= 0.0) {
+            continue;
+        }
+
+        if (frontFacing && hitCoverage < 1.0 && !hasPartialFrontHit) {
+            // Back-facing hits that were accumulated before the first partial
+            // front-facing hit must not contribute to the pixel, since the
+            // front-facing hit occludes them.
+            if (maxHitCoverage > 0.0) {
+                pixelCoverage = 0.0;
+                weightedColorSum = vec4(0.0);
+                maxHitCoverage = 0.0;
+                maxWeightNeye = vec3(0.0);
+                maxWeightPeye = vec3(0.0);
+            }
+
+            hasPartialFrontHit = true;
+        }
+
+        weightedColorSum += hitCoverage * color;
+        pixelCoverage += hitCoverage;
+
+        if (hitCoverage > maxHitCoverage) {
+            maxWeightNeye = Neye;
+            maxWeightPeye = Peye;
+            maxHitCoverage = hitCoverage;
+        }
+
+        if (pixelCoverage < 1.0) {
+            continue;
+        }
+
+        RenderAccumulatedOutput(projMat,
+                                maxWeightPeye,
+                                maxWeightNeye,
+                                weightedColorSum / pixelCoverage,
+                                pixelCoverage);
+
+        anyRendered = true;
+
+        // Reset the accumulation after every rendered hit, so that in the
+        // OIT translucent pass, each subsequent hit is rendered on its own.
+        pixelCoverage = 0.0;
+        weightedColorSum = vec4(0.0);
+        maxHitCoverage = 0.0;
+        maxWeightNeye = vec3(0.0);
+        maxWeightPeye = vec3(0.0);
+
+#ifndef OIT_TRANSLUCENT_PASS
+        break;
+#endif
     }
 
-    if (chosenIdx < 0) {
-        discard;
-        return;
+    if (!anyRendered) {
+        if (pixelCoverage <= 0.0 ||
+            !RenderAccumulatedOutput(projMat,
+                                     maxWeightPeye,
+                                     maxWeightNeye,
+                                     weightedColorSum / pixelCoverage,
+                                     pixelCoverage)) {
+            discard;
+            return;
+        }   
     }
+}
 
-    DiscardBasedOnShading(frontFacing);
+#undef OIT_TRANSLUCENT_PASS
+#undef OIT_OPAQUE_PASS
 
-    const mat3 matrixForNormal = transpose(Mat4ToMat3(eyeToShape));
+--- --------------------------------------------------------------------------
+-- layout ImplicitSurface.Vertex.Points
 
-    const vec3 Nshape = ComputeNormalShape(shape, pointShape);
+[
+    ["out block", "VertexData", "outData",
+        ["vec3", "Peye"]
+    ]
+]
 
-    // We get -Neye if this is a backface and the surface is double-sided
-    const vec3 Neye = GetShadingNormal(
-                        normalize(matrixForNormal * Nshape), frontFacing);
+--- --------------------------------------------------------------------------
+-- glsl ImplicitSurface.Vertex.Points
 
-    const vec3 ndc = TransformPoint(GetProjectionMatrix(), Peye);
+// Fwd declare methods defined in pointId.glslfx, that are used below.
+FORWARD_DECL(int GetPointId());
+FORWARD_DECL(float GetPointRasterSize(int));
+FORWARD_DECL(void ProcessPointId(int));
 
-    gl_FragDepth = NDCToWindowDepth(ndc.z);
+void main(void)
+{
+    ProcessPrimvarsIn();
+    const MAT4 objToEye = GetWorldToViewMatrix() *
+                          ApplyInstanceTransform(HdGet_transform());
+
+    // For native implicit surfaces, we draw a single camera-facing point at
+    // the origin of the object.
+    const vec3 origin = vec3(0.0);
+    outData.Peye = TransformPoint(objToEye, origin);
+
+    int pointId = GetPointId();
+    gl_PointSize = ApplyPointSizeBias(GetPointRasterSize(pointId));
+    ProcessPointId(pointId);
+
+    gl_Position = vec4(GetProjectionMatrix() * vec4(outData.Peye, 1.0));
+    ApplyClipPlanes(vec4(outData.Peye, 1.0));
+}
+
+--- --------------------------------------------------------------------------
+-- layout ImplicitSurface.Fragment.Points
+
+[
+    ["in block", "VertexData", "inData",
+        ["vec3", "Peye"]
+    ]
+]
+
+--- --------------------------------------------------------------------------
+-- glsl ImplicitSurface.Fragment.Points
+
+void main(void)
+{
+    ApplyDiskSampleMask();
+
+    const vec3 Peye = inData.Peye;
+    // camera facing.
+    const vec3 Neye = vec3(0, 0, 1);
 
     vec4 color = vec4(0.5, 0.5, 0.5, 1);
 #ifdef HD_HAS_displayColor
@@ -440,9 +2199,7 @@ void main(void)
     color.a = HdGet_displayOpacity();
 #endif
 
-    // hard code patchCoord since the entire implicit surface is one "patch"
-    const vec4 patchCoord = vec4(0, 0.5, 0, 0);
-
+    const vec4 patchCoord = vec4(0);
     color = ShadingTerminal(vec4(Peye, 1), Neye, color, patchCoord);
 
 #ifdef HD_MATERIAL_TAG_MASKED

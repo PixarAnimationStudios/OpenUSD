@@ -26,6 +26,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 class UsdSkelRoot;
 class UsdSkelAnimation;
+class UsdSkelCache;
 class UsdSkelSkeleton;
 class UsdSkelSkeletonQuery;
 class UsdSkelSkinningQuery;
@@ -110,6 +111,10 @@ private:
  
     friend class UsdSkelAnimQuery;
     friend class UsdSkelSkeletonQuery;
+    // Get a skel query for \p skel that is animated by \p animPrim in
+    // place of the skeleton's bound animation source. See cacheImpl.h.
+    friend UsdSkelSkeletonQuery UsdSkel_GetSkelQueryWithAnimSource(
+        const UsdSkelCache&, const UsdSkelSkeleton&, const UsdPrim&);
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

@@ -42,7 +42,7 @@ class TestPhonyCapabilityGraph(unittest.TestCase):
 
 
 class TestFileFormatRegistryQuery(unittest.TestCase):
-    """Verify GetFileFormatImpliedCapabilities for UsdProfilesTestPhonyFileFormat.
+    """Verify GetTypeImpliedCapabilities for UsdProfilesTestPhonyFileFormat.
 
     The registry returns just the set of implied capability names; strengths
     are recorded by the consumer on its ClaimsAPI.
@@ -55,18 +55,23 @@ class TestFileFormatRegistryQuery(unittest.TestCase):
     def test_PhonyFileFormatImpliesFileFormatCapability(self):
         t = Tf.Type.FindByName("UsdProfilesTestPhonyFileFormat")
         self.assertFalse(t.isUnknown)
-        caps = PR.GetFileFormatImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertIn("test.phony.fileformat", caps)
 
     def test_UnknownTypeReturnsEmpty(self):
-        caps = PR.GetFileFormatImpliedCapabilities(Tf.Type.Unknown)
+        caps = PR.GetTypeImpliedCapabilities(Tf.Type.Unknown)
         self.assertEqual(caps, set())
 
     def test_ResultIsCached(self):
         t = Tf.Type.FindByName("UsdProfilesTestPhonyFileFormat")
-        caps1 = PR.GetFileFormatImpliedCapabilities(t)
-        caps2 = PR.GetFileFormatImpliedCapabilities(t)
+        caps1 = PR.GetTypeImpliedCapabilities(t)
+        caps2 = PR.GetTypeImpliedCapabilities(t)
         self.assertEqual(caps1, caps2)
+
+    def test_SchemaTypeImpliedCapabilities(self):
+        # The same query answers for schema types as for file-format types.
+        t = Tf.Type.FindByName("UsdColorSpaceAPI")
+        self.assertIn("usd.core.colorspace", PR.GetTypeImpliedCapabilities(t))
 
 
 class TestFileFormatAggregation(unittest.TestCase):
@@ -128,6 +133,29 @@ class TestFileFormatAggregation(unittest.TestCase):
 
         merged = claims.PopulateCapabilityUsages()
         self.assertEqual(merged["test.phony.fileformat"], "enhancement")
+
+    def test_PrimImpliedCapabilities(self):
+        stage = Usd.Stage.CreateInMemory()
+        stage.GetRootLayer().subLayerPaths.append(self._phonyPath())
+        root = stage.DefinePrim("/Root")
+        Usd.ColorSpaceAPI.Apply(root)
+        self.assertEqual(PR.GetPrimImpliedCapabilities(root),
+                         {"usd.core.colorspace", "test.phony.fileformat"})
+        # Implications only: authored usages aren't included.
+        CA.Apply(root).SetCapabilityUsage("vendor.authored", "soft")
+        self.assertNotIn("vendor.authored",
+                         PR.GetPrimImpliedCapabilities(root))
+        self.assertEqual(PR.GetPrimImpliedCapabilities(Usd.Prim()), set())
+
+    def test_PrimTypeImplication(self):
+        # The test plugin declares the typed schema PhonyTyped.
+        stage = Usd.Stage.CreateInMemory()
+        prim = stage.DefinePrim("/Typed", "PhonyTyped")
+        self.assertEqual(PR.GetPrimImpliedCapabilities(prim),
+                         {"test.phony.typed"})
+        t = Tf.Type.FindByName("UsdProfilesTestPhonyTyped")
+        self.assertEqual(PR.GetTypeImpliedCapabilities(t),
+                         {"test.phony.typed"})
 
     def test_AnonymousLayerNotCounted(self):
         # In-memory stages only have anonymous layers; none should contribute

@@ -12,12 +12,10 @@
 #include "pxr/base/ts/api.h"
 
 #include "pxr/base/gf/duration.h"
-#include "pxr/base/gf/interval.h"
 #include "pxr/base/gf/timeCode.h"
 #include "pxr/base/gf/vec2d.h"
 #include "pxr/base/tf/preprocessorUtilsLite.h"
 
-#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -133,9 +131,6 @@ enum TsSplineSampleSource
 {
     TsSourcePreExtrap,          //< Extrapolation before the first knot
     TsSourcePreExtrapLoop,      //< Looped extrapolation before the first knot
-    TsSourceInnerLoopPreEcho,   //< Echoed copy of an inner loop prototype
-    TsSourceInnerLoopProto,     //< This is the inner loop prototype
-    TsSourceInnerLoopPostEcho,  //< Echoed copy of an inner loop prototype
     TsSourceKnotInterp,         //< "Normal" knot interpolation
     TsSourcePostExtrap,         //< Extrapolation after the last knot
     TsSourcePostExtrapLoop,     //< Looped extrapolation after the last knot
@@ -171,78 +166,6 @@ enum TsTangentAlgorithm
     TsTangentAlgorithmAutoEase
 };
 
-#if !defined(doxygen)
-// TsLoopParams is deprecated. Declare an non-deprecated replacement
-// we can use internally to avoid compiler warnings when building
-// our own code.
-class Ts_LoopParams;
-using TsLoopParams [[deprecated("TsSpline inner looping is deprecated")]] =
-    Ts_LoopParams;
-#endif
-
-/// Inner-loop parameters.
-///
-/// \deprecated Inner looping has been deprecated and will be removed.
-///
-/// At most one inner-loop region can be specified per spline.  Only whole
-/// numbers of pre- and post-iterations are supported.
-///
-/// The value offset specifies the difference between the values at the starts
-/// of consecutive iterations.
-///
-/// There must always be a knot at the protoStart time; otherwise the loop
-/// parameters are invalid and will be ignored.
-///
-/// A copy of the start knot is always made at the end of the prototype region.
-/// This is true even if there is no post-looping; it ensures that all
-/// iterations (including pre-loops) match the prototype region exactly.
-///
-/// Enabling inner looping will generally change the shape of the prototype
-/// interval (and thus all looped copies), because the first knot is echoed as
-/// the last.  Inner looping does not aim to make copies of an existing shape;
-/// it aims to set up for continuity at loop joins.
-///
-/// When inner looping is applied, any knots specified in the pre-looped or
-/// post-looped intervals are removed from consideration, though they remain in
-/// the spline parameters.  A knot exactly at the end of the prototype interval
-/// is not part of the prototype; it will be ignored, and overwritten by the
-/// start-knot copy.
-///
-/// When protoEnd <= protoStart, inner looping is disabled.
-///
-/// Negative numbers of loops are not meaningful; they are treated the same as
-/// zero counts.  These quantities are signed only so that accidental underflow
-/// does not result in huge loop counts.
-///
-#if defined(doxygen)
-class TsLoopParams
-#else
-class Ts_LoopParams
-#endif // doxygen
-{
-public:
-    TsTime protoStart = 0.0;
-    TsTime protoEnd = 0.0;
-    int32_t numPreLoops = 0;
-    int32_t numPostLoops = 0;
-    double valueOffset = 0.0;
-
-public:
-    TS_API
-    bool operator==(const Ts_LoopParams &other) const;
-
-    TS_API
-    bool operator!=(const Ts_LoopParams &other) const;
-
-    /// Returns the prototype region, [protoStart, protoEnd).
-    TS_API
-    GfInterval GetPrototypeInterval() const;
-
-    /// Returns the union of the prototype region and the echo region(s).
-    TS_API
-    GfInterval GetLoopedInterval() const;
-};
-
 /// Extrapolation parameters for the ends of a spline beyond the knots.
 ///
 class TsExtrapolation
@@ -256,10 +179,6 @@ public:
 
     // Used only in looping extrapolation modes to optionally specify a
     // subsection of the spline.
-    //
-    // This setting is incompatible with inner looping. Attempts to set
-    // extrapolation with a non-null loopBoundaryTime on a spline with inner
-    // looping, and vice versa, will cause a TF_CODING_ERROR to be issued.
     //
     // When this has no value, this extrapolation loops the full knot region.
     //
@@ -330,7 +249,7 @@ public:
 /// The \c polylines and \c sources vectors are parallel arrays. In other words,
 /// the source for the \c Polyline in \c polylines[i] is in \c sources[i] and
 /// the two vectors have the same size.
-/// \sa \ref TsSplineSamples and \ref TsSpline::SampleWithSources
+/// \sa \ref TsSplineSamples and \ref TsSpline::Sample
 template <typename Vertex>
 class TsSplineSamplesWithSources
 {

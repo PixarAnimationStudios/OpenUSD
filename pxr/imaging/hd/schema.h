@@ -14,8 +14,9 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-// ----------------------------------------------------------------------------
-
+/// \class HdSchema
+/// \ingroup group_hd_Schemas
+///
 /// Schema classes represent a structured view of the inherently unstructured
 /// container data source passed into the constructor. They're used to
 /// represent what fields a given object is expected to have.
@@ -25,13 +26,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 class HdSchema
 {
 public:
+    /// Construct a schema view of the provided container data source.
     HdSchema(HdContainerDataSourceHandle container)
      : _container(std::move(container)) {}
-
 
     /// Returns the container data source that this schema is interpreting.
     HD_API
     HdContainerDataSourceHandle GetContainer() const;
+
+    /// A schema is defined if it has a non-null container data source.
     HD_API
     bool IsDefined() const;
 

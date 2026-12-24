@@ -1,0 +1,11 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": []
+            },
+            "Name": "TestInvalidProfilesType",
+            "Type": "resource"
+        }
+    ]
+}

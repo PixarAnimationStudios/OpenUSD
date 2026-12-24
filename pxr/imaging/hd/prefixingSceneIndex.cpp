@@ -165,9 +165,24 @@ public:
         SdfPathExpression result =
             _inputDataSource->GetTypedValue(shutterOffset);
 
+        // Don't alter trivial expressions; that way, they continue to
+        // match everything.
+        if (_IsTrivial(result)) {
+            return result;
+        }
+
         return result.ReplacePrefix(
             SdfPath::AbsoluteRootPath(),
             _si.AddPrefix(SdfPath::AbsoluteRootPath()));
+    }
+
+private:
+    static bool
+    _IsTrivial(const SdfPathExpression &expr)
+    {
+        static const SdfPathExpression everythingButProperties("~//*.*");
+        return expr == SdfPathExpression::Everything() ||
+               expr == everythingButProperties;
     }
 
 private:
@@ -420,7 +435,9 @@ HdPrefixingSceneIndex::GetChildPrimPaths(const SdfPath &primPath) const
     // element that matches. For example if our prefix is "/A/B/C/D" and 
     // primPath is "/A/B", we'd like to return "C".
     if (_prefix.HasPrefix(primPath)) {
-        return {_prefix.GetPrefixes()[primPath.GetPathElementCount()]};
+        // primPath is a strict prefix of _prefix, so this is at least 0.
+        return {_prefix.GetAncestor(_prefix.GetPathElementCount() -
+                                    primPath.GetPathElementCount() - 1)};
     }
 
     return {};

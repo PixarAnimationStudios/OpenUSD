@@ -381,26 +381,23 @@ public:
         // This thread owns a read lock, attempt to upgrade to write lock.  If
         // we do so without an intervening writer, return true, otherwise return
         // false.
-        const auto acquire = std::memory_order_acquire;
-        const auto release = std::memory_order_release;
-        bool atomic = true;
-        while (true) {
-            int state = _lockState.fetch_or(WriterFlag, acquire);
-            if (!(state & WriterFlag)) {
-                // We set the flag, release our reader count and wait for any
-                // other pending readers.  Release ordering on the fetch_sub
-                // pairs with the acquire in _WaitForReaders.
-                if (_lockState.fetch_sub(
-                        OneReader, release) != (OneReader | WriterFlag)) {
-                    _WaitForReaders();
-                }
-                return atomic;
+        int state = _lockState.fetch_or(WriterFlag, std::memory_order_acquire);
+        if (!(state & WriterFlag)) {
+            // We set the flag, release our reader count and wait for any other
+            // pending readers.
+            if (_lockState.fetch_sub(OneReader, std::memory_order_release) !=
+                (OneReader | WriterFlag)) {
+                _WaitForReaders();
             }
-            // There was other writer activity -- wait for it to clear, then
-            // retry.
-            atomic = false;
-            _WaitForWriter();
+            return true;
         }
+        // Another writer holds the flag, and it is waiting for readers,
+        // including this one, to release.  Waiting for that writer while
+        // holding our read lock would deadlock, so release it and acquire the
+        // write lock normally.
+        ReleaseRead();
+        AcquireWrite();
+        return false;
     }
 
     /// Downgrade this mutex, which must be locked for write by this thread, to

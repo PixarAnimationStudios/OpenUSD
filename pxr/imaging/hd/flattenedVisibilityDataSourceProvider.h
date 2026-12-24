@@ -13,6 +13,13 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \class HdFlattenedVisibilityDataSourceProvider
+/// \ingroup group_hd_Flattening
+///
+/// Flattens the `visibility` data source.
+///
+/// \see HdVisibilitySchema
+///
 class HdFlattenedVisibilityDataSourceProvider :
     public HdFlattenedDataSourceProvider
 {

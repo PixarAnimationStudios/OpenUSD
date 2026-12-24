@@ -14,7 +14,7 @@
 #include "pxr/exec/vdf/api.h"
 #include "pxr/exec/vdf/types.h"
 
-#include <tbb/spin_mutex.h>
+#include "pxr/base/tf/spinMutex.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -184,7 +184,7 @@ private:
     int _specIndex;
 
     // Sychronize concurrently connecting to this output.
-    tbb::spin_mutex _connectionsMutex;
+    TfSpinMutex _connectionsMutex;
 };
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -42,12 +42,16 @@ public:
     /// \name Overrides for Pure Virtual Legacy Methods
     // ---------------------------------------------------------------------- //
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     SdfPath Populate(
         UsdPrim const& prim,
         UsdImagingIndexProxy* index,
         UsdImagingInstancerContext const*
             instancerContext = nullptr) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     void TrackVariability(
         UsdPrim const& prim,
         SdfPath const& cachePath,
@@ -56,6 +60,8 @@ public:
             const override
     {}
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     void UpdateForTime(
         UsdPrim const& prim,
         SdfPath const& cachePath, 
@@ -65,11 +71,15 @@ public:
             const override
     {}
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     HdDirtyBits ProcessPropertyChange(
         UsdPrim const& prim,
         SdfPath const& cachePath,
         TfToken const& propertyName) override;
 
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     void MarkDirty(
         UsdPrim const& prim,
         SdfPath const& cachePath,
@@ -78,6 +88,8 @@ public:
     {}
 
 protected:
+    /// \deprecated Hydra 1.0 scene delegate API; use the scene index
+    /// API instead.
     void _RemovePrim(
         SdfPath const& cachePath,
         UsdImagingIndexProxy* index) override

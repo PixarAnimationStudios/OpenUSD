@@ -21,14 +21,14 @@ PXR_NAMESPACE_OPEN_SCOPE
 // Storing MaterialX-Hydra counterparts and other Hydra specific information
 struct HdSt_MxShaderGenInfo {
     HdSt_MxShaderGenInfo() 
-        : textureNames(MaterialX::StringVec()),
-          primvarMap(MaterialX::StringMap()), 
+        : textureNames(std::map<std::string, std::string>()),
+          primvarMap(std::map<std::string, std::string>()), 
           primvarDefaultValueMap(MaterialX::StringMap()), 
           defaultTexcoordName("st"),
           materialTag(HdStMaterialTagTokens->defaultMaterialTag.GetString()),
           bindlessTexturesEnabled(false) {}
-    MaterialX::StringVec textureNames;
-    MaterialX::StringMap primvarMap;
+    std::map<std::string, std::string> textureNames;
+    std::map<std::string, std::string>  primvarMap;
     MaterialX::StringMap primvarDefaultValueMap;
     std::string defaultTexcoordName;
     std::string materialTag;

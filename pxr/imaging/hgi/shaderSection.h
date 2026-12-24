@@ -10,6 +10,7 @@
 
 #include "pxr/pxr.h"
 #include "pxr/imaging/hgi/api.h"
+#include "pxr/imaging/hgi/enums.h"
 #include <memory>
 #include <ostream>
 #include <string>
@@ -105,6 +106,15 @@ private:
     const std::string _arraySize;
     const std::string _blockInstanceIdentifier;
 };
+
+/// Returns the name of the shader sampler/image variable generated for
+/// a texture named \p name; eg sampler2d_<name>.
+HGI_API
+std::string HgiGetTextureVariableName(
+    std::string const &name,
+    uint32_t dimensions,
+    HgiShaderTextureType textureType,
+    bool writable = false);
 
 PXR_NAMESPACE_CLOSE_SCOPE
 

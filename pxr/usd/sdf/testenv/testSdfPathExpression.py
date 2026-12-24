@@ -106,6 +106,13 @@ class TestSdfPathExpression(unittest.TestCase):
         self.assertEqual(Or(varyingTrue, constFalse), varyingTrue)
         self.assertEqual(Or(varyingTrue, constTrue), constTrue)
 
+    def test_PredicateMakeOp(self):
+        P = Sdf.PredicateExpression
+        a, b = P('a'), P('b')
+        self.assertEqual(P.MakeOp(P.Or, a, b), P('a or b'))
+        self.assertEqual(P.MakeOp(P.And, left=a, right=b), P('a and b'))
+        self.assertEqual(P.MakeOp(P.ImpliedAnd, a, b).GetText(), 'a b')
+
     def test_Matching(self):
 
         evl = MatchEval('/foo/bar/*') 
@@ -228,6 +235,18 @@ class TestSdfPathExpression(unittest.TestCase):
         self.assertFalse(evl.Match(Sdf.Path("/a/b/x")))
         self.assertTrue(evl.Match(Sdf.Path("/a/b/x.y")))
         self.assertTrue(evl.Match(Sdf.Path("/a/b/x.ns:y")))
+
+        # A leading bare predicate may match the element before the next
+        # component.  The absolute root is not a candidate for that element,
+        # so '/b' does not match.  This used to read before the start of the
+        # path's prefixes and could crash.
+        evl = MatchEval("//{capital}/b")
+
+        self.assertFalse(evl.Match(Sdf.Path("/b")))
+        self.assertTrue(evl.Match(Sdf.Path("/A/b")))
+        self.assertFalse(evl.Match(Sdf.Path("/a/b")))
+        self.assertTrue(evl.Match(Sdf.Path("/x/y/A/b")))
+        self.assertFalse(evl.Match(Sdf.Path("/x/y/a/b")))
 
     def test_ComposeOver(self):
         # ComposeOver

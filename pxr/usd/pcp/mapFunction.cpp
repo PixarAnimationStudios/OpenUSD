@@ -913,88 +913,54 @@ PcpMapFunction::_MapPathExpressionImpl(
     ) const
 {
     using PathExpr = SdfPathExpression;
-    using Op = PathExpr::Op;
     using PathPattern = PathExpr::PathPattern;
     using ExpressionReference = PathExpr::ExpressionReference;
-    std::vector<SdfPathExpression> stack;
 
     auto map = [&](SdfPath const &path) {
         return _MapPathImpl(invert, path);
     };
 
-    auto logic = [&stack](Op op, int argIndex) {
-        if (op == PathExpr::Complement) {
-            if (argIndex == 1) {
-                stack.back() =
-                    PathExpr::MakeComplement(std::move(stack.back()));
-            }
-        }
-        else {
-            if (argIndex == 2) {
-                PathExpr arg2 = std::move(stack.back());
-                stack.pop_back();
-                stack.back() = PathExpr::MakeOp(
-                    op, std::move(stack.back()), std::move(arg2));
-            }
-        }
-    };
-
-    auto mapRef =
-        [&stack, &map, &unmappedRefs](ExpressionReference const &ref) {
+    auto mapRef = [&map, &unmappedRefs](ExpressionReference const &ref) {
+        // If empty path, retain the reference unchanged.
         if (ref.path.IsEmpty()) {
-            // If empty path, retain the reference unchanged.
-            stack.push_back(PathExpr::MakeAtom(ref));
+            return PathExpr::MakeAtom(ref);
         }
-        else {
-            SdfPath mapped = map(ref.path);
-            // This reference is outside the domain, push the Nothing()
-            // subexpression.
-            if (mapped.IsEmpty()) {
-                if (unmappedRefs) {
-                    unmappedRefs->push_back(ref);
-                }
-                stack.push_back(SdfPathExpression::Nothing());
+        SdfPath mapped = map(ref.path);
+        // This reference is outside the domain, so it maps to Nothing().
+        if (mapped.IsEmpty()) {
+            if (unmappedRefs) {
+                unmappedRefs->push_back(ref);
             }
-            // Otherwise push the mapped reference.
-            else {
-                stack.push_back(PathExpr::MakeAtom(
-                                    PathExpr::ExpressionReference {
-                                        mapped, ref.name }));
-            }
+            return PathExpr::Nothing();
         }
+        // Otherwise map the reference.
+        return PathExpr::MakeAtom(
+            PathExpr::ExpressionReference { mapped, ref.name });
     };
     
-    auto mapPattern = [&stack, &map,
-                       &unmappedPatterns](PathPattern const &pattern) {
+    auto mapPattern = [&map, &unmappedPatterns](PathPattern const &pattern) {
         // If the pattern starts with '//' we persist it unchanged, as we deem
         // the intent to be "search everything" regardless of context.  This is
         // as opposed to any kind of non-speculative prefix, which refers to a
         // specific prim or property in the originating context.
         if (pattern.HasLeadingStretch()) {
-            stack.push_back(PathExpr::MakeAtom(pattern));
+            return PathExpr::MakeAtom(pattern);
         }
-        else {
-            SdfPath mapped = map(pattern.GetPrefix());
-            // If the prefix path is outside the domain, push the Nothing()
-            // subexpression.
-            if (mapped.IsEmpty()) {
-                if (unmappedPatterns) {
-                    unmappedPatterns->push_back(pattern);
-                }
-                stack.push_back(SdfPathExpression::Nothing());
+        SdfPath mapped = map(pattern.GetPrefix());
+        // If the prefix path is outside the domain, it maps to Nothing().
+        if (mapped.IsEmpty()) {
+            if (unmappedPatterns) {
+                unmappedPatterns->push_back(pattern);
             }
-            // Otherwise push the mapped pattern.
-            else {
-                PathPattern mappedPattern(pattern);
-                mappedPattern.SetPrefix(mapped);
-                stack.push_back(PathExpr::MakeAtom(mappedPattern));
-            }
+            return PathExpr::Nothing();
         }
+        // Otherwise map the pattern.
+        PathPattern mappedPattern(pattern);
+        mappedPattern.SetPrefix(mapped);
+        return PathExpr::MakeAtom(std::move(mappedPattern));
     };
 
-    // Walk the expression and map it.
-    pathExpr.Walk(logic, mapRef, mapPattern);
-    return stack.empty() ? SdfPathExpression {} : stack.back();
+    return pathExpr.TransformAtoms(mapRef, mapPattern);
 }
 
 namespace {

@@ -6,14 +6,15 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 #include "pxr/exec/execUsd/valueOverride.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
 #include "pxr/base/tf/errorMark.h"
 #include "pxr/base/tf/pathUtils.h"
@@ -54,8 +55,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     (unknownComputation)
 );
 
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdComputeWithOverridesCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // This computation recursively requests itself on the prim's namespace
     // ancestor, then appends the string value of the 'attr' attribute.
@@ -102,19 +102,19 @@ TestComputeWithOverrides()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "Root" {
+        def TestAdHocTyped "Root" {
             string attr = "(Root)"
 
-            def CustomSchema "Child1" {
+            def TestAdHocTyped "Child1" {
                 string attr = "(Child1)"
             }
 
-            def CustomSchema "Child2" {
+            def TestAdHocTyped "Child2" {
                 string attr = "(Child2)"
             }
 
             # This prim is not part of the exec request.
-            def CustomSchema "Child3" {
+            def TestAdHocTyped "Child3" {
                 string attr = "(Child3)"
             }
         }
@@ -302,16 +302,16 @@ TestInvalidation()
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
         def Scope "Root" {
-            def CustomSchema "Child1" {
+            def TestAdHocTyped "Child1" {
                 custom rel relationship = </Root/Child2>
             }
 
-            def CustomSchema "Child2" {
+            def TestAdHocTyped "Child2" {
                 custom rel relationship = </Root/Child3>
                 string attr = "Child2.attr"
             }
 
-            def CustomSchema "Child3" {
+            def TestAdHocTyped "Child3" {
             }
         }
     )usd");
@@ -373,15 +373,15 @@ TestTopologicalUpdate()
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
         def Scope "Root" {
-            def CustomSchema "Child1" {
+            def TestAdHocTyped "Child1" {
                 custom rel relationship = </Root/Child2>
             }
 
-            def CustomSchema "Child2" {
+            def TestAdHocTyped "Child2" {
                 custom rel relationship = </Root/Child3>
             }
 
-            def CustomSchema "Child3" {
+            def TestAdHocTyped "Child3" {
             }
         }
     )usd");
@@ -451,10 +451,7 @@ TestTopologicalUpdate()
 int main()
 {
     // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdComputeWithOverrides");
+    TestExecUsdSchemasRegisterPlugin();
 
     TestComputeWithOverrides();
     TestInvalidation();

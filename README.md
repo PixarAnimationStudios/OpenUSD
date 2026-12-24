@@ -13,20 +13,20 @@ Build Status
 |         |   Status   |
 |:-------:|:---------:|
 |   dev   | [![BuildUSD](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml/badge.svg?branch=dev)](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml) |
-|  release | [![BuildUSD](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml/badge.svg?branch=release)](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml) |
+|  v26.11 | [![BuildUSD](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml/badge.svg?branch=v26.11)](https://github.com/PixarAnimationStudios/OpenUSD/actions/workflows/buildusd.yml) |
 
 Additional Documentation
 ------------------------
 
-* [User Documentation and Tutorials](http://openusd.org/docs/index.html)
-* [API Documentation](http://openusd.org/docs/api/index.html)
+* [User Documentation and Tutorials](https://openusd.org/release/index.html)
+* [API Documentation](https://openusd.org/release/api/index.html)
 * [Advanced Build Configuration](BUILDING.md)
 
 Getting Help
 ------------
 
 Need help understanding certain concepts in USD? See
-[Getting Help with USD](http://openusd.org/docs/Getting-Help-with-USD.html) or
+[Getting Help with USD](https://openusd.org/release/usdfaq.html) or
 visit our [forum](https://groups.google.com/forum/#!forum/usd-interest).
 
 If you are experiencing undocumented problems with the software, please 
@@ -83,7 +83,7 @@ Required:
 
 Required:
  - Python bindings
- - [PySide6](http://wiki.qt.io/PySide6) or [PySide2](http://wiki.qt.io/PySide2)
+ - [PySide6](http://wiki.qt.io/PySide6)
  - [PyOpenGL](https://pypi.python.org/pypi/PyOpenGL/)
 
 Getting and Building the Code
@@ -112,7 +112,7 @@ additional documentation for running cmake directly.
 - Optional (Can be ignored by passing `--no-python` as an argument to `build_usd.py`)
     - Python (required for [bindings and tests](BUILDING.md#python)) 
     - PyOpenGL (required for [usdview](BUILDING.md#usd-imaging))
-    - PySide6 or PySide2 (required for [usdview](BUILDING.md#usd-imaging))
+    - PySide6 (required for [usdview](BUILDING.md#usd-imaging))
 
 #### 2. Download the USD source code
 
@@ -253,5 +253,5 @@ Contributing
 ------------
 
 If you'd like to contribute to USD (and we appreciate the help!), please see
-the [Contributing](http://openusd.org/docs/Contributing-to-USD.html) page in the
-documentation for more information.
+the [Contributing](https://openusd.org/release/contributing_to_usd.html) page in 
+the documentation for more information.

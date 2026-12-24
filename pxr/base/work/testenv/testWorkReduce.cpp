@@ -17,6 +17,7 @@
 
 #include <functional>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -26,8 +27,8 @@ using namespace std::placeholders;
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
-static int
-sum(size_t begin, size_t end, int val, const std::vector<int>& v)
+static int64_t
+sum(size_t begin, size_t end, int64_t val, const std::vector<int>& v)
 {
     for (size_t i = begin; i < end; ++i)
         val += v[i];
@@ -35,8 +36,8 @@ sum(size_t begin, size_t end, int val, const std::vector<int>& v)
 }
 
 
-static int
-plus(int lhs, int rhs)
+static int64_t
+plus(int64_t lhs, int64_t rhs)
 {
     return lhs + rhs;
 }
@@ -61,9 +62,9 @@ _DoTBBTest(bool verify, const int arraySize, const size_t numIterations)
 
     TfStopwatch sw;
     sw.Start();
-    int res = 0;
+    int64_t res = 0;
     for (size_t i = 0; i < numIterations; i++) {
-         res = WorkParallelReduceN(0,
+         res = WorkParallelReduceN(int64_t(0),
             arraySize,
             std::bind(&sum, _1, _2, _3, v),
             std::bind(&plus, _1, _2));
@@ -71,7 +72,7 @@ _DoTBBTest(bool verify, const int arraySize, const size_t numIterations)
 
     if (verify) {
         TF_AXIOM(numIterations == 1);
-        TF_AXIOM(res = arraySize*(arraySize-1)/2);
+        TF_AXIOM(res == int64_t(arraySize)*(arraySize-1)/2);
     }
 
     sw.Stop();
@@ -108,6 +109,67 @@ _DoSignatureTest()
     WorkParallelReduceN(initial, 100, F(), B());
 }
 
+// Make sure that subranges are reduced in order.  The reduction need only be
+// associative, so each value passed to the loop callback must be the identity
+// or cover the subrange that immediately precedes the callback's, and each
+// reduction's lhs must immediately precede its rhs.
+void
+_DoOrderTest()
+{
+    struct Span
+    {
+        bool empty;
+        size_t begin, end;
+    };
+
+    const size_t n = 100000;
+    const Span span = WorkParallelReduceN(
+        Span { true, 0, 0 },
+        n,
+        [](size_t begin, size_t end, const Span &value) {
+            TF_AXIOM(value.empty || value.end == begin);
+            return Span { false, value.empty ? begin : value.begin, end };
+        },
+        [](const Span &lhs, const Span &rhs) {
+            if (lhs.empty) {
+                return rhs;
+            }
+            if (rhs.empty) {
+                return lhs;
+            }
+            TF_AXIOM(lhs.end == rhs.begin);
+            return Span { false, lhs.begin, rhs.end };
+        },
+        /* grainSize */ 1);
+
+    TF_AXIOM(!span.empty && span.begin == 0 && span.end == n);
+}
+
+// Make sure that a bool value works.  An implementation that stores
+// intermediate values in a std::vector<bool> could lose concurrent writes to
+// elements that share a word.  XOR makes every intermediate value affect the
+// result, though a lost write is still unlikely to be detected without a race
+// detector.
+void
+_DoBoolTest()
+{
+    const size_t n = 100001;
+    const bool parity = WorkParallelReduceN(
+        false,
+        n,
+        [](size_t begin, size_t end, bool value) {
+            for (size_t i = begin; i != end; ++i) {
+                value = !value;
+            }
+            return value;
+        },
+        [](bool lhs, bool rhs) {
+            return lhs != rhs;
+        },
+        /* grainSize */ 1);
+
+    TF_AXIOM(parity == (n % 2 == 1));
+}
 
 int
 main(int argc, char **argv)
@@ -127,6 +189,8 @@ main(int argc, char **argv)
         << std::endl;
 
     _DoSignatureTest();
+    _DoOrderTest();
+    _DoBoolTest();
 
     if (perfMode) {
 

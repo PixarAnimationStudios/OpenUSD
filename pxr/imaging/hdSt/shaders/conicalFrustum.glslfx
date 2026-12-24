@@ -136,8 +136,9 @@ float ComputeWeightedDot(const vec3 a, const vec3 b, const float k)
 //   interceptRadius = (radiusTop + radiusBot) / 2.
 // This subsumes the standard cylinder (slope = 0) and cone (one radius zero).
 // rayShape.dir need not be normalized.
-vec2 ComputeConicalFrustumLateralRoots(const ConicalFrustum conicalFrustum,
-                                       const Ray rayShape)
+// Returns the quadratic coefficients (a, halfB, c) of a*t^2 + b*t + c = 0.
+vec3 ComputeConicalFrustumLateralCoeffs(const ConicalFrustum conicalFrustum,
+                                        const Ray rayShape)
 {
     const float invHeight = abs(conicalFrustum.height) > EPS
                             ? 1.0 / conicalFrustum.height
@@ -156,12 +157,99 @@ vec2 ComputeConicalFrustumLateralRoots(const ConicalFrustum conicalFrustum,
                         - 2.0 * slopeInterceptRadius * rayShape.origin.z
                         - interceptRadius * interceptRadius;
 
-    return ComputeRoots(a, halfB, c);
+    return vec3(a, halfB, c);
 }
 
-// Computes the (unnormalized) normal direction for the point on the
-// given conical frustum in shape space.
-// Pshape is assumed to lie on the lateral surface of the conical frustum.
+// Returns the root, among those that are in front of the ray's origin,
+// whose hit point has the smaller |P.z|, or INF if there is none.
+float MinAbsZRoot(const vec2 roots, const Ray ray)
+{
+    const bool valid0 = IsValidHit(roots.x) && roots.x >= 0.0;
+    const bool valid1 = IsValidHit(roots.y) && roots.y >= 0.0;
+
+    if (!valid0 && !valid1) {
+        return INF;
+    }
+    if (!valid0) {
+        return roots.y;
+    }
+    if (!valid1) {
+        return roots.x;
+    }
+    
+    // Compare |P.z| for both roots.
+    if (abs(ray.origin.z + roots.x * ray.dir.z) <=
+            abs(ray.origin.z + roots.y * ray.dir.z)) {
+        return roots.x;
+    }
+
+    return roots.y;
+}
+
+// Returns the coefficients of the lateral surface's quadratic for the center
+// ray of the pixel and, if coverage is enabled, for the X and Y offset rays.
+QuadraticCoeffs
+ComputeLateralQuadraticCoeffs(const ConicalFrustum conicalFrustum,
+                              const Rays rays,
+                              const bool isCoverageEnabled)
+{
+    QuadraticCoeffs result;
+
+    const int sampleCount = isCoverageEnabled ? NUM_PIXEL_SAMPLES : 1;
+
+    for (int i = 0; i < sampleCount; i++) {
+        result.samples[i] = ComputeConicalFrustumLateralCoeffs(
+                                conicalFrustum,
+                                rays.samples[i]);
+    }
+
+    return result;
+}
+
+// Computes the near and far virtual hits for the given conical frustum, by
+// casting a ray through the pixel's covered region for the discriminant and the
+// rim clip functions.
+// The i-th virtual hit is the i-th root (near or far) of that ray, if it is
+// between the rims, and INF otherwise.
+vec2 ComputeLateralVirtualHits(const ConicalFrustum conicalFrustum,
+                               const Rays rays,
+                               const CoverageFnData discriminantData,
+                               const CoverageFnData rimClipData)
+{
+    const vec2 interiorPoint = ComputeRegionInteriorPoint(discriminantData,
+                                                          rimClipData);
+    const Ray interiorRay = ComputeRayThroughPoint(rays, interiorPoint);
+    const vec3 interiorCoeffs = ComputeConicalFrustumLateralCoeffs(
+                                    conicalFrustum,
+                                    interiorRay);
+    const vec2 interiorRoots = ComputeRoots(interiorCoeffs);
+
+    const float halfH = 0.5 * conicalFrustum.height;
+
+    const float nearAbsZ = abs(interiorRay.origin.z +
+                                interiorRoots.x * interiorRay.dir.z);
+    const bool nearInBounds = IsValidHit(interiorRoots.x) && nearAbsZ <= halfH;
+
+    const float farAbsZ = abs(interiorRay.origin.z +
+                                interiorRoots.y * interiorRay.dir.z);
+    const bool farInBounds = IsValidHit(interiorRoots.y) && farAbsZ <= halfH;
+
+    vec2 virtualHits = vec2(INF);
+
+    if (nearInBounds) {
+        virtualHits.x = interiorRoots.x;
+    }
+
+    if (farInBounds) {
+        virtualHits.y = interiorRoots.y;
+    }
+
+    return virtualHits;
+}
+
+// Computes the (unnormalized) normal direction as the gradient of the quadratic 
+// equation for the double-cone for the given conical frustum at Pshape.
+// Pshape can be located anywhere in space.
 vec3 ComputeConicalFrustumNormal(const ConicalFrustum conicalFrustum,
                                  const vec3 Pshape)
 {
@@ -190,6 +278,239 @@ bool IsValidConicalFrustumHit(const float t,
             abs(rayShapeOriginZ + t * rayShapeDirZ) < 0.5 * height;
 }
 
+// Computes the coverage function for the z-coordinate of the lateral surface's
+// hit for the given rootIndex.
+// rootIndex is 0 for the near root, and 1 for the far root.
+// Returns an invalid function if the function cannot be computed.
+// XXX: The main difference between this function and ComputeSphereZFnSamples is
+// that this calls ComputeConicalFrustumLateralCoeffs instead of
+// ComputeSphereCoeffs. We should find a way to reduce the duplication here.
+CoverageFnSamples
+ComputeLateralZFnSamples(const ConicalFrustum conicalFrustum,
+                         const Rays raysShape,
+                         const QuadraticResult quadraticResult,
+                         const int rootIndex)
+{
+    const CoverageFnData fnData = quadraticResult.discriminantData;
+
+    const bool hasChord = IsValidLineSeg(fnData.zeroLine);
+
+    // If all the pixel's rays have a valid root, the z function is computed
+    // from them and doesn't use the CoveredRegionSamples.
+    const bool needsChordSamples = hasChord &&
+                                   !AllRootsValid(quadraticResult.roots,
+                                                  rootIndex);
+    const bool needsInteriorSample = hasChord &&
+                                     NoRootValid(quadraticResult.roots,
+                                                 rootIndex);
+
+    // Compute the z-coordinate of the lateral surface's hit at the end points
+    // of the zero line, and at a point inside the covered region, if needed.
+    CoveredRegionSamples zSamples;
+    zSamples.samples[0] = InvalidFnSample();
+    zSamples.samples[1] = InvalidFnSample();
+    zSamples.samples[2] = InvalidFnSample();
+
+    if (needsChordSamples) {
+        zSamples.samples[0].point = fnData.zeroLine.endPoint1;
+        const Ray chordEnd1Ray = ComputeRayThroughPoint(
+                                    raysShape,
+                                    zSamples.samples[0].point);
+
+        // At the zero line, the ray is approximately tangent to the quadric,
+        // so we use the parabola's vertex to get an approximate hit point.
+        // We prefer this over ComputeRoots because the discriminant could be
+        // negative at the zero line's end points.
+        const vec3 chordEnd1Coeffs = ComputeConicalFrustumLateralCoeffs(
+                                        conicalFrustum,
+                                        chordEnd1Ray);
+        const float chordEnd1T = ComputeExtremumT(chordEnd1Coeffs.xy);
+
+        if (IsValidHit(chordEnd1T)) {
+            zSamples.samples[0].value = chordEnd1Ray.origin.z +
+                                        chordEnd1T * chordEnd1Ray.dir.z;
+        } else {
+            zSamples.samples[0].value = INF;
+        }
+
+        zSamples.samples[1].point = fnData.zeroLine.endPoint2;
+        const Ray chordEnd2Ray = ComputeRayThroughPoint(
+                                    raysShape,
+                                    zSamples.samples[1].point);
+
+        const vec3 chordEnd2Coeffs = ComputeConicalFrustumLateralCoeffs(
+                                        conicalFrustum,
+                                        chordEnd2Ray);
+        const float chordEnd2T = ComputeExtremumT(chordEnd2Coeffs.xy);
+
+        if (IsValidHit(chordEnd2T)) {
+            zSamples.samples[1].value = chordEnd2Ray.origin.z +
+                                        chordEnd2T * chordEnd2Ray.dir.z;
+        } else {
+            zSamples.samples[1].value = INF;
+        }
+    }
+
+    if (needsInteriorSample) {
+        zSamples.samples[2].point = ComputeRegionInteriorPoint(fnData);
+        const Ray interiorRay = ComputeRayThroughPoint(
+                                    raysShape,
+                                    zSamples.samples[2].point);
+
+        const vec3 interiorCoeffs = ComputeConicalFrustumLateralCoeffs(
+                                        conicalFrustum,
+                                        interiorRay);
+        const vec2 roots = ComputeRoots(interiorCoeffs);
+        const float interiorT = roots[rootIndex];
+
+        if (IsValidHit(interiorT)) {
+            zSamples.samples[2].value = interiorRay.origin.z +
+                                        interiorT * interiorRay.dir.z;
+        } else {
+            zSamples.samples[2].value = INF;
+        }
+    }
+
+    const CoverageFnSamples zFnSamples = ComputeQuadricZFnSamples(raysShape,
+                                                                  quadraticResult.roots,
+                                                                  zSamples,
+                                                                  rootIndex);
+
+    return zFnSamples;
+}
+
+// The near and far hits on the lateral surface of the conical frustum.
+// The segment of the hits is not set.
+struct LateralHits
+{
+    Hit hits[2];
+};
+
+// Computes the near and far hits on the lateral surface of the conical frustum.
+LateralHits ComputeLateralHits(const ConicalFrustum conicalFrustum,
+                               const Rays raysShape,
+                               const bool isCoverageEnabled)
+{
+    LateralHits lateralHits;
+
+    const QuadraticCoeffs lateralCoeffs = ComputeLateralQuadraticCoeffs(
+                                                conicalFrustum,
+                                                raysShape,
+                                                isCoverageEnabled);
+
+    const QuadraticResult lateralQuadraticResult = ComputeQuadraticResult(
+                                                    lateralCoeffs,
+                                                    isCoverageEnabled);
+
+    // If the center ray misses the double cone, the hits are virtual: the
+    // hits of a ray through the covered part of the pixel.
+    const vec2 centerRoots = lateralQuadraticResult.roots.samples[CENTER_IDX];
+    const bool isVirtual = isCoverageEnabled && !IsValidHit(centerRoots.x);
+
+    const CoverageFnData discriminantData = lateralQuadraticResult.discriminantData;
+
+    const float halfH = 0.5 * conicalFrustum.height;
+
+    for (int i = 0; i < 2; i++) {
+        float t = lateralQuadraticResult.roots.samples[CENTER_IDX][i];
+        float coverage = 1.0;
+        const bool centerHasHit = IsValidConicalFrustumHit(
+                                    t,
+                                    raysShape.samples[CENTER_IDX].origin.z,
+                                    raysShape.samples[CENTER_IDX].dir.z,
+                                    conicalFrustum.height);
+
+        bool valid = centerHasHit;
+
+        // Don't compute coverage if the center ray hits the cone but root i
+        // doesn't exist (i.e., the a = 0 case).
+        if (isCoverageEnabled && (IsValidHit(t) || isVirtual)) {
+            // The lateral surface is the part of the double cone between the
+            // top and bottom rims. The surface is covered where both of these
+            // coverage functions are >= 0:
+            //   the discriminant,
+            //   rimClipFnSamples = h/2 - P.z for the top rim, or
+            //               h/2 + P.z for the bottom rim,
+            //               whichever rim is closest to P,
+            // where P is the hit.
+            // The coverage is the area of the region where both hold.
+            const CoverageFnSamples zFnSamples = ComputeLateralZFnSamples(
+                                                    conicalFrustum,
+                                                    raysShape,
+                                                    lateralQuadraticResult,
+                                                    i);
+
+            CoverageFnSamples rimClipFnSamples;
+            if (IsValidCoverageFnSamples(zFnSamples)) {
+                // Choose sign based on whether the center of the pixel is in
+                // the top half or the bottom half of the cone.
+                float rimSign = 1.0;
+                if (zFnSamples.samples[CENTER_IDX] < 0.0) {
+                    rimSign = -1.0;
+                }
+
+                for (int idx = 0; idx < NUM_PIXEL_SAMPLES; idx++) {
+                    rimClipFnSamples.samples[idx] = halfH
+                                                    - rimSign
+                                                    * zFnSamples.samples[idx];
+                }
+            } else {
+                // If zFnSamples is invalid, assume that the rim doesn't cut
+                // this pixel.
+                for (int idx = 0; idx < NUM_PIXEL_SAMPLES; idx++) {
+                    rimClipFnSamples.samples[idx] = 1.0;
+                }
+            }
+
+            const vec2 gradient = ComputeCoverageFnSamplesGradient(
+                                    rimClipFnSamples);
+            CoverageFnData rimClipData;
+            rimClipData.fnSamples = rimClipFnSamples;
+            rimClipData.zeroLine = ComputePixelZeroLine(
+                                    rimClipFnSamples.samples[CENTER_IDX],
+                                    gradient);
+
+            coverage = ComputeIntersectionCoverage(discriminantData,
+                                                   rimClipData);
+
+            if (coverage > 0.0 && !centerHasHit) {
+                // The center ray has no hit between the rims. Keep the hit
+                // only if the ray through a point inside the covered region
+                // has one between the rims, and take the t from it.
+                const vec2 virtualHits = ComputeLateralVirtualHits(
+                                            conicalFrustum,
+                                            raysShape,
+                                            discriminantData,
+                                            rimClipData);
+
+                float hitT;
+                if (isVirtual) {
+                    // The i-th hit of that ray (near or far).
+                    hitT = virtualHits[i];
+                } else {
+                    // The center ray hits the double cone, but outside the
+                    // rims: use the hit closest to the center ray's.
+                    hitT = SelectRootClosestToT(virtualHits, t);
+                }
+
+                valid = IsValidHit(hitT);
+                if (valid) {
+                    t = hitT;
+                }
+            }
+        }
+
+        if (t < 0.0 || !valid) {
+            t = INF;
+        }
+
+        lateralHits.hits[i].t = t;
+        lateralHits.hits[i].coverage = coverage;
+    }
+
+    return lateralHits;
+}
+
 --- --------------------------------------------------------------------------
 -- glsl ImplicitSurface.Fragment.ConicalFrustum
 
@@ -197,71 +518,77 @@ const uint CONICAL_FRUSTUM_SEG_LATERAL = 0u;
 const uint CONICAL_FRUSTUM_SEG_TOP_CAP = 1u;
 const uint CONICAL_FRUSTUM_SEG_BOT_CAP = 2u;
 
-// Checks if a hit intersects a cap of the conical frustum.
-bool IsValidCapHit(const float t, const float radius, const Ray rayShape)
+// Inserts a hit on a cap plane. If the ray misses the pixel's center but the
+// pixel is partly covered, a virtual hit is inserted.
+void InsertCapHit(REF(thread, SortedHits) result,
+                  REF(thread, int) numInserted,
+                  const ConicalFrustum conicalFrustum,
+                  const bool isTop,
+                  const uint segment,
+                  const Rays rays,
+                  const bool isCoverageEnabled)
 {
-    // Intersection points projected onto the cap planes
-    const vec2 pXY = rayShape.origin.xy + t * rayShape.dir.xy;
+    if (abs(rays.samples[CENTER_IDX].dir.z) <= EPS) {
+        return;
+    }
 
-    // Disc intersections: |Point - DiscCenter|^2 <= radius^2
-    return dot(pXY, pXY) <= radius * radius;
+    const float radius = isTop ? conicalFrustum.radiusTop
+                               : conicalFrustum.radiusBot;
+
+    // A disc with zero radius, e.g., the tip of a cone, has no area.
+    if (radius == 0.0) {
+        return;
+    }
+
+    const float capZ = (isTop ? 0.5 : -0.5) * conicalFrustum.height;
+
+    const Hit hit = ComputeDiscHit(/*rMin=*/0.0,
+                                   abs(radius),
+                                   capZ,
+                                   rays,
+                                   isCoverageEnabled);
+
+    ConditionalInsertHit(result,
+                         numInserted,
+                         hit.t,
+                         segment,
+                         hit.coverage,
+                         IsValidHit(hit.t));
 }
 
 // Computes sorted hit points in shape space for a ray intersecting the
 // conical frustum, including its top and bottom caps.
 // rayShape.dir need not be normalized.
-SortedHits ComputeHitsShape(const Shape shape, const Ray rayShape)
+SortedHits ComputeHitsShape(const Shape shape,
+                            const Rays raysShape,
+                            const bool isCoverageEnabled)
 {
     SortedHits result = CreateDefaultHits();
     int numInserted = 0;
 
     // Lateral surface checks.
-    const vec2 lateralRoots = ComputeConicalFrustumLateralRoots(shape.conicalFrustum,
-                                                                rayShape);
-
+    const LateralHits lateralHits = ComputeLateralHits(shape.conicalFrustum,
+                                                       raysShape,
+                                                       isCoverageEnabled);
     for (int i = 0; i < 2; i++) {
         ConditionalInsertHit(result,
                              numInserted,
-                             lateralRoots[i],
+                             lateralHits.hits[i].t,
                              CONICAL_FRUSTUM_SEG_LATERAL,
-                             IsValidConicalFrustumHit(
-                                lateralRoots[i],
-                                rayShape.origin.z,
-                                rayShape.dir.z,
-                                shape.conicalFrustum.height));
+                             lateralHits.hits[i].coverage,
+                             IsValidHit(lateralHits.hits[i].t));
     }
 
     // Cap checks.
-    const bool rayNotParallelToCaps = abs(rayShape.dir.z) > EPS;
-    const float invRayDirZ = rayNotParallelToCaps
-                             ? 1.0 / rayShape.dir.z
-                             : 0.0;
-
     // rayOrigin.z + t * rayDir.z = capZ
     // => t = (capZ - rayOrigin.z) / rayDir.z
-    const float tTop = (+0.5 * shape.conicalFrustum.height - rayShape.origin.z)
-                        * invRayDirZ;
+    InsertCapHit(result, numInserted, shape.conicalFrustum, true,
+                 CONICAL_FRUSTUM_SEG_TOP_CAP, raysShape,
+                 isCoverageEnabled);
 
-    ConditionalInsertHit(result,
-                         numInserted,
-                         tTop,
-                         CONICAL_FRUSTUM_SEG_TOP_CAP,
-                         rayNotParallelToCaps &&
-                            IsValidCapHit(tTop,
-                                        shape.conicalFrustum.radiusTop,
-                                        rayShape));
-
-    const float tBot = (-0.5 * shape.conicalFrustum.height - rayShape.origin.z)
-                        * invRayDirZ;
-
-    ConditionalInsertHit(result,
-                         numInserted,
-                         tBot,
-                         CONICAL_FRUSTUM_SEG_BOT_CAP,
-                         rayNotParallelToCaps &&
-                            IsValidCapHit(tBot,
-                                        shape.conicalFrustum.radiusBot,
-                                        rayShape));
+    InsertCapHit(result, numInserted, shape.conicalFrustum, false,
+                 CONICAL_FRUSTUM_SEG_BOT_CAP, raysShape,
+                 isCoverageEnabled);
 
     // Sort hits in ascending order by t using
     // Batcher's optimal 5-compare network.
@@ -288,4 +615,174 @@ vec3 ComputeNormalShape(const Shape shape, const Point pointShape)
     }
 
     return ComputeConicalFrustumNormal(shape.conicalFrustum, pointShape.position);
+}
+
+--- --------------------------------------------------------------------------
+-- glsl ImplicitSurface.Edge.ConicalFrustum
+
+// Returns true if the line and the surface point have opposite facing
+// characteristics.
+bool ShouldSkipLineBasedOnFacing(const ConicalFrustum conicalFrustum,
+                                 const vec3 lineMidPoint,
+                                 const vec3 lineRayDirEye,
+                                 const float Pfacing,
+                                 const mat3 NshapeToNeye)
+{
+    // All points on the line will always have the same normal and facing
+    // characteristic.
+    const vec3 lineNshape = ComputeConicalFrustumNormal(conicalFrustum,
+                                                        lineMidPoint);
+
+    const float lineFacing = ComputeFacing(NshapeToNeye,
+                                           lineNshape,
+                                           lineRayDirEye);
+
+    return Pfacing * lineFacing < 0.0;
+}
+
+// Computes the nearest distance in pixels to the four generatrix lines and the
+// top and bottom rings of the conical frustum.
+float ComputeConicalFrustumEdgeDist(const ConicalFrustum conicalFrustum,
+                                    const vec3 Pshape,
+                                    const vec2 Pscreen,
+                                    const MAT4 shapeToEye,
+                                    const MAT4 shapeToPixelClip,
+                                    const mat3 NshapeToNeye,
+                                    const vec3 PrayDirEye)
+{
+    // Surface point facing characteristic.
+    const vec3 Nshape = ComputeConicalFrustumNormal(conicalFrustum, Pshape);
+
+    const float Pfacing = ComputeFacing(NshapeToNeye, Nshape, PrayDirEye);
+
+    const bool isOrtho = IsCameraOrthographic();
+
+    // Four generatrix lines for the conical frustum.
+    const float halfH = 0.5 * conicalFrustum.height;
+    float minDist = INF;
+
+    HGI_COMPILER_ATTR_UNROLL
+    for (uint i = 0; i < 4; i++) {
+        const float radiusSign = (i % 2) == 0 ? -1.0 : +1.0;
+        const vec2 axisMult = i < 2 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+
+        const vec2 topCoord = axisMult * radiusSign * conicalFrustum.radiusTop;
+        const vec2 botCoord = axisMult * radiusSign * conicalFrustum.radiusBot;
+
+        LineSeg3D lineSegShape;
+        lineSegShape.endPoint1 = vec3(topCoord, +halfH);
+        lineSegShape.endPoint2 = vec3(botCoord, -halfH);
+
+        const vec3 lineMidPoint = 0.5 * (lineSegShape.endPoint1 +
+                                         lineSegShape.endPoint2);
+
+        // Orthographic rays are all parallel.
+        vec3 lineRayDirEye = PrayDirEye;
+        if (!isOrtho) {
+            lineRayDirEye = ComputeRayDirectionEye(
+                                TransformPoint(shapeToEye, lineMidPoint));
+        }
+
+        if (!ShouldSkipLineBasedOnFacing(conicalFrustum,
+                                         lineMidPoint,
+                                         lineRayDirEye,
+                                         Pfacing,
+                                         NshapeToNeye)) {
+            const vec2 linePointScreen = ComputeNearestLinePointScreen(
+                                             lineSegShape,
+                                             Pscreen,
+                                             shapeToPixelClip);
+
+            const float lineDist = length(linePointScreen - Pscreen);
+            minDist = min(minDist, lineDist);
+        }
+    }
+
+    // Top and bottom rings.
+    HGI_COMPILER_ATTR_UNROLL
+    for (uint i = 0; i < 2; i++) {
+        const bool isTop = i == 0;
+        const float heightSign = isTop ? +1.0 : -1.0;
+
+        Ring ring;
+        ring.axis = RING_AXIS_Z;
+        ring.center = vec3(0.0, 0.0, heightSign * halfH);
+        ring.radius = abs(isTop ? conicalFrustum.radiusTop
+                                : conicalFrustum.radiusBot);
+
+        const vec3 ringPointShape = ComputeNearestRingPointShape(
+                                        ring,
+                                        Pshape,
+                                        Pscreen,
+                                        shapeToPixelClip);
+
+        const vec3 ringPointNshape = ComputeConicalFrustumNormal(
+                                         conicalFrustum,
+                                         ringPointShape);
+
+        const float ringDist = ComputeFacingAwareScreenDist(Pscreen,
+                                                            ringPointShape,
+                                                            Pfacing,
+                                                            ringPointNshape,
+                                                            NshapeToNeye,
+                                                            shapeToEye,
+                                                            shapeToPixelClip);
+
+        minDist = min(minDist, ringDist);
+    }
+
+    return minDist;
+}
+
+--- --------------------------------------------------------------------------
+-- glsl ImplicitSurface.Wire.ConicalFrustum
+
+// Computes the nearest distance in pixels to the wireframe edges.
+float ComputeWireDist(const Shape shape,
+                      const Point pointShape,
+                      const MAT4 shapeToEye,
+                      const MAT4 shapeToPixelClip,
+                      const mat3 NshapeToNeye,
+                      const vec3 PrayDirEye)
+{
+    const vec2 Pscreen = TransformPoint(shapeToPixelClip,
+                                        pointShape.position).xy;
+
+    // Caps.
+    if (pointShape.segment == CONICAL_FRUSTUM_SEG_TOP_CAP ||
+        pointShape.segment == CONICAL_FRUSTUM_SEG_BOT_CAP) {
+        const bool isTop = pointShape.segment == CONICAL_FRUSTUM_SEG_TOP_CAP;
+        const float heightSign = isTop ? +1.0 : -1.0;
+
+        const float halfH = 0.5 * shape.conicalFrustum.height;
+
+        Ring ring;
+        ring.axis = RING_AXIS_Z;
+        ring.center = vec3(0.0, 0.0, heightSign * halfH);
+        ring.radius = abs(isTop ? shape.conicalFrustum.radiusTop
+                                : shape.conicalFrustum.radiusBot);
+
+        const vec3 ringPointShape = ComputeNearestRingPointShape(
+                                        ring,
+                                        pointShape.position,
+                                        Pscreen,
+                                        shapeToPixelClip);
+
+        // The rings share the cap's normal with the surface point,
+        // so no facing check is needed.
+        const float ringDist = ComputeScreenDist(Pscreen,
+                                                 ringPointShape,
+                                                 shapeToPixelClip);
+
+        return ringDist;
+    }
+
+    // Lateral segment.
+    return ComputeConicalFrustumEdgeDist(shape.conicalFrustum,
+                                         pointShape.position,
+                                         Pscreen,
+                                         shapeToEye,
+                                         shapeToPixelClip,
+                                         NshapeToNeye,
+                                         PrayDirEye);
 }

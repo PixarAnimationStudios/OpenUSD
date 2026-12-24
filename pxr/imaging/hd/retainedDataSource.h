@@ -25,6 +25,7 @@
 PXR_NAMESPACE_OPEN_SCOPE
 
 /// \class HdRetainedContainerDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A retained container data source is a data source whose data are available
 /// locally, meaning that they are fully stored and contained within the data
@@ -112,6 +113,7 @@ HD_DECLARE_DATASOURCE_HANDLES(HdRetainedContainerDataSource);
 //-----------------------------------------------------------------------------
 
 /// \class HdRetainedSampledDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A retained data source for sampled data. Typically used when the data needs
 /// to be locally stored and cut off from any backing scene data.
@@ -147,6 +149,7 @@ HD_DECLARE_DATASOURCE_HANDLES(HdRetainedSampledDataSource);
 //-----------------------------------------------------------------------------
 
 /// \class HdRetainedTypedSampledDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// Similar to HdRetainedSampledDataSource but provides strongly typed
 /// semantics.
@@ -232,7 +235,7 @@ public:
     static Handle New(const bool& value);
 
 protected:
-    HdRetainedTypedSampledDataSource<bool>(const bool& value)
+    HdRetainedTypedSampledDataSource(const bool& value)
       : _value(value) { }
 
     bool _value;

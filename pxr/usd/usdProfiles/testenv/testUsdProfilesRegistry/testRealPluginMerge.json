@@ -1,0 +1,51 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "usd.core": {
+                            "predecessors": ["usd"],
+                            "name": "USD Core"
+                        },
+                        "usd.core.colorspace": {
+                            "predecessors": ["usd.core"],
+                            "name": "Color Space"
+                        },
+                        "usd.core.fileformat": {
+                            "predecessors": ["usd.core"],
+                            "name": "File Format"
+                        }
+                    }
+                }
+            },
+            "Name": "usd",
+            "Type": "resource"
+        },
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd.mtlx": {
+                            "predecessors": ["usd.core"],
+                            "name": "USD MaterialX"
+                        },
+                        "usd.mtlx.fileformat": {
+                            "predecessors": [
+                                "usd.mtlx",
+                                "usd.core.fileformat"
+                            ],
+                            "name": "MaterialX File Format"
+                        }
+                    }
+                }
+            },
+            "Name": "usdMtlx",
+            "Type": "resource"
+        }
+    ]
+}

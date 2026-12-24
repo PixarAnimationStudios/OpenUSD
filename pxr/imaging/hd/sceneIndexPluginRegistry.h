@@ -34,6 +34,7 @@ TF_DECLARE_PUBLIC_TOKENS(HdSceneIndexPluginRegistryTokens, HD_API,
 
 class HdSceneIndexPlugin;
 
+/// \ingroup group_hd_SceneIndexes
 ///
 /// A registry for renderer- and application-specific scene indices.
 ///
@@ -155,7 +156,8 @@ public:
         InsertionPhase insertionPhase,
         InsertionOrder insertionOrder);
 
-
+    /// The function signature used by scene index plugins to append
+    /// to the scene index chain for a given render instance.
     using SceneIndexAppendCallback =
         std::function<
             HdSceneIndexBaseRefPtr(

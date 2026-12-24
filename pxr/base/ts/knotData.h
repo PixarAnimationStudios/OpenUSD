@@ -111,8 +111,8 @@ public:
 
     // BITFIELDS - note: for enum-typed bitfields, we declare one bit more than
     // is minimally needed to represent all declared enum values.  For example,
-    // TsCurveType has only two values, so it should be representable in one
-    // bit.  However, compilers are free to choose the underlying representation
+    // TsInterpMode has only 4 values, so it should be representable in two
+    // bits.  However, compilers are free to choose the underlying representation
     // of enums, and some platforms choose signed values, meaning that we
     // actually need one bit more, so that we can hold the sign bit.  We could
     // declare the enums with unsigned underlying types, but that runs into a
@@ -121,9 +121,6 @@ public:
 
     // Interpolation mode for the segment following this knot.
     TsInterpMode nextInterp : 3;
-
-    // The spline type this knot belongs to, or is intended for.
-    TsCurveType curveType : 2;  // deprecated
 
     // Whether this knot is dual-valued (value discontinuity at the knot).
     bool dualValued : 1;
@@ -290,11 +287,12 @@ bool Ts_TypedKnotData<T>::operator==(
     COMP(time);
     COMP(preTanWidth);
     COMP(postTanWidth);
-    COMP(dualValued);
+
+    // Bitfields
     COMP(nextInterp);
-    // CurveType for knots has been deprecated and we no longer consider its
-    // value when testing for equality.
-    // COMP(curveType);
+    COMP(dualValued);
+    COMP(preTanAlgorithm);
+    COMP(postTanAlgorithm);
 
     COMP(value);
     if (dualValued) {
@@ -303,8 +301,6 @@ bool Ts_TypedKnotData<T>::operator==(
     COMP(preTanSlope);
     COMP(postTanSlope);
 
-    COMP(preTanAlgorithm);
-    COMP(postTanAlgorithm);
 
     return true;
 }

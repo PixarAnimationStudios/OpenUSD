@@ -23,6 +23,8 @@ TF_REGISTRY_FUNCTION(TfDebug)
         "Hgi report when attempting to create an Hgi instance");
     TF_DEBUG_ENVIRONMENT_SYMBOL(HGI_DEBUG_IS_SUPPORTED,
         "Hgi debug info when IsBackendSupported() is false");
+    TF_DEBUG_ENVIRONMENT_SYMBOL(HGI_DEBUG_CAPTURE,
+        "Triggers a capture using API/tooling specific to the Hgi backend");
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

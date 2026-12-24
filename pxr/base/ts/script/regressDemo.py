@@ -8,18 +8,9 @@
 from pxr import Tf, Ts
 import sys, math, functools
 
-try:
-    from PySide6 import QtCore
-    from PySide6 import QtGui
-    from PySide6 import QtWidgets
-except ImportError:
-    try:
-        from PySide2 import QtCore
-        from PySide2 import QtGui
-        from PySide2 import QtWidgets
-    except ImportError:
-        sys.exit("Can't import PySide")
-
+from PySide6 import QtCore
+from PySide6 import QtGui
+from PySide6 import QtWidgets
 
 kColors = {
     Ts.AntiRegressionNone: '#3ab2ab',
@@ -430,9 +421,6 @@ class CanvasWidget(QtWidgets.QWidget):
         # XXX: should use baked knots when those become available.
         knotMap = self._spline.GetKnots()
         keys = knotMap.keys()
-        lp = (self._spline.GetInnerLoopParams()
-              if self._spline.HasInnerLoops()
-              else None)
 
         for i in range(len(keys)):
 
@@ -451,44 +439,29 @@ class CanvasWidget(QtWidgets.QWidget):
                 if i >= start and i < end:
                     postColor = kColors[self._mode]
 
-            # Determine whether this is an echoed knot.
-            echoed = (
-                lp
-                and lp.GetLoopedInterval().Contains(knot.GetTime())
-                and not lp.GetPrototypeInterval().Contains(knot.GetTime()))
-
-            # Draw echoed knots fainter.
-            intensity = 0.2 if echoed else 1.0
-
             # Draw circle at knot.
-            # Don't allow echoed knots to be moved.
-            _ConfigurePainter(
-                self._painter, fillColor = knotColor, intensity = intensity)
+            _ConfigurePainter(self._painter, fillColor = knotColor)
             pickable = self._Pickable(knot.GetTime(), self.HandleKnot)
             self._DrawWithPickable(
-                None if echoed else pickable,
+                pickable,
                 QtGui.QPainter.drawEllipse,
                 knotPt, self.kMarkerRadiusPix, self.kMarkerRadiusPix)
 
             # XXX: we don't currently support dual-valued knots.
 
             # Draw square and line for pre-tangent.
-            # Don't allow echoed tangents to be moved.
             if i > 0:
                 prevKnot = knotMap[keys[i - 1]]
                 pickable = self._Pickable(knot.GetTime(), self.HandlePre)
                 self._PaintTangent(
-                    knot, prevKnot, self.HandlePre, preColor, intensity,
-                    None if echoed else pickable)
+                    knot, prevKnot, self.HandlePre, preColor, pickable)
 
             # Draw square and line for post-tangent.
-            # Don't allow echoed tangents to be moved.
             if i < len(keys) - 1:
                 nextKnot = knotMap[keys[i + 1]]
                 pickable = self._Pickable(knot.GetTime(), self.HandlePost)
                 self._PaintTangent(
-                    knot, nextKnot, self.HandlePost, postColor, intensity,
-                    None if echoed else pickable)
+                    knot, nextKnot, self.HandlePost, postColor, pickable)
 
     def _PaintBezier(self):
 
@@ -529,8 +502,7 @@ class CanvasWidget(QtWidgets.QWidget):
         self._painter.drawPath(path)
 
     def _PaintTangent(
-            self, knot, oppositeKnot, whichHandle, color,
-            intensity = 1.0, pickable = None):
+            self, knot, oppositeKnot, whichHandle, color, pickable = None):
 
         # Only draw tangents for Beziers.
         startKnot = knot if whichHandle == self.HandlePost else oppositeKnot
@@ -553,8 +525,7 @@ class CanvasWidget(QtWidgets.QWidget):
         _ConfigurePainter(
             self._painter,
             lineColor = color, lineWidth = self.kLineWidthPix,
-            fillColor = color,
-            intensity = intensity)
+            fillColor = color)
 
         # Draw marker, optionally with pickable.
         drawArgs = (
@@ -593,33 +564,20 @@ class CanvasWidget(QtWidgets.QWidget):
             # Paint.
             _ConfigurePainter(
                 self._painter,
-                lineColor = region.color, lineWidth = self.kLineWidthPix,
-                intensity = region.intensity)
+                lineColor = region.color, lineWidth = self.kLineWidthPix)
             self._painter.drawPath(path)
 
     def _MakeRegions(self):
 
         class _Region:
-            def __init__(self, startTime, endTime, color, intensity):
+            def __init__(self, startTime, endTime, color):
                 self.startTime = startTime
                 self.endTime = endTime
                 self.color = color
-                self.intensity = intensity
 
         # Gather times of first and last knots.
         keys = self._spline.GetKnots().keys()
         timeSet = set([keys[0], keys[-1]])
-
-        # Gather times where looping status changes.
-        lp = (self._spline.GetInnerLoopParams()
-              if self._spline.HasInnerLoops()
-              else None)
-        if lp:
-            timeSet |= set([
-                lp.GetLoopedInterval().min,
-                lp.GetLoopedInterval().max,
-                lp.GetPrototypeInterval().min,
-                lp.GetPrototypeInterval().max])
 
         # Gather times where active-drag status changes.
         if self._dragging:
@@ -642,15 +600,7 @@ class CanvasWidget(QtWidgets.QWidget):
             else:
                 color = "black"
 
-            # Determine intensity, based on whether loop-echoed.
-            if (lp
-                    and lp.GetLoopedInterval().Contains(time)
-                    and not lp.GetPrototypeInterval().Contains(time)):
-                intensity = 0.2
-            else:
-                intensity = 1.0
-
-            regions.append(_Region(time, nextTime, color, intensity))
+            regions.append(_Region(time, nextTime, color))
 
         return regions
 

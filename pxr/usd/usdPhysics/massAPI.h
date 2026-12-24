@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// beneath it are unaffected and still contribute their mass to the nearest
 /// enabled rigid body above them.
 ///
-class UsdPhysicsMassAPI : public UsdAPISchemaBase
+class USDPHYSICS_API_TYPE UsdPhysicsMassAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

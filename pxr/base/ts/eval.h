@@ -12,6 +12,8 @@
 #include "pxr/base/ts/api.h"
 #include "pxr/base/ts/types.h"
 
+#include "pxr/base/gf/interval.h"
+
 #include <optional>
 
 PXR_NAMESPACE_OPEN_SCOPE

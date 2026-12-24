@@ -25,6 +25,7 @@ using HdCollectionPredicateLibrary =
 /// \defgroup group_hd_collectionPredicates Hydra Collection Predicate API
 /// Functions for use in path expressions that are evaluated on prims in a
 /// scene index.
+/// \see HdCollectionExpressionEvaluator
 /// @{
 /// The library returned by \ref HdGetCollectionPredicateLibrary provides the 
 /// following predicate functions:
@@ -68,7 +69,6 @@ using HdCollectionPredicateLibrary =
 /// it clear to the author/reader that it is a (core) hydra predicate.
 ///
 /// \section hd_predicate_usage Usage Examples
-/// \ingroup group_hd_collectionPredicates
 ///
 /// This section provides usage examples for the Hydra Collection Predicate API.
 ///
@@ -91,6 +91,8 @@ using HdCollectionPredicateLibrary =
 /// "GlossyMat".
 ///
 
+/// \ingroup group_hd_collectionPredicates
+///
 /// \brief Return a predicate library with a foundational set of predicate 
 /// functions to evaluate SdfPathExpressions on prims in a scene index.
 ///

@@ -1,0 +1,46 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD"
+                        },
+                        "dup.cap": {
+                            "predecessors": [
+                                "usd",
+                                { "name": "usd", "deprecated": true },
+                                "usd"
+                            ],
+                            "name": "Dup A"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "shared": "a"
+                    }
+                }
+            },
+            "Name": "TestPluginA",
+            "Type": "resource"
+        },
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "dup.cap": {
+                            "predecessors": ["usd"],
+                            "name": "Dup B"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "shared": "b"
+                    }
+                }
+            },
+            "Name": "TestPluginB",
+            "Type": "resource"
+        }
+    ]
+}

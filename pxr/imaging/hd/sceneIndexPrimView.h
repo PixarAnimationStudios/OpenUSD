@@ -19,6 +19,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 TF_DECLARE_REF_PTRS(HdSceneIndexBase);
 
 /// \class HdSceneIndexPrimView
+/// \ingroup group_hd_SceneIndexes
 ///
 /// A range to iterate over all descendants of a given prim (including
 /// the prim itself) in a scene index in depth-first order.

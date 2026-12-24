@@ -70,7 +70,8 @@ class SdfAssetPath;
 /// applied to create nested hierarchical LOD structures.
 /// 
 ///
-class UsdLodRootAPI : public UsdAPISchemaBase
+class USDLOD_API_TYPE UsdLodRootAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

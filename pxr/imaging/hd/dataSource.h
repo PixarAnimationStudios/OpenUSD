@@ -7,6 +7,10 @@
 #ifndef PXR_IMAGING_HD_DATASOURCE_H
 #define PXR_IMAGING_HD_DATASOURCE_H
 
+/// \file hd/dataSource.h
+/// \ingroup group_hd_DataSources
+// Note: Required by doxygen to document free functions and macros.
+
 #include "pxr/pxr.h"
 
 #include "pxr/imaging/hd/api.h"
@@ -23,10 +27,10 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-/// HdDataSourceAllocator
+/// \class HdDataSourceAllocator
 ///
-/// HdDataSourceAllocator simply wraps std::allocator. It exists to allow
-/// std::allocate_shared to access the private constructor, by being
+/// HdDataSourceAllocator simply wraps `std::allocator`. It exists to allow
+/// `std::allocate_shared` to access the private constructor, by being
 /// declared friend.
 template <typename U>
 struct HdDataSourceAllocator
@@ -118,9 +122,19 @@ struct HdDataSourceAllocator
     using type##AtomicHandle = type::AtomicHandle;
 
 /// \class HdDataSourceBase
+/// \ingroup group_hd_DataSources
 ///
-/// Represents an object which can produce scene data.
-/// \sa HdContainerDataSource HdVectorDataSource HdSampledDataSource
+/// Base class for an object which can produce scene data.
+///
+/// \sa HdContainerDataSource
+/// \sa HdSampledDataSource
+/// \sa HdVectorDataSource
+///
+/// Derived classes that are instantiable should use HD_DECLARE_DATASOURCE.
+/// Derived classes that are not instantiable should use
+/// HD_DECLARE_DATASOURCE_ABSTRACT.
+/// These macros define a Handle type as a `std::shared_ptr`.
+///
 /// Note that most derived classes will have standard API for allocation
 /// and handle manipulation. Derived classes that don't support instantiation
 /// should use HD_DECLARE_DATASOURCE_ABSTRACT, which omits the
@@ -138,11 +152,18 @@ public:
 HD_DECLARE_DATASOURCE_HANDLES(HdDataSourceBase);
 
 /// \class HdContainerDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A datasource representing structured (named, hierarchical) data, for
 /// example a geometric primitive or a sub-object like a material definition.
+///
+/// HdSceneIndexPrim's dataSource member is an HdContainerDataSource.
+///
 /// Note that implementations are responsible for providing cache invalidation,
 /// if necessary.
+///
+/// \sa HdDataSourceLocator
+/// \sa HdContainerDataSourceEditor
 ///
 class HdContainerDataSource : public HdDataSourceBase
 {
@@ -150,11 +171,20 @@ public:
     HD_DECLARE_DATASOURCE_ABSTRACT(HdContainerDataSource);
 
     /// Returns the list of names for which \p Get(...) is expected to return
-    /// a non-null value. This call is expected to be threadsafe.
+    /// a non-null value.
+    ///
+    /// Order of elements is not significant.
+    /// It is recommended, though not required, that the elements be unique.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual TfTokenVector GetNames() = 0;
 
-    /// Returns the child datasource of the given name. This call is expected
-    /// to be threadsafe.
+    /// Returns the child datasource of the given name.
+    ///
+    /// It is recommended that implementations return a null handle
+    /// if the given name is not recognized.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual HdDataSourceBaseHandle Get(const TfToken &name) = 0;
 
     /// A convenience function: given \p container, return the descendant
@@ -170,6 +200,7 @@ public:
 HD_DECLARE_DATASOURCE_HANDLES(HdContainerDataSource);
 
 /// \class HdVectorDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A datasource representing indexed data. This should be used when a scene
 /// index is expected to manipulate the indexing; for array-valued data, a
@@ -181,19 +212,22 @@ class HdVectorDataSource : public HdDataSourceBase
 public:
     HD_DECLARE_DATASOURCE_ABSTRACT(HdVectorDataSource);
 
-    /// Return the number of elements in this datasource. This call is
-    /// expected to be threadsafe.
+    /// Return the number of elements in this datasource.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual size_t GetNumElements() = 0;
 
     /// Return the element at position \p element in this datasource. This
     /// is expected to return non-null for the range [0, \p numElements).
-    /// This call is expected to be threadsafe.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual HdDataSourceBaseHandle GetElement(size_t element) = 0;
 };
 
 HD_DECLARE_DATASOURCE_HANDLES(HdVectorDataSource);
 
 /// \class HdSampledDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A datasource representing time-sampled values. Note that implementations
 /// are responsible for providing cache invalidation, if necessary.
@@ -209,7 +243,9 @@ public:
     /// index producing this datasource is responsible for that, if applicable.
     /// Note that, although this call returns a VtValue for each shutter
     /// offset, the type of the held value is expected to be the same across
-    /// all shutter offsets. This call is expected to be threadsafe.
+    /// all shutter offsets.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual VtValue GetValue(Time shutterOffset) = 0;
 
     /// Given a shutter window of interest (\p startTime and \p endTime
@@ -225,6 +261,8 @@ public:
     /// expected to pass the list of \p outSampleTimes to \p GetValue. If this
     /// call returns \p false, this value is uniform across the shutter window
     /// and the caller should call \p GetValue(0) to get that uniform value.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual bool GetContributingSampleTimesForInterval(
         Time startTime,
         Time endTime,
@@ -240,6 +278,7 @@ protected:
 HD_DECLARE_DATASOURCE_HANDLES(HdSampledDataSource);
 
 /// \class HdTypedSampledDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A datasource representing a concretely-typed sampled value.
 ///
@@ -252,6 +291,8 @@ public:
 
     /// Returns the value of this data source at frame-relative time
     /// \p shutterOffset, as type \p T.
+    ///
+    /// \note The implementation must be safe to invoke from multiple threads.
     virtual T GetTypedValue(Time shutterOffset) = 0;
 
 protected:
@@ -265,6 +306,7 @@ protected:
 };
 
 /// \class HdBlockDataSource
+/// \ingroup group_hd_DataSources
 ///
 /// A datasource representing the absence of a datasource. If a container has
 /// a child datasource which is a block datasource, that's equivalent to that
@@ -393,6 +435,30 @@ HdGetMergedContributingSampleTimesForInterval(
     HdSampledDataSource::Time endTime,
     std::vector<HdSampledDataSource::Time> * outSampleTimes);
 
+/// \ingroup group_hd_Diagnostics
+/// Options controlling the behaviour of HdDebugPrintDataSource.
+struct HdDebugPrintDataSourceOptions
+{
+    /// When true, VtArray-valued sampled data sources with more than 10
+    /// elements print "N values" instead of the full array contents.
+    /// VtArray<SdfPath> is always printed in full regardless of size.
+    bool suppressArrayValues = false;
+
+    /// When true, SdfAssetPath-valued sampled data sources are sanitized for
+    /// stable output: openvdb-stream:// paths (which embed a memory address)
+    /// are replaced with "openvdb-stream://<MEMORY_ADDRESS>", and all other
+    /// asset paths have their resolved path replaced with their asset path so
+    /// that machine-specific resolutions don't appear in the output.
+    bool sanitizeAssetPaths = false;
+
+    /// Maximum depth of container/vector recursion. -1 (the default) means
+    /// unlimited. 0 prints "..." in place of any container or vector contents.
+    /// 1 shows the immediate children of a container but truncates any nested
+    /// containers or vectors within them, and so on.
+    int maxDepth = -1;
+};
+
+/// \ingroup group_hd_Diagnostics
 /// Print a datasource to a stream, for debugging/testing.
 HD_API
 void
@@ -401,6 +467,17 @@ HdDebugPrintDataSource(
     HdDataSourceBaseHandle,
     int indentLevel = 0);
 
+/// \ingroup group_hd_Diagnostics
+/// Print a datasource to a stream with the given options.
+HD_API
+void
+HdDebugPrintDataSource(
+    std::ostream &,
+    HdDataSourceBaseHandle,
+    int indentLevel,
+    const HdDebugPrintDataSourceOptions &options);
+
+/// \ingroup group_hd_Diagnostics
 /// Print a datasource to stdout, for debugging/testing
 HD_API
 void

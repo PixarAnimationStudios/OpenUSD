@@ -10,6 +10,7 @@
 #include "pxr/pxr.h"
 #include "pxr/usdValidation/usdValidation/api.h"
 #include "pxr/base/tf/notice.h"
+#include "pxr/base/tf/token.h"
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -61,6 +62,29 @@ public:
         }
     private:
         const UsdValidationValidatorSuite *_registeredSuite;
+    };
+
+    /// DidRegisterPluginValidatorMetadata notice is sent when plugInfo
+    /// metadata for a plugin introducing validators or validator suites
+    /// becomes available after the UsdValidationRegistry has been initialized.
+    class DidRegisterPluginValidatorMetadata : public TfNotice
+    {
+    public:
+        USDVALIDATION_API
+        explicit DidRegisterPluginValidatorMetadata(
+            TfTokenVector validatorNames);
+
+        USDVALIDATION_API
+        ~DidRegisterPluginValidatorMetadata();
+
+        /// Returns the names of the validators and validator suites whose
+        /// metadata was added.
+        const TfTokenVector &GetValidatorNames() const
+        {
+            return _validatorNames;
+        }
+    private:
+        TfTokenVector _validatorNames;
     };
 };
 

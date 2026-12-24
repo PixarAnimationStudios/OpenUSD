@@ -23,6 +23,8 @@ TF_INSTANTIATE_NOTICE_WRAPPER(
     UsdValidationNotice::DidRegisterValidator, TfNotice);
 TF_INSTANTIATE_NOTICE_WRAPPER(
     UsdValidationNotice::DidRegisterValidatorSuite, TfNotice);
+TF_INSTANTIATE_NOTICE_WRAPPER(
+    UsdValidationNotice::DidRegisterPluginValidatorMetadata, TfNotice);
 
 } // anonymous namespace
 
@@ -43,5 +45,14 @@ wrapUsdValidationNotice()
         .def("GetValidatorSuite",
              &UsdValidationNotice::DidRegisterValidatorSuite::GetValidatorSuite,
              return_value_policy<reference_existing_object>())
+        ;
+
+    TfPyNoticeWrapper<
+        UsdValidationNotice::DidRegisterPluginValidatorMetadata,
+        TfNotice>::Wrap()
+        .def("GetValidatorNames",
+             &UsdValidationNotice::DidRegisterPluginValidatorMetadata::
+                 GetValidatorNames,
+             return_value_policy<return_by_value>())
         ;
 }

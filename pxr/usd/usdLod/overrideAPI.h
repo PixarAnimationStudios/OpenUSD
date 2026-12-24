@@ -48,7 +48,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdLodTokens->rightHanded
 /// as the value.
 ///
-class UsdLodOverrideAPI : public UsdAPISchemaBase
+class USDLOD_API_TYPE UsdLodOverrideAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

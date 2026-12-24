@@ -4727,8 +4727,14 @@ TfMallocTag::Initialize(string *errMsgIn)
 
     // Start the periodic-wake consolidator now, rather than waiting for the
     // first spill or demand so we don't miss allocation peaks before the first
-    // buffer spill or demand consolidation.
-    _mallocGlobalData->_EnsureConsolidatorRunning();
+    // buffer spill or demand consolidation.  Tagging is live by now, so disable
+    // it here: starting the worker thread allocates (std::thread state, the new
+    // thread's TLS), and those blocks would otherwise be billed to this
+    // thread's current tag.
+    {
+        _TemporaryDisabler disable;
+        _mallocGlobalData->_EnsureConsolidatorRunning();
+    }
     return true;
 }
 
@@ -4848,7 +4854,13 @@ TfMallocTag::GetCapturedMallocStacks()
         return result;
     }
 
-    _mallocGlobalData->_DemandConsolidate();
+    // Disabled for the same reason as in _GetTotalBytes(): this may start the
+    // worker thread, which allocates.  Scoped so that it ends before the tag
+    // push below since disablers do not nest.
+    {
+        _TemporaryDisabler disable;
+        _mallocGlobalData->_DemandConsolidate();
+    }
 
     // Push some malloc tags so what we do here doesn't pollute the results.
     TfAutoMallocTag tag("Tf", "TfMallocTag::GetCapturedMallocStacks");
@@ -5246,14 +5258,16 @@ _GetAsCommaSeparatedString(size_t number)
 }
 
 static void
-_PrintHeader(string *rpt)
+_PrintHeader(string *rpt, size_t totalBytes)
 {
     *rpt += "\n" + string(80, '-') + "\n";
     *rpt += TfStringPrintf("\nMalloc Tag Report\n\n\n");
     *rpt += TfStringPrintf("Total bytes = %s\n\n\n",
-        _GetAsCommaSeparatedString(TfMallocTag::GetTotalBytes()).c_str());
+        _GetAsCommaSeparatedString(totalBytes).c_str());
 }
 
+// Print node and its descendants, up to maxPrintedNodes in all, and return
+// the bytes they account for -- the sum of their nBytesDirect.
 static size_t
 _PrintMallocNode(
     string* rpt,
@@ -5332,14 +5346,14 @@ _PrintMallocNode(
                            curPercentDirect.c_str(),
                            percentDirectOfRoot.c_str());
 
+    size_t printedBytes = node.nBytesDirect;
     vector<TfMallocTag::CallTree::PathNode>::const_iterator it;
     for (it = node.children.begin(); it != node.children.end(); ++it) {
-        _PrintMallocNode(rpt, *it, rootTotal, node.nBytes, level+1,
-                         printedNodes,
-                         maxPrintedNodes);
+        printedBytes += _PrintMallocNode(rpt, *it, rootTotal, node.nBytes,
+                                         level+1, printedNodes, maxPrintedNodes);
     }
 
-    return rootTotal;
+    return printedBytes;
 }
 
 static void
@@ -5517,7 +5531,9 @@ TfMallocTag::CallTree::GetPrettyPrintString(PrintSetting setting,
 {
     string rpt;
 
-    _PrintHeader(&rpt);
+    // Report this tree's total, not the live GetTotalBytes(): the tree may
+    // have been captured earlier or loaded via LoadReport().
+    _PrintHeader(&rpt, this->root.nBytes);
 
     if (setting == TREE || setting == BOTH) {
         size_t printedNodes = 0;
@@ -5525,14 +5541,14 @@ TfMallocTag::CallTree::GetPrettyPrintString(PrintSetting setting,
             _PrintMallocNode(&rpt, this->root, 0, 0, 0, printedNodes,
                              maxPrintedNodes);
         if (printedNodes >= maxPrintedNodes
-            && reportedMem != GetTotalBytes()) {
+            && reportedMem != this->root.nBytes) {
             rpt += TfStringPrintf("\nWARNING: limit of %zu nodes visited, but "
                                   "only %zu bytes of %zu accounted for.  "
                                   "Running with a larger maxPrintedNodes will "
                                   "produce more accurate results.\n",
                                   maxPrintedNodes, 
                                   reportedMem, 
-                                  GetTotalBytes());
+                                  this->root.nBytes);
 
         }
     }

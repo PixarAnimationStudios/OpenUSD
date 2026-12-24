@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QMenu>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTreeWidgetItem>
 #include <QSplitter>
@@ -82,6 +83,10 @@ private:
     QMenu *_goToInputButtonMenu;
 
     QCheckBox *_instanceProxyViewCheckBox;
+
+    QCheckBox *_sanitizeForDiffCheckBox;
+    QCheckBox *_suppressArrayValuesCheckBox;
+    QSpinBox  *_maxDepthSpinBox;
 
     QCheckBox *_filterAsYouTypeCheckBox;
     QLineEdit *_filterLineEdit;

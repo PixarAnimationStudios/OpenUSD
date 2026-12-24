@@ -340,6 +340,27 @@ ARCH_API
 ArchConstFileMapping
 ArchMapFileReadOnly(std::string const& path, std::string *errMsg=nullptr);
 
+/// Privately map \p length bytes of the passed \p file starting at \p offset
+/// into memory and return a unique_ptr to the read-only mapped contents.
+/// Note that the returned pointer is not necessarily page-aligned.
+/// If \p length is 0, the requested region extends past the end of the file,
+/// or mapping fails, return a null unique_ptr and if \p errMsg is not null
+/// fill it with information about the failure.
+ARCH_API
+ArchConstFileMapping
+ArchMapFileReadOnlyRegion(FILE *file,
+                          int64_t offset,
+                          size_t length,
+                          std::string *errMsg=nullptr);
+
+/// \overload
+ARCH_API
+ArchConstFileMapping
+ArchMapFileReadOnlyRegion(std::string const& path,
+                          int64_t offset,
+                          size_t length,
+                          std::string *errMsg=nullptr);
+
 /// Privately map the passed \p file into memory and return a unique_ptr to the
 /// copy-on-write mapped contents.  If modified, the affected pages are
 /// dissociated from the underlying file and become backed by the system's swap

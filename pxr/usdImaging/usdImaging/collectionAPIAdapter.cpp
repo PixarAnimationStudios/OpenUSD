@@ -9,6 +9,7 @@
 
 #include "pxr/usd/usd/collectionAPI.h"
 #include "pxr/usd/usd/collectionMembershipQuery.h"
+#include "pxr/usd/usd/tokens.h"
 
 #include "pxr/imaging/hd/collectionsSchema.h"
 #include "pxr/imaging/hd/retainedDataSource.h"
@@ -70,7 +71,15 @@ private:
                 UsdComputePathExpressionFromCollectionMembershipQueryRuleMap(
                     ruleMap);
         }
-        
+
+        // A relationship-mode collection with no rules matches nothing, and
+        // its membershipExpression is ignored.
+        TfToken mode;
+        api.GetModeAttr().Get(&mode);
+        if (mode == UsdTokens->relationship) {
+            return SdfPathExpression::Nothing();
+        }
+
         return api.ResolveCompleteMembershipExpression();
     }
 

@@ -6,15 +6,15 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
 #include "pxr/exec/execUsd/valueKey.h"
 
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/tf/diagnosticLite.h"
-#include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/staticTokens.h"
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/exec/exec/builtinComputations.h"
@@ -52,7 +52,7 @@ TF_DEFINE_PRIVATE_TOKENS(
 );
 
 EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
-    TestExecUsdAttributeExpressionsCustomSchema)
+    TestExecUsdSchemasAdHocTyped)
 {
     // The expression for attr prepends the authored value of attr with
     // "pluginExpr:".
@@ -67,11 +67,11 @@ EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(
 }
 
 static void
-TestCustomSchemaAttributeExpression()
+TestAttributeExpression()
 {
     const SdfLayerRefPtr layer = SdfLayer::CreateAnonymous(".usda");
     layer->ImportFromString(R"usd(#usda 1.0
-        def CustomSchema "PrimWithPluginAttrExpr" {
+        def TestAdHocTyped "PrimWithPluginAttrExpr" {
             string pluginExpressionAttr = "PrimWithPluginAttrExpr.pluginExpressionAttr"
         }
         def "PrimWithoutAttrExpr" {
@@ -130,13 +130,9 @@ TestCustomSchemaAttributeExpression()
 
 int main()
 {
-    // Load test custom schemas.
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    ASSERT_EQ(testPlugins.size(), 1);
-    ASSERT_EQ(testPlugins[0]->GetName(), "testExecUsdAttributeExpressions");
+    TestExecUsdSchemasRegisterPlugin();
 
-    TestCustomSchemaAttributeExpression();
+    TestAttributeExpression();
 
     return 0;
 }

@@ -76,31 +76,6 @@ allow specification of a default target, because relationships are
 \em list-edited, and it would be unclear whether to \em add or \em set the
 target when there are already authored target opinions.
 
-\note <b>USDeeper: Schema Registry of IsA Schemas.</b> \em IsA schemas are
-registered in the \ref UsdSchemaRegistry, which provides automatic (also
-directly queryable) access to the typed definition of each property listed in
-a schema's definition in its originating schema.usda file.  The properties
-defined in each \em IsA schema are called "builtins", which means they are
-considered present on prims of that type even when unauthored, and builtin
-attributes can be provided a \em fallback value that will be returned by
-UsdAttribute::Get() when the attribute possesses no authored scene
-description.  Therefore, when authoring builtin properties on a defined,
-typed prim, one is technically not required to use the CreateXXXAttr()
-method, because the core consults the schema registry using the prim typeName
-and the property name to define the property, if no definition has yet been
-authored.  Note also that when querying the typeName of a builtin, UsdAttribute
-will always consult only the property definition in the schema registry, even
-if one has attempted to change the attribute's type in a stringer layer.
-However, \em HasA schemas record no typename on prims, nor are
-they present in the schema registry. So one \em must use CreateXXXAttr() when
-authoring scene description using \em HasA schemas. CreateXXXAttr() is also
-useful with \em IsA schemas for authoring onto an untyped, "pure override"
-prim that the author knows will later compose onto a typed prim of a
-compatible schema type (though of course, care should be exercised).
-However, code that consistently uses CreateXXXAttr() for authoring will be
-easier to maintain since it will help distinguish reader sections from
-writer sections.
-
 ## Bool Return Values and Safe Operator Bool {#Usd_BoolReturns}
 
 ## Error Reporting Policy and Control {#Usd_ErrorReporting}

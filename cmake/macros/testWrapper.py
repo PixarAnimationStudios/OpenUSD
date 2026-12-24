@@ -19,7 +19,6 @@
 # - specifying non-zero return codes
 # - comparing output files against a baseline
 #
-from __future__ import print_function
 
 import argparse
 import glob
@@ -145,6 +144,37 @@ def _stripPath(f, pathPattern):
         inputFile.write(data)
         inputFile.truncate()
 
+# These platform-specific patterns will always be scrubbed from the
+# --diff-compare output files before comparison with their baselines.
+_PLATFORM_OUTPUT_NOISE = {
+    'Darwin': [
+        # ApplePersistenceIgnoreState: enabling this default suppresses the
+        # dialogs asking the user to restore windows after a crash, but causes
+        # AppKit to log this message to stderr.
+        rb'^[^\r\n]*ApplePersistenceIgnoreState: [^\r\n]*(?:\r?\n|\Z)',
+    ],
+}
+
+def _removePlatformOutputNoise(fileName, verbose):
+    import re
+    noisePatterns = _PLATFORM_OUTPUT_NOISE.get(platform.system(), [])
+
+    for f in glob.glob(fileName):
+        with open(f, 'rb') as inputFile:
+            data = inputFile.read()
+        cleaned = data
+        for pattern in noisePatterns:
+            cleaned = re.sub(pattern, b'', cleaned, flags=re.MULTILINE)
+        if cleaned != data:
+            origFile = f + '.orig'
+            if verbose:
+                print(f"removed platform output noise from {f}, "
+                      f"original kept as {origFile}")
+            with open(origFile, 'wb') as origOutput:
+                origOutput.write(data)
+            with open(f, 'wb') as outputFile:
+                outputFile.write(cleaned)
+
 def _addFilenameSuffix(path, suffix):
     base, ext = os.path.splitext(path)
     return base + suffix + ext
@@ -156,25 +186,38 @@ def _cleanOutput(pathPattern, fileName, verbose):
     _stripPath(fileName, pathPattern)
     return True
 
+def _readNormalized(path):
+    # Read as bytes so the comparison doesn't depend on the file's encoding,
+    # and normalize CRLF line endings so output generated on Windows
+    # matches the baselines.
+    with open(path, 'rb') as f:
+        return f.read().replace(b'\r\n', b'\n')
+
+def _diffTextFiles(baselineFile, fileToDiff):
+    import difflib
+    baseline = _readNormalized(baselineFile)
+    result = _readNormalized(fileToDiff)
+    if baseline == result:
+        return True
+
+    # Print a unified diff, similar to what "diff -u" would produce.
+    diffLines = difflib.diff_bytes(
+        difflib.unified_diff,
+        baseline.splitlines(keepends=True),
+        result.splitlines(keepends=True),
+        fromfile=os.fsencode(baselineFile),
+        tofile=os.fsencode(fileToDiff))
+    sys.stdout.flush()
+    sys.stdout.buffer.writelines(diffLines)
+    sys.stdout.buffer.flush()
+    return False
+
 def _diff(fileName, baselineDir, verbose, failuresDir=None):
-    # Use the diff program or equivalent, rather than filecmp or similar
+    # Use the diff program if available, rather than filecmp or similar
     # because it's possible we might want to specify other diff programs
-    # in the future.
-
-    import platform
-    isWindows = platform.system() == 'Windows'
-
+    # in the future. Otherwise fall back to a line-ending-agnostic
+    # comparison in python.
     diffTool = shutil.which('diff')
-    diffToolBaseArgs = ['--strip-trailing-cr']
-    if not diffTool and isWindows:
-        diffTool = 'fc.exe'
-        diffToolBaseArgs = ['/t']
-
-    if not diffTool:
-        sys.stderr.write(
-            "Error: could not find \"diff\" or \"fc.exe\" tool. "
-            "Make sure it's in your PATH.\n")
-        return False
 
     filesToDiff = glob.glob(fileName)
     if not filesToDiff:
@@ -184,12 +227,18 @@ def _diff(fileName, baselineDir, verbose, failuresDir=None):
 
     for fileToDiff in filesToDiff:
         baselineFile = _resolvePath(baselineDir, fileToDiff)
-        cmd = [diffTool, *diffToolBaseArgs, baselineFile, fileToDiff]
-        if verbose:
-            print("diffing with {0}".format(cmd))
+        if diffTool:
+            cmd = [diffTool, '--strip-trailing-cr', baselineFile, fileToDiff]
+            if verbose:
+                print("diffing with {0}".format(cmd))
+            # This will print any diffs to stdout which is a nice side-effect
+            matched = subprocess.call(cmd) == 0
+        else:
+            if verbose:
+                print("diffing {0} and {1}".format(baselineFile, fileToDiff))
+            matched = _diffTextFiles(baselineFile, fileToDiff)
 
-        # This will print any diffs to stdout which is a nice side-effect
-        if subprocess.call(cmd) != 0:
+        if not matched:
             if failuresDir is not None:
                 _copyFailedDiffFiles(failuresDir, baselineFile, fileToDiff)
             return False
@@ -280,10 +329,20 @@ def _copyFailedDiffFiles(failuresDir, baselineFile, resultFile):
     shutil.copy(baselineFile, baselineOutpath)
     shutil.copy(resultFile, resultOutpath)
 
+    # If platform noise was scrubbed from the result (see
+    # _removePlatformOutputNoise), also keep the unmodified output.
+    origLine = ""
+    origFile = resultFile + '.orig'
+    if os.path.exists(origFile):
+        origName = _addFilenameSuffix(os.path.basename(resultFile), ".orig")
+        shutil.copy(origFile, os.path.join(failuresDir, origName))
+        origLine = "    {0}\n".format(origName)
+
     print("Image diff failure:\n"
           "  Copied:\n"
           "    {baselineName}\n"
           "    {resultName}\n"
+          "{origLine}"
           "  Into:\n"
           "    {failuresDir}".format(**locals()))
 
@@ -395,6 +454,11 @@ if __name__ == '__main__':
     if args.post_command:
         _runCommand(args.post_command, args.post_command_stdout_redirect,
                     args.post_command_stderr_redirect, env, 0)
+
+    # Drop certain OS messages from output before comparing to baselines.
+    if platform.system() in _PLATFORM_OUTPUT_NOISE:
+        for diff in args.diff_compare:
+            _removePlatformOutputNoise(diff, args.verbose)
 
     if args.clean_output_paths:
         for path in args.clean_output_paths:

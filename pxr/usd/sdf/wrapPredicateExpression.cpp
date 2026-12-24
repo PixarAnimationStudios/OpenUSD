@@ -51,7 +51,7 @@ void wrapPredicateExpression()
         .staticmethod("MakeNot")
 
         .def("MakeOp",
-             +[](PredExpr::Op op, PredExpr const &r, PredExpr const &l) {
+             +[](PredExpr::Op op, PredExpr const &l, PredExpr const &r) {
                  return PredExpr::MakeOp(op, PredExpr(l), PredExpr(r));
              }, (arg("op"), arg("left"), arg("right")))
         .staticmethod("MakeOp")

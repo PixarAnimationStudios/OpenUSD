@@ -18,8 +18,8 @@ class TestUsdAppUtilsCamera(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        usdFilePath = os.path.abspath('Cameras.usda')
-        cls._stage = Usd.Stage.Open(usdFilePath)
+        cls._usdFilePath = os.path.abspath('Cameras.usda')
+        cls._stage = Usd.Stage.Open(cls._usdFilePath)
 
     def testStageOpens(self):
         """
@@ -34,19 +34,17 @@ class TestUsdAppUtilsCamera(unittest.TestCase):
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             '/Cameras/MainCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString, '/Cameras/MainCamera')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/MainCamera')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             '/Cameras/Deeply/Nested/CameraB')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/Cameras/Deeply/Nested/CameraB')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/Deeply/Nested/CameraB')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             '/OtherScope/OtherCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/OtherScope/OtherCamera')
+        self.assertEqual(usdCamera.GetPath(), '/OtherScope/OtherCamera')
 
     def testGetCameraByName(self):
         """
@@ -55,17 +53,15 @@ class TestUsdAppUtilsCamera(unittest.TestCase):
         """
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage, 'MainCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString, '/Cameras/MainCamera')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/MainCamera')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage, 'CameraB')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/Cameras/Deeply/Nested/CameraB')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/Deeply/Nested/CameraB')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage, 'OtherCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/OtherScope/OtherCamera')
+        self.assertEqual(usdCamera.GetPath(), '/OtherScope/OtherCamera')
 
     def testGetCameraByMultiElementPath(self):
         """
@@ -75,19 +71,44 @@ class TestUsdAppUtilsCamera(unittest.TestCase):
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             'Cameras/MainCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString, '/Cameras/MainCamera')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/MainCamera')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             'Cameras/Deeply/Nested/CameraB')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/Cameras/Deeply/Nested/CameraB')
+        self.assertEqual(usdCamera.GetPath(), '/Cameras/Deeply/Nested/CameraB')
 
         usdCamera = UsdAppUtils.GetCameraAtPath(self._stage,
             'OtherScope/OtherCamera')
         self.assertTrue(usdCamera)
-        self.assertEqual(usdCamera.GetPath().pathString,
-            '/OtherScope/OtherCamera')
+        self.assertEqual(usdCamera.GetPath(), '/OtherScope/OtherCamera')
+
+    def testGetUnloadedCameraByName(self):
+        stage = Usd.Stage.Open(self._usdFilePath, load=Usd.Stage.LoadNone)
+
+        cameraName = 'CameraWithPayload'
+        expectedPathString = '/Cameras/CameraWithPayload'
+
+        usdCamera = UsdAppUtils.GetCameraAtPath(stage, cameraName)
+        self.assertFalse(usdCamera)
+
+        usdCamera = UsdAppUtils.GetCameraAtPath(
+            stage, cameraName, includeUnloaded=True)
+        self.assertTrue(usdCamera)
+        self.assertEqual(usdCamera.GetPath(), expectedPathString)
+
+        # Fully load the stage and repeat the test
+        stage.Load()
+
+        usdCamera = UsdAppUtils.GetCameraAtPath(stage, cameraName)
+        self.assertTrue(usdCamera)
+        self.assertEqual(usdCamera.GetPath(), expectedPathString)
+
+        usdCamera = UsdAppUtils.GetCameraAtPath(
+            stage, cameraName, includeUnloaded=True)
+        self.assertTrue(usdCamera)
+        self.assertEqual(usdCamera.GetPath(), expectedPathString)
+
 
     def testGetCameraBadParams(self):
         """

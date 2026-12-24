@@ -7,7 +7,9 @@
 
 #include "pxr/pxr.h"
 #include "pxr/usd/usdProfiles/profileRegistry.h"
+#include "pxr/usd/usdProfiles/profilesDocUtils.h"
 #include "pxr/base/tf/diagnostic.h"
+#include "pxr/base/tf/diagnosticTrap.h"
 #include "pxr/base/tf/token.h"
 #include "pxr/base/js/types.h"
 #include "pxr/base/js/value.h"
@@ -32,6 +34,24 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 using CR = UsdProfileRegistry::CapabilityResult;
 using QS = UsdProfileRegistry::QueryStatus;
+
+// Load a test fixture, dismissing the diagnostics the loader posts. Tests
+// check the returned errors instead, so the output shows only failing
+// TF_AXIOMs. If \p warnings is given, it receives the dismissed diagnostics.
+static bool
+_LoadFixture(const std::string& filePath, std::vector<std::string>* errors,
+             std::vector<std::string>* warnings = nullptr)
+{
+    TfDiagnosticTrap trap;
+    const bool ok = Usd_ProfilesRegistryTestLoadFromFile(filePath, errors);
+    if (warnings) {
+        trap.ForEach([&](TfDiagnosticBase const& d) {
+            warnings->push_back(d.GetCommentary());
+        });
+    }
+    trap.Clear();
+    return ok;
+}
 
 // Return true if any CapabilityResult in v has the given capability token.
 static bool
@@ -86,7 +106,7 @@ static void
 TestBasicDAG()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+    bool ok = _LoadFixture("testBasicDAG.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -174,8 +194,7 @@ static void
 TestDeprecation()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testDeprecation.json", &errors);
+    bool ok = _LoadFixture("testDeprecation.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -232,12 +251,20 @@ static void
 TestCycleDetection()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testCycleDetection.json", &errors);
+    bool ok = _LoadFixture("testCycleDetection.json", &errors);
     TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
     TF_AXIOM(!errors.empty());
     TF_AXIOM(_StringVectorContains(errors, "cycle"));
     TF_AXIOM(_StringVectorContains(errors, "root"));
+
+    // Isolated cycle with a valid usd root: only the cycle error remains.
+    errors.clear();
+    ok = _LoadFixture("testCycleIsolated.json", &errors);
+    TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
+    TF_AXIOM(_StringVectorContains(errors, "cycle"));
+    TF_AXIOM(!_StringVectorContains(errors, "root"));
 
     printf("  TestCycleDetection passed\n");
 }
@@ -250,11 +277,19 @@ static void
 TestMissingPredecessor()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testMissingPredecessor.json", &errors);
+    bool ok = _LoadFixture("testMissingPredecessor.json", &errors);
     TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
     TF_AXIOM(!errors.empty());
     TF_AXIOM(_StringVectorContains(errors, "nonexistent.capability"));
+
+    // Isolated missing predecessor with a valid usd root: no root error.
+    errors.clear();
+    ok = _LoadFixture("testMissingPredecessorIsolated.json", &errors);
+    TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
+    TF_AXIOM(_StringVectorContains(errors, "nonexistent.capability"));
+    TF_AXIOM(!_StringVectorContains(errors, "root"));
 
     printf("  TestMissingPredecessor passed\n");
 }
@@ -267,7 +302,7 @@ static void
 TestEmptyGraph()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testEmpty.json", &errors);
+    bool ok = _LoadFixture("testEmpty.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -276,6 +311,13 @@ TestEmptyGraph()
 
     TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("anything")));
     TF_AXIOM(UsdProfileRegistry::GetCapabilityStyles().empty());
+
+    // Empty Capabilities object is a valid no-op.
+    errors.clear();
+    ok = _LoadFixture("testEmptyCapabilities.json", &errors);
+    TF_AXIOM(ok);
+    TF_AXIOM(errors.empty());
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
 
     printf("  TestEmptyGraph passed\n");
 }
@@ -288,8 +330,7 @@ static void
 TestMultiPluginMerge()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "testMultiPluginMerged.json", &errors);
+    bool ok = _LoadFixture("testMultiPluginMerged.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -321,6 +362,35 @@ TestMultiPluginMerge()
 }
 
 //----------------------------------------------------------------------------
+// TestRealPluginMerge
+//
+// Self-contained companion of the real usd/usdMtlx plugin metadata: the
+// cross-plugin edge resolves after merge without depending on installed
+// plugins.
+//----------------------------------------------------------------------------
+
+static void
+TestRealPluginMerge()
+{
+    std::vector<std::string> errors;
+    bool ok = _LoadFixture("testRealPluginMerge.json", &errors);
+    TF_AXIOM(ok);
+    TF_AXIOM(errors.empty());
+
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+        TfToken("usd.mtlx.fileformat"), TfToken("usd.mtlx"))
+        == QS::ValidPath);
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+        TfToken("usd.mtlx.fileformat"), TfToken("usd.core.fileformat"))
+        == QS::ValidPath);
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+        TfToken("usd.mtlx.fileformat"), TfToken("usd"))
+        == QS::ValidPath);
+
+    printf("  TestRealPluginMerge passed\n");
+}
+
+//----------------------------------------------------------------------------
 // TestClear
 //----------------------------------------------------------------------------
 
@@ -329,7 +399,7 @@ TestClear()
 {
     // Load some data, then clear
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+    bool ok = _LoadFixture("testBasicDAG.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(!UsdProfileRegistry::GetAllCapabilities().empty());
 
@@ -350,7 +420,7 @@ static void
 TestTransitivePredecessors()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+    bool ok = _LoadFixture("testBasicDAG.json", &errors);
     TF_AXIOM(ok);
 
     // usd has no predecessors at all
@@ -400,7 +470,7 @@ static void
 TestHasPredecessor()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+    bool ok = _LoadFixture("testBasicDAG.json", &errors);
     TF_AXIOM(ok);
 
 
@@ -430,7 +500,7 @@ TestHasPredecessor()
         TfToken("nonexistent"), TfToken("usd")) == QS::NoPath);
 
     // Now test deprecated paths
-    ok = Usd_ProfilesRegistryTestLoadFromFile("testDeprecation.json", &errors);
+    ok = _LoadFixture("testDeprecation.json", &errors);
     TF_AXIOM(ok);
 
     // hydra.v1 reaches hydra.base via a single non-deprecated edge
@@ -471,7 +541,7 @@ static void
 TestUnknownCapabilityQueries()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+    bool ok = _LoadFixture("testBasicDAG.json", &errors);
     TF_AXIOM(ok);
 
 
@@ -550,10 +620,18 @@ TestUnknownCapabilityQueries()
 static void
 TestParseCapabilityVersion()
 {
-    // Unversioned: version 0, base name = full token
+    // Unversioned: implicitly version 0, base name = full token
     {
         auto [base, ver] = UsdProfileRegistry::ParseCapabilityVersion(
             TfToken("usd.physics"));
+        TF_AXIOM(base == TfToken("usd.physics"));
+        TF_AXIOM(ver == 0);
+    }
+
+    // _v0 names the same version as the unversioned form
+    {
+        auto [base, ver] = UsdProfileRegistry::ParseCapabilityVersion(
+            TfToken("usd.physics_v0"));
         TF_AXIOM(base == TfToken("usd.physics"));
         TF_AXIOM(ver == 0);
     }
@@ -616,33 +694,59 @@ static void
 TestResolveCapability()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testVersioning.json", &errors);
+    bool ok = _LoadFixture("testVersioning.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
-    // Unversioned name with a versioned sibling → resolves to highest versioned
+    // Unversioned name means any version → resolves to the highest form
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics"))
              == TfToken("usd.physics_v2"));
 
-    // Versioned name → resolves to itself (it is already the highest)
+    // _v0 names the unversioned node exactly, even with a higher sibling
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v0"))
+             == TfToken("usd.physics"));
+
+    // Versioned names are exact: registered → itself, unregistered → empty.
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v2"))
              == TfToken("usd.physics_v2"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v1")).IsEmpty());
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.physics_v9")).IsEmpty());
 
-    // Multiple versioned, no unversioned: highest wins
-    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v2"))
+    // Only versioned forms registered: the base still resolves to the highest
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool"))
              == TfToken("yoyo.tool_v5"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v2"))
+             == TfToken("yoyo.tool_v2"));
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v5"))
              == TfToken("yoyo.tool_v5"));
+    // No unversioned node → _v0 matches nothing
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("yoyo.tool_v0")).IsEmpty());
 
-    // No versioned siblings → resolves to itself
+    // No versioned forms → the unversioned name resolves to itself
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom"))
              == TfToken("usd.geom"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom_v0"))
+             == TfToken("usd.geom"));
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd.geom_v9")).IsEmpty());
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("usd"))
              == TfToken("usd"));
 
     // Unknown capability → empty token
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("no.such.cap")).IsEmpty());
+    TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken("no.such_v9")).IsEmpty());
     TF_AXIOM(UsdProfileRegistry::ResolveCapability(TfToken()).IsEmpty());
+
+    // HasCapability follows the same rules: the base name is known if any
+    // form is registered; _v0 names the unversioned node; a _vN name is exact.
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.physics")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.physics_v0")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd.geom_v0")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("yoyo.tool")));
+    TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v2")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v0")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("yoyo.tool_v3")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("usd.geom_v1")));
+    TF_AXIOM(!UsdProfileRegistry::HasCapability(TfToken("no.such")));
 
     printf("  TestResolveCapability passed\n");
 }
@@ -666,7 +770,7 @@ static void
 TestVersioningQueries()
 {
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile("testVersioning.json", &errors);
+    bool ok = _LoadFixture("testVersioning.json", &errors);
     TF_AXIOM(ok);
     TF_AXIOM(errors.empty());
 
@@ -676,10 +780,14 @@ TestVersioningQueries()
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"), TfToken("usd.physics")) == QS::ValidPath);
 
-    // "yoyo.tool_v2" resolves to yoyo.tool_v5 (highest);
-    // profile.sim doesn't reach yoyo.tool_v5 → NoPath
+    // "yoyo.tool_v2" is exact; profile.sim doesn't reach it → NoPath
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"), TfToken("yoyo.tool_v2")) == QS::NoPath);
+
+    // Both rules in one query: "yoyo.tool" resolves to yoyo.tool_v5, while
+    // "yoyo.tool_v2" stays exact; they are joined by a deprecated edge.
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+        TfToken("yoyo.tool"), TfToken("yoyo.tool_v2")) == QS::Deprecated);
 
     // "usd.physics" resolves to usd.physics_v2. From usd.physics_v2:
     //   - direct valid edge to usd.geom
@@ -726,55 +834,166 @@ TestVersioningQueries()
         TF_AXIOM(status == QS::DeprecationConflict);
     }
 
-    // --- Deprecated path through versioned resolution ---
-    // profile.sim reaches usd.physics (the unversioned node) only via
-    // the deprecated edge on usd.physics_v2.
-    // But "usd.physics" as a required cap resolves to usd.physics_v2 (highest),
-    // which is reachable validly. The unversioned node itself is only reachable
-    // via deprecated edge — test that directly by name.
+    // --- Addressing the unversioned node with _v0 ---
+    // "usd.physics" resolves to usd.physics_v2 (highest), which profile.sim
+    // reaches validly.
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"),
         TfToken("usd.physics_v2")) == QS::ValidPath);  // direct, valid
-
-    // Reaching the literal unversioned node "usd.physics" from profile.sim:
-    // profile.sim -> usd.physics_v2 -> usd.physics (deprecated edge)
-    // So the literal unversioned node is only deprecated from here.
-    // (This uses the graph method directly, bypassing resolution.)
+    // "usd.physics_v0" resolves to the literal unversioned node, which
+    // profile.sim reaches only through the deprecated edge on usd.physics_v2.
     TF_AXIOM(UsdProfileRegistry::HasPredecessor(
         TfToken("profile.sim"),
-        TfToken("usd.physics_v2")) == QS::ValidPath);
+        TfToken("usd.physics_v0")) == QS::Deprecated);
+
+    // --- Lookup queries follow the same rules ---
+    {
+        // "usd.physics" finds usd.physics_v2
+        std::set<CR> preds =
+            UsdProfileRegistry::GetPredecessors(TfToken("usd.physics"));
+        TF_AXIOM(preds.size() == 2);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.geom")) == QS::ValidPath);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.physics")) == QS::Deprecated);
+
+        // "usd.physics_v0" finds the unversioned node
+        preds = UsdProfileRegistry::GetPredecessors(TfToken("usd.physics_v0"));
+        TF_AXIOM(preds.size() == 1);
+        TF_AXIOM(_ResultStatus(preds, TfToken("usd.geom")) == QS::ValidPath);
+
+        // An unregistered version finds nothing
+        TF_AXIOM(UsdProfileRegistry::GetPredecessors(
+            TfToken("usd.physics_v1")).empty());
+
+        std::set<CR> trans = UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics"));
+        TF_AXIOM(trans.size() == 3);
+        TF_AXIOM(_ResultStatus(trans, TfToken("usd.physics")) == QS::Deprecated);
+        trans = UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics_v0"));
+        TF_AXIOM(trans.size() == 2);
+        TF_AXIOM(UsdProfileRegistry::GetTransitivePredecessors(
+            TfToken("usd.physics_v1")).empty());
+
+        VtDictionary md =
+            UsdProfileRegistry::GetCapabilityMetadata(TfToken("usd.physics"));
+        TF_AXIOM(md["name"].Get<std::string>() == "USD Physics v2");
+        md = UsdProfileRegistry::GetCapabilityMetadata(
+            TfToken("usd.physics_v0"));
+        TF_AXIOM(md["name"].Get<std::string>() == "USD Physics");
+        TF_AXIOM(UsdProfileRegistry::GetCapabilityMetadata(
+            TfToken("usd.physics_v1")).empty());
+
+        TF_AXIOM(UsdProfileRegistry::GetDisplayName(TfToken("usd.physics"))
+                 == "USD Physics v2");
+        TF_AXIOM(UsdProfileRegistry::GetDisplayName(TfToken("usd.physics_v0"))
+                 == "USD Physics");
+        TF_AXIOM(UsdProfileRegistry::GetDocString(TfToken("usd.physics_v1"))
+                 .empty());
+
+        TF_AXIOM(UsdProfileRegistry::IsProfile(TfToken("profile.sim")));
+        TF_AXIOM(UsdProfileRegistry::IsProfile(TfToken("profile.sim_v0")));
+        TF_AXIOM(!UsdProfileRegistry::IsProfile(TfToken("profile.sim_v1")));
+    }
+
+    // --- Doc generation describes each registered node as authored ---
+    {
+        const std::string dot = UsdProfilesDot();
+        TF_AXIOM(dot.find("label=\"USD Physics\\nusd.physics\"")
+                 != std::string::npos);
+        TF_AXIOM(dot.find("usd_physics -> usd_geom;") != std::string::npos);
+        TF_AXIOM(dot.find("usd_physics -> usd_physics")
+                 == std::string::npos);
+        TF_AXIOM(dot.find("usd_physics_v2 -> usd_physics [style=dashed];")
+                 != std::string::npos);
+    }
 
     printf("  TestVersioningQueries passed\n");
 }
 
 
 //----------------------------------------------------------------------------
+// TestVersionZeroRejected
+//
+// Version 0 is implicit, so registering a capability with a _v0 suffix is a
+// load error.
+//----------------------------------------------------------------------------
+
+static void
+TestVersionZeroRejected()
+{
+    std::vector<std::string> errors;
+    bool ok = _LoadFixture("testVersionZero.json", &errors);
+    TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
+    TF_AXIOM(_StringVectorContains(errors, "_v0"));
+
+    printf("  TestVersionZeroRejected passed\n");
+}
+
+//----------------------------------------------------------------------------
 // TestUsdRoot
 //
-// Verifies that the registry enforces a single root node named "usd":
-//   - A graph with a correctly named "usd" root loads successfully.
-//   - A graph whose root is named something other than "usd" fails validation.
+// Verifies the root rule:
+//   - A graph with a "usd" root loads successfully.
+//   - More than one root may exist, as long as the root names are unique.
+//   - A duplicate root name is one root (identity is the capability token,
+//     so the second declaration is ignored).
+//   - A graph whose only root is not named "usd" fails validation.
 //   - An empty graph passes (nothing to check).
 //----------------------------------------------------------------------------
 
 static void
 TestUsdRoot()
 {
-    // Valid: testBasicDAG has a single root named "usd"
+    // Valid: testBasicDAG's only root is "usd"
     {
         std::vector<std::string> errors;
-        bool ok = Usd_ProfilesRegistryTestLoadFromFile("testBasicDAG.json", &errors);
+        bool ok = _LoadFixture("testBasicDAG.json", &errors);
         TF_AXIOM(ok);
         TF_AXIOM(errors.empty());
         TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd")));
         TF_AXIOM(UsdProfileRegistry::GetPredecessors(TfToken("usd")).empty());
     }
 
+    // Valid: multiple roots with distinct names may coexist.
+    {
+        std::vector<std::string> errors;
+        bool ok = _LoadFixture("testMultipleRoots.json", &errors);
+        TF_AXIOM(ok);
+        TF_AXIOM(errors.empty());
+        TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd")));
+        TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("other.root")));
+        TF_AXIOM(UsdProfileRegistry::GetPredecessors(TfToken("usd")).empty());
+        TF_AXIOM(
+            UsdProfileRegistry::GetPredecessors(TfToken("other.root")).empty());
+        TF_AXIOM(UsdProfileRegistry::HasPredecessor(
+            TfToken("other.feature"), TfToken("usd")) == QS::NoPath);
+    }
+
+    // Valid: a repeated root name keeps the first definition and warns.
+    {
+        std::vector<std::string> errors;
+        std::vector<std::string> warnings;
+        bool ok = _LoadFixture(
+            "testDuplicateRootName.json", &errors, &warnings);
+        TF_AXIOM(ok);
+        TF_AXIOM(errors.empty());
+        TF_AXIOM(_StringVectorContains(warnings, "Duplicate capability 'usd'"));
+        TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().size() == 1);
+        TF_AXIOM(UsdProfileRegistry::HasCapability(TfToken("usd")));
+        TF_AXIOM(UsdProfileRegistry::GetPredecessors(TfToken("usd")).empty());
+        VtDictionary md =
+            UsdProfileRegistry::GetCapabilityMetadata(TfToken("usd"));
+        TF_AXIOM(md.count("name"));
+        TF_AXIOM(md["name"].Get<std::string>() == "USD First");
+    }
+
     // Invalid: root is not named "usd"
     {
         std::vector<std::string> errors;
-        bool ok = Usd_ProfilesRegistryTestLoadFromFile("testNoUsdRoot.json", &errors);
+        bool ok = _LoadFixture("testNoUsdRoot.json", &errors);
         TF_AXIOM(!ok);
+        TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
         TF_AXIOM(!errors.empty());
         TF_AXIOM(_StringVectorContains(errors, "usd"));
     }
@@ -782,12 +1001,92 @@ TestUsdRoot()
     // Valid: empty graph has no root requirement
     {
         std::vector<std::string> errors;
-        bool ok = Usd_ProfilesRegistryTestLoadFromFile("testEmpty.json", &errors);
+        bool ok = _LoadFixture("testEmpty.json", &errors);
         TF_AXIOM(ok);
         TF_AXIOM(errors.empty());
     }
 
     printf("  TestUsdRoot passed\n");
+}
+
+//----------------------------------------------------------------------------
+// TestDuplicateMergePolicy
+//
+// Duplicate capability ids and style keys keep the first definition in
+// plugin-name order. The fixture lists TestPluginZ before TestPluginA, so a
+// passing test proves the loader applies the same name precedence as the
+// production merge.
+//----------------------------------------------------------------------------
+
+static void
+TestDuplicateMergePolicy()
+{
+    std::vector<std::string> errors;
+    std::vector<std::string> warnings;
+    bool ok = _LoadFixture(
+        "testDuplicateCapabilityStyle.json", &errors, &warnings);
+    TF_AXIOM(ok);
+    TF_AXIOM(errors.empty());
+
+    // Plugins sort by byte order of their names, so "lowerPlugin" (listed
+    // first) sorts after "TestPluginA" and "TestPluginZ" and loses to both.
+    VtDictionary md =
+        UsdProfileRegistry::GetCapabilityMetadata(TfToken("dup.cap"));
+    TF_AXIOM(md.count("name"));
+    TF_AXIOM(md["name"].Get<std::string>() == "Dup From A");
+    TF_AXIOM(UsdProfileRegistry::GetStyleForCapability(TfToken("dup.cap"))
+             == TfToken("astyle"));
+
+    const auto styles = UsdProfileRegistry::GetCapabilityStyles();
+    TF_AXIOM(styles.count(TfToken("shared")));
+    TF_AXIOM(styles.at(TfToken("shared")) == "a");
+    TF_AXIOM(_StringVectorContains(
+        warnings, "Duplicate capability style 'shared'"));
+    // Non-conflicting style keys from both plugins still merge.
+    TF_AXIOM(styles.count(TfToken("astyle")));
+    TF_AXIOM(styles.count(TfToken("zstyle")));
+    // A style key repeated with the same value merges without a warning.
+    TF_AXIOM(styles.count(TfToken("same")));
+    TF_AXIOM(styles.at(TfToken("same")) == "fill:#ffffff,stroke:#000000");
+    TF_AXIOM(!_StringVectorContains(
+        warnings, "Duplicate capability style 'same'"));
+
+    printf("  TestDuplicateMergePolicy passed\n");
+}
+
+//----------------------------------------------------------------------------
+// TestDuplicateEdges
+//
+// A valid and a deprecated edge to the same predecessor are one
+// DeprecationConflict, and the direct and transitive queries agree with
+// HasPredecessor.
+//----------------------------------------------------------------------------
+
+static void
+TestDuplicateEdges()
+{
+    std::vector<std::string> errors;
+    bool ok = _LoadFixture("testDuplicateEdges.json", &errors);
+    TF_AXIOM(ok);
+    TF_AXIOM(errors.empty());
+
+    const TfToken usd("usd");
+    const TfToken dup("dup.edge");
+
+    const auto preds = UsdProfileRegistry::GetPredecessors(dup);
+    TF_AXIOM(preds.size() == 1);
+    TF_AXIOM(preds.begin()->capability == usd);
+    TF_AXIOM(preds.begin()->status == QS::DeprecationConflict);
+
+    TF_AXIOM(UsdProfileRegistry::HasPredecessor(dup, usd)
+             == QS::DeprecationConflict);
+
+    const auto trans = UsdProfileRegistry::GetTransitivePredecessors(dup);
+    TF_AXIOM(trans.size() == 1);
+    TF_AXIOM(trans.begin()->capability == usd);
+    TF_AXIOM(trans.begin()->status == QS::DeprecationConflict);
+
+    printf("  TestDuplicateEdges passed\n");
 }
 
 //----------------------------------------------------------------------------
@@ -797,10 +1096,15 @@ TestUsdRoot()
 static void
 TestFileNotFound()
 {
+    // Start from a loaded graph, so the failed load must clear it.
     std::vector<std::string> errors;
-    bool ok = Usd_ProfilesRegistryTestLoadFromFile(
-        "this_file_does_not_exist.json", &errors);
+    TF_AXIOM(_LoadFixture("testBasicDAG.json", &errors));
+    TF_AXIOM(!UsdProfileRegistry::GetAllCapabilities().empty());
+
+    errors.clear();
+    bool ok = _LoadFixture("this_file_does_not_exist.json", &errors);
     TF_AXIOM(!ok);
+    TF_AXIOM(UsdProfileRegistry::GetAllCapabilities().empty());
     TF_AXIOM(!errors.empty());
     TF_AXIOM(_StringVectorContains(errors, "Failed to open"));
 
@@ -825,6 +1129,7 @@ main(int argc, char* argv[])
     TestMissingPredecessor();
     TestEmptyGraph();
     TestMultiPluginMerge();
+    TestRealPluginMerge();
     TestClear();
     TestFileNotFound();
     TestTransitivePredecessors();
@@ -833,7 +1138,10 @@ main(int argc, char* argv[])
     TestParseCapabilityVersion();
     TestResolveCapability();
     TestVersioningQueries();
+    TestVersionZeroRejected();
     TestUsdRoot();
+    TestDuplicateMergePolicy();
+    TestDuplicateEdges();
 
     printf("All tests passed\n");
     return 0;

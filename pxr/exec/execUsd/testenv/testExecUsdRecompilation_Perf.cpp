@@ -6,6 +6,9 @@
 //
 #include "pxr/pxr.h"
 
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/adHocTyped.h"
+#include "pxr/exec/execUsd/testenv/TestExecUsdSchemas/registerPlugin.h"
+
 #include "pxr/exec/execUsd/cacheView.h"
 #include "pxr/exec/execUsd/request.h"
 #include "pxr/exec/execUsd/system.h"
@@ -13,7 +16,6 @@
 
 #include "pxr/base/arch/timing.h"
 #include "pxr/base/tf/diagnosticLite.h"
-#include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/tf/pxrCLI11/CLI11.h"
 #include "pxr/base/tf/stringUtils.h"
 #include "pxr/base/tf/token.h"
@@ -21,8 +23,6 @@
 #include "pxr/base/trace/collector.h"
 #include "pxr/base/trace/reporter.h"
 #include "pxr/base/trace/trace.h"
-#include "pxr/base/plug/plugin.h"
-#include "pxr/base/plug/registry.h"
 #include "pxr/base/work/threadLimits.h"
 #include "pxr/exec/exec/computationBuilders.h"
 #include "pxr/exec/exec/registerSchema.h"
@@ -49,21 +49,11 @@ using namespace pxr_CLI;
 TF_DEFINE_PRIVATE_TOKENS(
     _tokens,
     
-    (CustomSchema)
     (compute)
     (rel)
 );
 
-static void
-_ConfigureTestPlugin()
-{
-    const PlugPluginPtrVector testPlugins = PlugRegistry::GetInstance()
-        .RegisterPlugins(TfAbsPath("resources"));
-    TF_AXIOM(testPlugins.size() == 1);
-    TF_AXIOM(testPlugins[0]->GetName() == "testExecUsdRecompilation_Perf");
-}
-
-EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdRecompilation_PerfCustomSchema)
+EXEC_REGISTER_COMPUTATIONS_FOR_SCHEMA(TestExecUsdSchemasAdHocTyped)
 {
     // `compute` evalutes the number of authored targets for `rel` plus the
     // results of `compute` on each object targeted by `rel`.
@@ -105,7 +95,7 @@ _AddPrimHierarchy(
             parentPrimSpec,
             childNames[i].GetString(),
             SdfSpecifierDef,
-            "CustomSchema");
+            "TestAdHocTyped");
         TF_AXIOM(childPrimSpec);
         
         const SdfRelationshipSpecHandle childRelSpec = SdfRelationshipSpec::New(
@@ -130,7 +120,8 @@ _AddPrimHierarchy(
 {
     // Define the prim at the root of the hierarchy.
     const SdfPrimSpecHandle rootPrimSpec =
-        SdfPrimSpec::New(layer, rootPrimName, SdfSpecifierDef, "CustomSchema");
+        SdfPrimSpec::New(
+            layer, rootPrimName, SdfSpecifierDef, "TestAdHocTyped");
     TF_AXIOM(rootPrimSpec);
     
     // Define the root prim's relationship.
@@ -547,7 +538,7 @@ private:
         _WriteStat(_GetTraceNode(mainThreadNode,
                 "prepare_request_time",
                 "*ExecUsdSystem::PrepareRequest",
-                "*VdfScheduler::Schedule"),
+                "*VdfScheduler::CreateSchedule"),
             "schedule_time", &statsFile);
         _WriteStat(_GetTraceNode(mainThreadNode,
                 "evaluate_time"), &statsFile);
@@ -567,11 +558,11 @@ private:
             "recompile_time", &statsFile);
 
         // Some scene edits might not require scheduling, in which case
-        // there is no node for VdfScheduler::Schedule.
+        // there is no node for VdfScheduler::CreateSchedule.
         _WriteStat(_GetTraceNode(mainThreadNode,
                 "reprepare_request_time",
                 "*ExecUsdSystem::PrepareRequest",
-                "*VdfScheduler::Schedule?"),
+                "*VdfScheduler::CreateSchedule?"),
             "reschedule_time", &statsFile);
 
         _WriteStat(_GetTraceNode(mainThreadNode,
@@ -684,7 +675,7 @@ main(int argc, char **argv)
         return 1;
     }
 
-    _ConfigureTestPlugin();
+    TestExecUsdSchemasRegisterPlugin();
     WorkSetConcurrencyLimit(numThreads);
     std::cout << "Running with " << numThreads << " threads.\n";
     {

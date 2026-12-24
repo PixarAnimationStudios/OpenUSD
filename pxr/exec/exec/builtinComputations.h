@@ -78,16 +78,19 @@ public:
 
     /// Computes the provider attribute's value. 
     ///
-    /// The computed value is produced by the first of the following sources 
-    /// that can be resolved:
-    ///     1. An 
+    /// The computed value of an attribute is produced as follows:
+    ///
+    ///     1. If an 
     ///        [attribute expression](#ExecComputationBuilder::AttributeExpression), 
-    ///        if registered, defines the attribute's computed value. 
-    ///     2. If the provider owns exactly one connection that targets another 
-    ///        attribute of the same type that is valid (i.e. it is active, 
-    ///        loaded, defined, and non-abstract), then its computed value is 
-    ///        the computed value of the targeted attribute. 
-    ///     3. Otherwise, the computed value is the resolved value of the 
+    ///        is registered, it provides the attribute's computed value.
+    ///     2. Otherwise, if the provider owns exactly one connection that
+    ///        targets another valid attribute of the same type (i.e. the target
+    ///        attribute is active, loaded, defined, and non-abstract), then the
+    ///        provider's computed value is that of the targeted attribute.
+    ///     3. Otherwise, if the provider owns any valid connections, then the
+    ///        semantics of those connections is ambiguous, and the provider's
+    ///        computed value is empty.
+    ///     4. Otherwise, the computed value is the resolved value of the 
     ///        provider. 
     /// 
     /// \returns a value whose type is the provider attribute's scalar value
@@ -98,15 +101,26 @@ public:
     /// \note
     /// The computation provider must be an attribute.
     ///
+    /// \note 
+    /// When considering attribute connections, invalid connections (those that
+    /// target inactive, unloaded, undefined, or abstract objects) are ignored.
+    /// For example, if attribute `a` owns 2 connections: one to attribute `b`
+    /// of the same type, and another to attribute `c` which does not exist,
+    /// then `a` has exactly one connection to a valid attribute, and its
+    /// computed value is that of `b`.
+    ///
     /// # Example
     /// 
     /// ```{.cpp}
     /// self.PrimComputation(_tokens->myComputation)
     ///     .Callback<double>(&_MyCallback)
     ///     .Inputs(
+    ///         // Explicitly request `computeValue` for an attribute.
     ///         Attribute(_tokens->myAttribute)
-    ///             .Computation<double>(ExecBuiltinComputations->computeValue)
-    ///             .Required()
+    ///             .Computation<double>(ExecBuiltinComputations->computeValue),
+    ///
+    ///         // Alternatively, use the `AttributeValue` alias.
+    ///         AttributeValue<double>(_tokens->myAttribute)
     ///     );
     /// ```
     ///

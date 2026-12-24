@@ -23,7 +23,7 @@ const uint CAPSULE_AXIS_X = 0u;
 const uint CAPSULE_AXIS_Y = 1u;
 const uint CAPSULE_AXIS_Z = 2u;
 
-// A tapered capsule composed of a conical frustum and two sphere caps. 
+// A tapered capsule composed of a conical frustum and two sphere caps.
 struct Shape
 {
     Sphere sphereTop;
@@ -144,104 +144,240 @@ const uint CAPSULE_SEG_BOT_CAP = 2u;
 const uint CAPSULE_SEG_DISC = 3u; // For the degenerate case of height = 0
 
 // Checks if a hit lies above the conical frustum of the capsule.
-bool IsValidTopSphereCapHit(const float t,
-                            const float rayShapeOriginZ,
-                            const float rayShapeDirZ,
-                            const float height)
+bool IsValidTopCapHit(const float t,
+                      const float rayShapeOriginZ,
+                      const float rayShapeDirZ,
+                      const float height)
 {
     return IsValidHit(t) &&
            (rayShapeOriginZ + t * rayShapeDirZ >= +0.5 * height);
 }
 
 // Checks if a hit lies below the conical frustum of the capsule.
-bool IsValidBotSphereCapHit(const float t,
-                            const float rayShapeOriginZ,
-                            const float rayShapeDirZ,
-                            const float height)
+bool IsValidBotCapHit(const float t,
+                      const float rayShapeOriginZ,
+                      const float rayShapeDirZ,
+                      const float height)
 {
     return IsValidHit(t) &&
            (rayShapeOriginZ + t * rayShapeDirZ <= -0.5 * height);
 }
 
-// Checks if a hit lies on the annular disc between rMin and rMax.
-bool IsValidDiscHit(const float t, const float rMin, const float rMax,
-                    const Ray rayShape)
+// Clips the hit of a sphere cap at the seam with the lateral surface, and
+// returns the hit with its coverage. If the center ray has no hit on the cap,
+// a virtual hit is used.
+// rootIndex is 0 for the near root, and 1 for the far root.
+// Returns a hit with t = INF if there is no valid hit.
+Hit ClipSphereHitAtSeam(const Sphere sphere,
+                        const Rays rays,
+                        const int rootIndex,
+                        const float clipSign,
+                        const float halfH,
+                        const CoverageFnData discriminantData,
+                        const CoverageFnSamples zFnSamples,
+                        const bool centerHasHit,
+                        const float centerT)
 {
-    const vec2 pXY = rayShape.origin.xy + t * rayShape.dir.xy;
-    const float rSq = dot(pXY, pXY);
-    return rSq >= rMin * rMin && rSq <= rMax * rMax;
+    // The sphere cap's surface is covered where both of these
+    // coverage functions are >= 0:
+    //   the discriminant,
+    //   seamClipFnSamples = P.z - h/2 for the top cap, or
+    //                -P.z - h/2 for the bottom cap,
+    // where P is the hit.
+    // The coverage is the area of the region where both hold.
+    CoverageFnSamples seamClipFnSamples;
+    if (IsValidCoverageFnSamples(zFnSamples)) {
+        for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+            seamClipFnSamples.samples[i] =
+                clipSign * zFnSamples.samples[i] - halfH;
+        }
+    } else {
+        // If zFnSamples is invalid, assume that the seam doesn't cut this
+        // pixel.
+        for (int i = 0; i < NUM_PIXEL_SAMPLES; i++) {
+            seamClipFnSamples.samples[i] = 1.0;
+        }
+    }
+
+    const vec2 gradient = ComputeCoverageFnSamplesGradient(seamClipFnSamples);
+    CoverageFnData seamClipData;
+    seamClipData.fnSamples = seamClipFnSamples;
+    seamClipData.zeroLine = ComputePixelZeroLine(
+        seamClipFnSamples.samples[CENTER_IDX],
+        gradient);
+
+    Hit hit;
+    hit.t = centerT;
+    hit.segment = 0u;
+    hit.coverage = ComputeIntersectionCoverage(discriminantData,
+                                               seamClipData);
+
+    if (hit.coverage <= 0.0) {
+        hit.t = INF;
+        return hit;
+    }
+
+    // If the center ray misses the cap but the pixel is partially covered by
+    // it, use a virtual hit: the hit of a ray through a point inside the
+    // covered region of the cap.
+    if (!centerHasHit) {
+        const vec2 interiorPoint = ComputeRegionInteriorPoint(
+                                    discriminantData,
+                                    seamClipData);
+        const Ray interiorRay = ComputeRayThroughPoint(rays, interiorPoint);
+        const vec3 interiorCoeffs = ComputeSphereCoeffs(sphere, interiorRay);
+        const vec2 interiorRoots = ComputeRoots(interiorCoeffs);
+        const float virtualT = interiorRoots[rootIndex];
+        const float virtualZ = interiorRay.origin.z +
+                               virtualT * interiorRay.dir.z;
+        const bool virtualHitValid = IsValidHit(virtualT) &&
+                                     clipSign * virtualZ - halfH >= 0.0;
+
+        if (virtualHitValid) {
+            hit.t = virtualT;
+        } else {
+            // The coverage was a false positive.
+            hit.t = INF;
+        }
+    }
+
+    return hit;
 }
 
-SortedHits ComputeHitsShape(const Shape shape, const Ray rayShape)
+SortedHits ComputeHitsShape(const Shape shape,
+                            const Rays raysShape,
+                            const bool isCoverageEnabled)
 {
     SortedHits result = CreateDefaultHits();
     int numInserted = 0;
 
     // Conical frustum hits
-    const vec2 lateralRoots = ComputeConicalFrustumLateralRoots(shape.conicalFrustum,
-                                                                rayShape);
-
+    const LateralHits lateralHits = ComputeLateralHits(shape.conicalFrustum,
+                                                       raysShape,
+                                                       isCoverageEnabled);
     for (int i = 0; i < 2; i++) {
         ConditionalInsertHit(result,
                              numInserted,
-                             lateralRoots[i],
+                             lateralHits.hits[i].t,
                              CAPSULE_SEG_LATERAL,
-                             IsValidConicalFrustumHit(
-                                lateralRoots[i],
-                                rayShape.origin.z,
-                                rayShape.dir.z,
-                                shape.conicalFrustum.height));
+                             lateralHits.hits[i].coverage,
+                             IsValidHit(lateralHits.hits[i].t));
     }
 
+    const float halfH = 0.5 * shape.conicalFrustum.height;
+
     // Top sphere cap hits
-    const vec2 topSphereRoots = ComputeSphereRoots(shape.sphereTop, rayShape);
+    const QuadraticResult topCapQuadraticResult = ComputeSphereQuadraticResult(
+                                                    shape.sphereTop,
+                                                    raysShape,
+                                                    isCoverageEnabled);
 
     for (int i = 0; i < 2; i++) {
+        float t = topCapQuadraticResult.roots.samples[CENTER_IDX][i];
+        float coverage = 1.0;
+        bool valid = IsValidTopCapHit(t,
+                                      raysShape.samples[CENTER_IDX].origin.z,
+                                      raysShape.samples[CENTER_IDX].dir.z,
+                                      shape.conicalFrustum.height);
+
+        if (isCoverageEnabled) {
+            const bool centerHasHit = valid;
+            const CoverageFnSamples seamZFnSamples = ComputeSphereZFnSamples(
+                                                shape.sphereTop,
+                                                raysShape,
+                                                topCapQuadraticResult,
+                                                i);
+            const Hit hit = ClipSphereHitAtSeam(
+                                shape.sphereTop,
+                                raysShape,
+                                i,
+                                /*clipSign=*/1.0,
+                                halfH,
+                                topCapQuadraticResult.discriminantData,
+                                seamZFnSamples,
+                                centerHasHit,
+                                t);
+            t = hit.t;
+            coverage = hit.coverage;
+            valid = IsValidHit(hit.t);
+        }
+
         ConditionalInsertHit(result,
                              numInserted,
-                             topSphereRoots[i],
+                             t,
                              CAPSULE_SEG_TOP_CAP,
-                             IsValidTopSphereCapHit(
-                                topSphereRoots[i],
-                                rayShape.origin.z,
-                                rayShape.dir.z,
-                                shape.conicalFrustum.height));
+                             coverage,
+                             valid);
     }
 
     // Bottom sphere cap hits
-    const vec2 botSphereRoots = ComputeSphereRoots(shape.sphereBot, rayShape);
+    const QuadraticResult botCapQuadraticResult = ComputeSphereQuadraticResult(
+                                                    shape.sphereBot,
+                                                    raysShape,
+                                                    isCoverageEnabled);
 
     for (int i = 0; i < 2; i++) {
+        float t = botCapQuadraticResult.roots.samples[CENTER_IDX][i];
+        float coverage = 1.0;
+        bool valid = IsValidBotCapHit(t,
+                                      raysShape.samples[CENTER_IDX].origin.z,
+                                      raysShape.samples[CENTER_IDX].dir.z,
+                                      shape.conicalFrustum.height);
+
+        if (isCoverageEnabled) {
+            const bool centerHasHit = valid;
+            const CoverageFnSamples seamZFnSamples = ComputeSphereZFnSamples(
+                                                shape.sphereBot,
+                                                raysShape,
+                                                botCapQuadraticResult,
+                                                i);
+            const Hit hit = ClipSphereHitAtSeam(
+                                shape.sphereBot,
+                                raysShape,
+                                i,
+                                /*clipSign=*/-1.0,
+                                halfH,
+                                botCapQuadraticResult.discriminantData,
+                                seamZFnSamples,
+                                centerHasHit,
+                                t);
+            t = hit.t;
+            coverage = hit.coverage;
+            valid = IsValidHit(hit.t);
+        }
+
         ConditionalInsertHit(result,
                              numInserted,
-                             botSphereRoots[i],
+                             t,
                              CAPSULE_SEG_BOT_CAP,
-                             IsValidBotSphereCapHit(
-                                botSphereRoots[i],
-                                rayShape.origin.z,
-                                rayShape.dir.z,
-                                shape.conicalFrustum.height));
+                             coverage,
+                             valid);
     }
 
     // When height == 0 and the radii differ, the two sphere caps share a center
     // but have different radii.
     // As a result, we get an annular disc that must be hit-tested explicitly.
-    if (abs(shape.conicalFrustum.height) <= EPS &&
-        abs(shape.conicalFrustum.radiusTop - shape.conicalFrustum.radiusBot) > EPS) {
+    const bool isAnnular = abs(shape.conicalFrustum.height) <= EPS &&
+                           abs(shape.conicalFrustum.radiusTop -
+                               shape.conicalFrustum.radiusBot) > EPS;
+    if (isAnnular) {
+        const float rMin = min(abs(shape.conicalFrustum.radiusTop),
+                               abs(shape.conicalFrustum.radiusBot));
+        const float rMax = max(abs(shape.conicalFrustum.radiusTop),
+                               abs(shape.conicalFrustum.radiusBot));
 
-        const bool rayNotParallelToDisc = abs(rayShape.dir.z) > EPS;
-        const float invRayDirZ = rayNotParallelToDisc
-                                 ? 1.0 / rayShape.dir.z
-                                 : 0.0;
-        const float tDisc = -rayShape.origin.z * invRayDirZ;
-        const float rMin = min(shape.conicalFrustum.radiusTop,
-                               shape.conicalFrustum.radiusBot);
-        const float rMax = max(shape.conicalFrustum.radiusTop,
-                               shape.conicalFrustum.radiusBot);
+        const Hit hit = ComputeDiscHit(rMin,
+                                       rMax,
+                                       /*planeZ=*/0.0,
+                                       raysShape,
+                                       isCoverageEnabled);
 
-        ConditionalInsertHit(result, numInserted, tDisc, CAPSULE_SEG_DISC,
-                             rayNotParallelToDisc &&
-                             IsValidDiscHit(tDisc, rMin, rMax, rayShape));
+        ConditionalInsertHit(result,
+                             numInserted,
+                             hit.t,
+                             CAPSULE_SEG_DISC,
+                             hit.coverage,
+                             IsValidHit(hit.t));
     }
 
     // Sort hits in ascending order by t using
@@ -276,4 +412,163 @@ vec3 ComputeNormalShape(const Shape shape, const Point pointShape)
     }
 
     return ComputeConicalFrustumNormal(shape.conicalFrustum, pointShape.position);
+}
+
+--- --------------------------------------------------------------------------
+-- glsl ImplicitSurface.Wire.Capsule
+
+// Computes the nearest distance in pixels to the wireframe edges.
+float ComputeWireDist(const Shape shape,
+                      const Point pointShape,
+                      const MAT4 shapeToEye,
+                      const MAT4 shapeToPixelClip,
+                      const mat3 NshapeToNeye,
+                      const vec3 PrayDirEye)
+{
+    // Rings at the two ends of the conical frustum, where it meets the spheres.
+    const float halfH = 0.5 * shape.conicalFrustum.height;
+
+    Ring topRing;
+    topRing.center = vec3(0.0, 0.0, +halfH);
+    topRing.radius = abs(shape.conicalFrustum.radiusTop);
+    topRing.axis = RING_AXIS_Z;
+
+    Ring botRing;
+    botRing.center = vec3(0.0, 0.0, -halfH);
+    botRing.radius = abs(shape.conicalFrustum.radiusBot);
+    botRing.axis = RING_AXIS_Z;
+
+    const vec2 Pscreen = TransformPoint(shapeToPixelClip,
+                                        pointShape.position).xy;
+
+    // Degenerate height = 0 case, which produces an annular disc.
+    // In this case, we draw the disc's inner and outer rings.
+    if (pointShape.segment == CAPSULE_SEG_DISC) {
+        float minDist = INF;
+
+        HGI_COMPILER_ATTR_UNROLL
+        for (uint i = 0; i < 2; i++) {
+            const bool isTop = i == 0;
+            const Ring ring = isTop ? topRing : botRing;
+
+            const vec3 ringPointShape = ComputeNearestRingPointShape(
+                                            ring,
+                                            pointShape.position,
+                                            Pscreen,
+                                            shapeToPixelClip);
+
+            // The rings share the disc's normal with the surface point,
+            // so no facing check is needed.
+            const float ringDist = ComputeScreenDist(Pscreen,
+                                                     ringPointShape,
+                                                     shapeToPixelClip);
+
+            minDist = min(minDist, ringDist);
+        }
+
+        return minDist;
+    }
+
+    const vec3 Nshape = ComputeNormalShape(shape, pointShape);
+    const float Pfacing = ComputeFacing(NshapeToNeye, Nshape, PrayDirEye);
+
+    // Sphere caps.
+    if (pointShape.segment == CAPSULE_SEG_TOP_CAP ||
+        pointShape.segment == CAPSULE_SEG_BOT_CAP) {
+        const bool isTop = pointShape.segment == CAPSULE_SEG_TOP_CAP;
+        const Sphere sphere = isTop ? shape.sphereTop : shape.sphereBot;
+
+        float minDist = INF;
+
+        // X and Y rings of the sphere cap.
+        HGI_COMPILER_ATTR_UNROLL
+        for (uint i = 0; i < 2; i++) {
+            Ring ring;
+            ring.axis = i;
+            ring.center = sphere.center;
+            ring.radius = abs(sphere.radius);
+
+            const vec3 ringPointShape = ComputeNearestRingPointShape(
+                                            ring,
+                                            pointShape.position,
+                                            Pscreen,
+                                            shapeToPixelClip);
+
+            const vec3 ringPointNshape = ComputeSphereNormal(sphere,
+                                                             ringPointShape);
+
+            const float ringDist = ComputeFacingAwareScreenDist(
+                                       Pscreen,
+                                       ringPointShape,
+                                       Pfacing,
+                                       ringPointNshape,
+                                       NshapeToNeye,
+                                       shapeToEye,
+                                       shapeToPixelClip);
+
+            minDist = min(minDist, ringDist);
+        }
+
+        // The Z ring connects the sphere cap and the conical frustum.
+        const Ring zRing = isTop ? topRing : botRing;
+        const vec3 ringPointShape = ComputeNearestRingPointShape(
+                                        zRing,
+                                        pointShape.position,
+                                        Pscreen,
+                                        shapeToPixelClip);
+
+        const vec3 ringPointNshape = ComputeConicalFrustumNormal(
+                                           shape.conicalFrustum,
+                                           ringPointShape);
+
+        const float ringDist = ComputeFacingAwareScreenDist(
+                                    Pscreen,
+                                    ringPointShape,
+                                    Pfacing,
+                                    ringPointNshape,
+                                    NshapeToNeye,
+                                    shapeToEye,
+                                    shapeToPixelClip);
+
+        minDist = min(minDist, ringDist);
+
+        return minDist;
+    }
+
+    // Lateral segment.
+    Ring centerRing;
+    centerRing.axis = RING_AXIS_Z;
+    centerRing.center = vec3(0.0);
+    centerRing.radius = 0.5 * abs(shape.conicalFrustum.radiusTop +
+                                  shape.conicalFrustum.radiusBot);
+
+    const vec3 centerRingPointShape = ComputeNearestRingPointShape(
+                                          centerRing,
+                                          pointShape.position,
+                                          Pscreen,
+                                          shapeToPixelClip);
+
+    const vec3 centerRingPointNshape = ComputeConicalFrustumNormal(
+                                           shape.conicalFrustum,
+                                           centerRingPointShape);
+
+    const float centerRingDist = ComputeFacingAwareScreenDist(
+                                     Pscreen,
+                                     centerRingPointShape,
+                                     Pfacing,
+                                     centerRingPointNshape,
+                                     NshapeToNeye,
+                                     shapeToEye,
+                                     shapeToPixelClip);
+
+    const float frustumEdgeDist = ComputeConicalFrustumEdgeDist(
+                                      shape.conicalFrustum,
+                                      pointShape.position,
+                                      Pscreen,
+                                      shapeToEye,
+                                      shapeToPixelClip,
+                                      NshapeToNeye,
+                                      PrayDirEye);
+
+    return min(centerRingDist, frustumEdgeDist);
 }

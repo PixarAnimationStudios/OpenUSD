@@ -8,6 +8,7 @@
 
 #include "pxr/base/arch/stackTrace.h"
 #include "pxr/imaging/hdSt/bufferResource.h"
+#include "pxr/imaging/hdSt/rangeAlignment.h"
 #include "pxr/imaging/hdSt/bufferUtils.h"
 #include "pxr/imaging/hdSt/resourceRegistry.h"
 #include "pxr/imaging/hdSt/stagingBuffer.h"
@@ -30,6 +31,7 @@
 
 #include "pxr/base/tf/hash.h"
 
+#include <numeric>
 #include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
@@ -169,6 +171,19 @@ HdStVBOMemoryManager::_StripedBufferArray::_StripedBufferArray(
     // VBO Memory Manage supports an effectivly limitless set of ranges
     _SetMaxNumRanges(std::numeric_limits<size_t>::max());
 
+    // Ranges that are bound on their own start at a multiple of the offset
+    // alignment, in every buffer (each buffer has a different element size).
+    if (const size_t alignment = HdSt_GetRangeBindingOffsetAlignment(
+            usageHint, _resourceRegistry->GetHgi()->GetCapabilities())) {
+        _rangeElementAlignment = 1;
+        TF_FOR_ALL(it, bufferSpecs) {
+            const size_t elementAlignment = HdSt_GetRangeElementAlignment(
+                alignment, HdDataSizeOfTupleType(it->tupleType));
+            _rangeElementAlignment = std::lcm(
+                _rangeElementAlignment, elementAlignment);
+        }
+    }
+
     // compute max bytes / elements
     TF_FOR_ALL (it, GetResources()) {
         _maxBytesPerElement = std::max(
@@ -307,10 +322,15 @@ HdStVBOMemoryManager::_StripedBufferArray::Reallocate(
             continue;
         }
 
+        // Ranges that are bound on their own must start at an aligned offset
+        // in every (non-interleaved) buffer of the array. Otherwise, always
+        // tightly pack.
+        totalNumElements =
+            HdSt_AlignRangeIndex(totalNumElements, _rangeElementAlignment);
+
         // save new offset
         newOffsets.push_back(totalNumElements);
 
-        // XXX: always tightly pack for now.
         totalNumElements += range->GetNumElements();
     }
 

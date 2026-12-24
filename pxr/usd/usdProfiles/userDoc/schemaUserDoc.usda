@@ -20,8 +20,8 @@ over "ClaimsAPI" (
 profile compatibility claims and per-capability usage declarations."""
 
         string userDoc = """ClaimsAPI attaches two tiers of profile data to a
-prim, stored as sub-dictionaries in the prim's `customData` metadata under the
-key `profilesInfo`:
+prim, stored as sub-dictionaries in the prim's `profiles` metadata
+field:
 
 **Capability usage** (DCC-authored): which USD capabilities this prim relies
 on, each annotated with a degradation class:
@@ -36,14 +36,22 @@ Capability usages can be authored manually via `SetCapabilityUsage()`, or
 derived automatically by calling `PopulateCapabilityUsages()`.
 The automatic path does two things in one call:
 
-1. Queries `UsdProfileRegistry::GetSchemaImpliedCapabilities()` for every
-   applied API schema on every descendant prim (including the root) and merges
-   the results using most-conservative-class-wins.
-2. Iterates `stage.GetUsedLayers()`, identifies each layer's file format type,
-   and merges any `impliesCapabilities` declared by that format plugin (via
-   `UsdProfileRegistry::GetFileFormatImpliedCapabilities()`). This ensures that
-   referencing a `.mtlx` layer, for example, automatically contributes
-   `usd.core.mtlx.fileFormat` to the prim's capability usages.
+1. Collects implied capability names from every applied API schema and the
+   prim type of every descendant prim (including the root) and of the
+   prototype of every instance, walking each schema's inheritance chain.
+   Implications carry identity only; classes come from authored claims.
+2. Walks the layers contributing to each prim's expanded prim index (skipping
+   anonymous layers), identifies each layer's file format type, and unions any
+   `impliesCapabilities` declared by that format plugin (via
+   `UsdProfileRegistry::GetTypeImpliedCapabilities()`).
+
+Each traversed prim (the root, descendants, and prototypes) contributes the
+classes authored on it, and `hard` for each capability it implies without
+authoring a class for it. Each capability gets the strongest class any prim
+contributes (`hard` > `soft` > `enhancement`), so a class authored on a prim
+overrides only that prim's own implications. The result doesn't depend on
+which prims have already been populated. Authored entries that no longer
+correspond to an implied capability survive.
 
 The merged result is written to this prim's `capabilityUsages` metadata.
 This is the recommended approach for pipeline post-processes and DCC save hooks.
@@ -77,6 +85,15 @@ status, results = api.IsCompatibleWith("studio.vfx.26.08")
 if status == PR.QueryStatus.ValidPath:
     print("fully compatible")
 ```
+
+Both strict (adversarial) and accommodative (consumer-policy) readings of
+degradation classes are valid. This query implements the strict reading: every
+authored capability usage is required, regardless of class (`hard`, `soft`, or
+`enhancement`). The classes remain available through `GetCapabilityUsage()` and
+`GetCapabilityUsages()` so a consumer can choose to warn, degrade, or continue;
+`Satisfies()` and `CoversCapabilities()` compare capability sets without
+consulting classes. The `results` set is cleared at entry, including on early
+`NoPath` returns.
 
 For bulk raw access, use `GetProfilesInfo()` / `SetProfilesInfo()`.
 """

@@ -34,12 +34,13 @@ HdImplicitSurface::_ImplicitSurfaceReprConfig HdImplicitSurface::_reprDescConfig
 /* static */
 void
 HdImplicitSurface::ConfigureRepr(TfToken const &reprName,
-                                 HdImplicitSurfaceReprDesc desc)
+                                 HdImplicitSurfaceReprDesc desc1,
+                                 HdImplicitSurfaceReprDesc desc2)
 {
     HD_TRACE_FUNCTION();
 
     _reprDescConfig.AddOrUpdate(
-        reprName, _ImplicitSurfaceReprConfig::DescArray{desc});
+        reprName, _ImplicitSurfaceReprConfig::DescArray{{desc1, desc2}});
 }
 
 /* static */

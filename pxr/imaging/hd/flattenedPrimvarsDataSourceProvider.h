@@ -13,6 +13,14 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \class HdFlattenedPrimvarsDataSourceProvider
+/// \ingroup group_hd_Flattening
+///
+/// Flattens the `primvars` data source.
+///
+/// \see HdPrimvarsSchema
+/// \see UsdGeomPrimvar for notes on primvar inheritance semantics
+///
 class HdFlattenedPrimvarsDataSourceProvider :
     public HdFlattenedDataSourceProvider
 {

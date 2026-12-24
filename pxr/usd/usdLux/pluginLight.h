@@ -44,7 +44,8 @@ class SdfAssetPath;
 /// \see \ref usdLux_PluginSchemas
 /// 
 ///
-class UsdLuxPluginLight : public UsdGeomXformable
+class USDLUX_API_TYPE UsdLuxPluginLight
+    : public UsdGeomXformable
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

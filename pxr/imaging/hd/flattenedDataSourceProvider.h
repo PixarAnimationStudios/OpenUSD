@@ -21,14 +21,16 @@ using HdFlattenedDataSourceProviderSharedPtr =
     std::shared_ptr<class HdFlattenedDataSourceProvider>;
 
 /// \class HdFlattenedDataSourceProvider
+/// \ingroup group_hd_Flattening
 ///
-/// Given to HdFlatteningSceneIndex to determine how to compute the
-/// flattened data source which is in the prim container data
-/// source.
+/// HdFlattenedDataSourceProvider is a base-class interface for delegates
+/// provided to HdFlatteningSceneIndex to compute flattened data sources.
 ///
 class HdFlattenedDataSourceProvider
 {
 public:
+    /// Context provided by HdFlattenedSceneIndex when delegating
+    /// to HdFlattenedDataSourceProvider.
     class Context
     {
     public:
@@ -44,15 +46,18 @@ public:
         {
         }
 
-        // Returns data source of input scene index which is in
-        // the prim container data source.
+        /// Returns data source of input scene index which is in
+        /// the prim container data source.
         HD_API
         HdContainerDataSourceHandle GetInputDataSource() const;
-        // Returns flattened data source which is in the flattened
-        // container data source of the parent prim.
+
+        /// Returns flattened data source which is in the flattened
+        /// container data source of the parent prim.
         HD_API
-        HdContainerDataSourceHandle GetFlattenedDataSourceFromParentPrim() const;
-        // Returns the type of the prim from the input scene index.
+        HdContainerDataSourceHandle
+        GetFlattenedDataSourceFromParentPrim() const;
+
+        /// Returns the type of the prim from the input scene index.
         HD_API
         const TfToken &GetInputPrimType() const {
             return _inputPrim.primType;
@@ -68,7 +73,7 @@ public:
     HD_API
     virtual ~HdFlattenedDataSourceProvider();
 
-    /// Returns flattened data source.
+    /// Builds and returns a flattened data source.
     virtual HdContainerDataSourceHandle GetFlattenedDataSource(
         const Context &ctx) const = 0;
 

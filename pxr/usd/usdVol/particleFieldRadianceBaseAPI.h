@@ -40,7 +40,8 @@ class SdfAssetPath;
 /// The purpose of this base class is to allow validation to enforce
 /// that a radiance definition is present for a ParticleField
 ///
-class UsdVolParticleFieldRadianceBaseAPI : public UsdAPISchemaBase
+class USDVOL_API_TYPE UsdVolParticleFieldRadianceBaseAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

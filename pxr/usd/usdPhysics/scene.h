@@ -37,7 +37,8 @@ class SdfAssetPath;
 ///
 /// General physics simulation properties, required for simulation.
 ///
-class UsdPhysicsScene : public UsdTyped
+class USDPHYSICS_API_TYPE UsdPhysicsScene
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

@@ -381,6 +381,7 @@ private:
     bool _UseOcclusionPass() const;
     bool _UseOverlayPass() const;
     void _UpdateUseOverlayPass();
+    void _UpdateAovClearValues();
 
     void _ClearPickBuffer();
     void _ResolveDeep();

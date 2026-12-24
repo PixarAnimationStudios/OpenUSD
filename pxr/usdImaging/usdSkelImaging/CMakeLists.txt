@@ -19,12 +19,15 @@ pxr_library(usdSkelImaging
         dataSourceAnimationPrim
         dataSourceBindingAPI
         dataSourceBlendShapePrim
+        dataSourceInstancedAnimationSourcesAPI
         dataSourceResolvedExtComputationPrim
         dataSourceResolvedPointsBasedPrim
         dataSourceResolvedSkeletonPrim
         dataSourceSkeletonPrim
         extComputations
         inbetweenShapeSchema
+        instancedAnimationSourcesAPIAdapter
+        instancedAnimationSourcesSchema
         jointInfluencesData
         package
         pointsResolvingSceneIndex
@@ -53,6 +56,21 @@ pxr_library(usdSkelImaging
 )
 
 # Build tests
+pxr_build_test(testUsdSkelImagingBlendShapes
+    LIBRARIES
+        usdSkelImaging
+        usdImaging
+        usdSkel
+        usd
+        sdf
+        hd
+        tf
+        vt
+        gf
+    CPPFILES
+        testenv/testUsdSkelImagingBlendShapes.cpp
+)
+
 pxr_build_test(testUsdSkelImagingChanges
     LIBRARIES
         usdImaging
@@ -94,8 +112,55 @@ pxr_build_test(testUsdSkelImagingNiAggregationNonDescendantPaths
         testenv/testUsdSkelImagingNiAggregationNonDescendantPaths.cpp
 )
 
+pxr_build_test(testUsdSkelImagingInstancedAnimationSources
+    LIBRARIES
+        usdSkelImaging
+        usdImaging
+        usdSkel
+        usd
+        sdf
+        hd
+        tf
+        vt
+        gf
+    CPPFILES
+        testenv/testUsdSkelImagingInstancedAnimationSources.cpp
+)
+
+pxr_build_test(testUsdSkelImagingInstancedAnimationSourcesAdapter
+    LIBRARIES
+        usdSkelImaging
+        usdImaging
+        usdSkel
+        usd
+        sdf
+        hd
+        tf
+        vt
+    CPPFILES
+        testenv/testUsdSkelImagingInstancedAnimationSourcesAdapter.cpp
+)
+
 # Register tests only when they are supported.
 if (BUILD_SHARED_LIBS)
+    pxr_register_test(testUsdSkelImagingBlendShapes
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingBlendShapes"
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdSkelImagingBlendShapes
+        ENV
+            TF_FATAL_VERIFY=0
+            HD_ENABLE_DEFERRED_SKINNING=0
+    )
+
+    pxr_register_test(testUsdSkelImagingBlendShapes_Deferred
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingBlendShapes"
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdSkelImagingBlendShapes
+        ENV
+            TF_FATAL_VERIFY=0
+            HD_ENABLE_DEFERRED_SKINNING=1
+    )
+
     pxr_register_test(testUsdSkelImagingChanges
         COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingChanges"
         EXPECTED_RETURN_CODE 0
@@ -120,5 +185,30 @@ if (BUILD_SHARED_LIBS)
         ENV
             TF_FATAL_VERIFY=0
             USD_ASSIGN_PROTOTYPES_DETERMINISTICALLY=1
+    )
+
+    pxr_register_test(testUsdSkelImagingInstancedAnimationSources
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingInstancedAnimationSources"
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdSkelImagingInstancedAnimationSources
+        ENV
+            TF_FATAL_VERIFY=0
+            HD_ENABLE_DEFERRED_SKINNING=0
+    )
+
+    pxr_register_test(testUsdSkelImagingInstancedAnimationSources_Deferred
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingInstancedAnimationSources"
+        EXPECTED_RETURN_CODE 0
+        TESTENV testenv/testUsdSkelImagingInstancedAnimationSources
+        ENV
+            TF_FATAL_VERIFY=0
+            HD_ENABLE_DEFERRED_SKINNING=1
+    )
+
+    pxr_register_test(testUsdSkelImagingInstancedAnimationSourcesAdapter
+        COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testUsdSkelImagingInstancedAnimationSourcesAdapter"
+        EXPECTED_RETURN_CODE 0
+        ENV
+            TF_FATAL_VERIFY=0
     )
 endif()

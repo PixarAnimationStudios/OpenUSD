@@ -5,6 +5,7 @@
 // https://openusd.org/license.
 //
 #include "pxr/base/tf/diagnostic.h"
+#include "pxr/base/trace/trace.h"
 
 #include "pxr/imaging/hgiVulkan/computePipeline.h"
 #include "pxr/imaging/hgiVulkan/device.h"
@@ -97,15 +98,18 @@ HgiVulkanComputePipeline::HgiVulkanComputePipeline(
     //
     HgiVulkanPipelineCache* pCache = device->GetPipelineCache();
 
-    HGIVULKAN_VERIFY_VK_RESULT(
-        vkCreateComputePipelines(
-            _device->GetVulkanDevice(),
-            pCache->GetVulkanPipelineCache(),
-            1,
-            &pipeCreateInfo,
-            HgiVulkanAllocator(),
-            &_vkPipeline)
-    );
+    {
+        TRACE_SCOPE("vkCreateComputePipelines");
+        HGIVULKAN_VERIFY_VK_RESULT(
+            vkCreateComputePipelines(
+                _device->GetVulkanDevice(),
+                pCache->GetVulkanPipelineCache(),
+                1,
+                &pipeCreateInfo,
+                HgiVulkanAllocator(),
+                &_vkPipeline)
+        );
+    }
 
     // Debug label
     if (!desc.debugName.empty()) {

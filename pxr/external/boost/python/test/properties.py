@@ -92,22 +92,22 @@ after creating second intstance of X instances count is 2
 >>> assert properties.X.value_rw_ds.__doc__ == "value_rw_ds is read-write"
 
 >>> properties.X.value_r_f.fget.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1) -> int :'
+'value_r_f( (X)arg1) -> int :'
 
 >>> properties.X.value_rw_ds.fget.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1) -> int :'
+'value_rw_ds( (X)arg1) -> int :'
 
 >>> properties.X.value_rw_ds.fset.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1, (int)arg2) -> None :'
+'value_rw_ds( (X)arg1, (int)arg2) -> None :'
 
 >>> properties.X.value_rw_ds.fget.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1) -> int :'
+'value_rw_ds( (X)arg1) -> int :'
 
 >>> properties.X.value_direct.fset.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1, (int)arg2) -> None :'
+'value_direct( (X)arg1, (int)arg2) -> None :'
 
 >>> properties.X.value_direct.fget.__doc__.strip().split("\\n")[0]
-'None( (properties_ext.X)arg1) -> int :'
+'value_direct( (X)arg1) -> int :'
 """
 
 # FIXME: cases to cover: pointer-to-member, preconstructed function

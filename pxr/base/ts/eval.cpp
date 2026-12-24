@@ -607,23 +607,12 @@ namespace
     // When we evaluate in a loop echo region, we must consider copies of knots
     // from the prototype region.  Rather than actually make those copies, we
     // determine a location within the prototype region where we will evaluate
-    // instead.  This class computes that shift, accounting for both inner loops
-    // and extrapolating loops.
+    // instead.  This class computes that shift for extrapolating loops.
     //
     // GetEvalTime() returns the time at which to evaluate, which is in a
     // non-echoed region.  GetEvalLocation() returns the location at which to
     // evaluate, which can differ from the original in the case of oscillating
-    // extrapolation.  IsBetweenLastProtoAndEnd() returns whether we are in the
-    // special case of evaluating (after the shift) between the last prototype
-    // knot and the end of the prototype region.
-    //
-    // ReplaceBoundaryKnots() handles some inner-looping interpolation cases:
-    // between the last knot of one loop iteration and the first knot of the
-    // next, and between an echoed knot and an unlooped one.  The previous and
-    // next knots are passed in, and one of them may be replaced by a shifted
-    // copy of the first prototype knot.  Replace{Pre,Post}ExtrapKnots does the
-    // same thing for extrapolating cases, where the final knots may be created
-    // by inner-loop copying.
+    // extrapolation.
     //
     // GetValueOffset() returns an amount to add to the value obtained at the
     // shifted evaluation time.  This supports cases where the copied knots are
@@ -646,31 +635,13 @@ namespace
         // Output accessors.
         TsTime GetEvalTime() const { return _evalTime; }
         Ts_EvalLocation GetEvalLocation() const { return _location; }
-        bool IsBetweenLastProtoAndEnd() const
-            { return _betweenLastProtoAndEnd; }
         double GetValueOffset() const { return _valueOffset; }
         bool GetNegate() const { return _negate; }
         bool HasInvalidPreExtrapLoop() const { return _invalidPreExtrapLoop; }
         bool HasInvalidPostExtrapLoop() const
             { return _invalidPostExtrapLoop; }
 
-        // Knot copiers for special cases.
-        void ReplaceBoundaryKnots(
-            Ts_TypedKnotData<double> *prevData,
-            Ts_TypedKnotData<double> *nextData,
-            bool* generatedPrev = nullptr,
-            bool* generatedNext = nullptr) const;
-        void ReplacePreExtrapKnots(
-            Ts_TypedKnotData<double> *nextData,
-            Ts_TypedKnotData<double> *nextData2,
-            bool* generatedNext = nullptr) const;
-        void ReplacePostExtrapKnots(
-            Ts_TypedKnotData<double> *prevData,
-            Ts_TypedKnotData<double> *prevData2,
-            bool* generatedPrev = nullptr) const;
-
     private:
-        void _ResolveInner();
         void _ResolveExtrap();
         void _DoExtrap(
             const TsExtrapolation &extrapolation,
@@ -680,9 +651,6 @@ namespace
             TsTime extrapLoopStart,
             TsTime extrapLoopEnd,
             bool isPre);
-        Ts_TypedKnotData<double> _CopyProtoKnotData(
-            size_t index,
-            int shiftIters) const;
 
     private:
         // Inputs.
@@ -696,24 +664,15 @@ namespace
         // Outputs.
         double _valueOffset = 0;
         bool _negate = false;
-        bool _betweenLastProtoAndEnd = false;
 
         // Intermediate data.
-        bool _haveInnerLoops = false;
-        size_t _firstInnerProtoIndex = 0;
         bool _havePreExtrapLoops = false;
         bool _havePostExtrapLoops = false;
         TsTime _firstTime = 0;
         TsTime _lastTime = 0;
-        bool _firstTimeLooped = false;
-        bool _lastTimeLooped = false;
         bool _doPreExtrap = false;
         bool _doPostExtrap = false;
         double _extrapValueOffset = 0;
-        bool _betweenPreUnloopedAndLooped = false;
-        bool _betweenLoopedAndPostUnlooped = false;
-        Ts_TypedKnotData<double> _extrapKnot1;
-        Ts_TypedKnotData<double> _extrapKnot2;
         bool _invalidPreExtrapLoop = false;
         bool _invalidPostExtrapLoop = false;
     };
@@ -729,13 +688,8 @@ _LoopResolver::_LoopResolver(
       _evalTime(timeIn),
       _location(location)
 {
-    // Is inner looping enabled?
-    _haveInnerLoops = _data->HasInnerLoops(&_firstInnerProtoIndex);
-
-    // We have multiple knots if there are multiple authored.  We also always
-    // have at least two knots if there is valid inner looping.
-    const bool haveMultipleKnots =
-        (_haveInnerLoops || _data->times.size() > 1);
+    // We have multiple knots if there are multiple authored.
+    const bool haveMultipleKnots = (_data->times.size() > 1);
 
     // Are any extrapolating loops enabled?
     _havePreExtrapLoops =
@@ -744,273 +698,28 @@ _LoopResolver::_LoopResolver(
         haveMultipleKnots && _data->postExtrapolation.IsLooping();
 
     // Anything to do?
-    if (!_haveInnerLoops && !_havePreExtrapLoops && !_havePostExtrapLoops)
+    if (!_havePreExtrapLoops && !_havePostExtrapLoops)
     {
         return;
     }
 
-    // Find first and last knot times.  These may be authored, or they may be
-    // echoed.
-    const TsTime rawFirstTime = _firstTime = _data->times.front();
-    const TsTime rawLastTime = _lastTime = _data->times.back();
-    if (_haveInnerLoops)
-    {
-        const GfInterval loopedInterval = _data->loopParams.GetLoopedInterval();
-
-        if (loopedInterval.GetMin() < rawFirstTime)
-        {
-            _firstTime = loopedInterval.GetMin();
-            _firstTimeLooped = true;
-        }
-
-        if (loopedInterval.GetMax() > rawLastTime)
-        {
-            _lastTime = loopedInterval.GetMax();
-            _lastTimeLooped = true;
-        }
-    }
+    // Find first and last knot times.
+    _firstTime = _data->times.front();
+    _lastTime = _data->times.back();
 
     TF_DEBUG_MSG(
         TS_DEBUG_LOOPS,
         "\n"
         "At construction:\n"
         "  evalTime: %g\n"
-        "  haveInnerLoops: %d\n"
         "  havePreExtrapLoops: %d\n"
-        "  havePostExtrapLoops: %d\n"
-        "  firstTimeLooped: %d\n"
-        "  lastTimeLooped: %d\n",
+        "  havePostExtrapLoops: %d\n",
         _evalTime,
-        _haveInnerLoops,
         _havePreExtrapLoops,
-        _havePostExtrapLoops,
-        _firstTimeLooped,
-        _lastTimeLooped);
+        _havePostExtrapLoops);
 
-    // Resolve.  If we have both extrapolating and inner loops, handle
-    // extrapolating loops first, then inner loops.  We are reversing the
-    // procedure of knot copying, which copies knots from inner loops first,
-    // then from extrapolating loops.
-    if (_havePreExtrapLoops || _havePostExtrapLoops)
-    {
-        _ResolveExtrap();
-    }
-    if (_haveInnerLoops)
-    {
-        _ResolveInner();
-    }
-}
-
-void _LoopResolver::_ResolveInner()
-{
-    TF_DEBUG_MSG(
-        TS_DEBUG_LOOPS,
-        "Before resolving inner loops:\n"
-        "  firstInnerProtoIndex: %zu\n"
-        "Loop params:\n"
-        "  protoStart: %g\n"
-        "  protoEnd: %g\n"
-        "  numPreLoops: %d\n"
-        "  numPostLoops: %d\n"
-        "  valueOffset: %g\n",
-        _firstInnerProtoIndex,
-        _data->loopParams.protoStart,
-        _data->loopParams.protoEnd,
-        _data->loopParams.numPreLoops,
-        _data->loopParams.numPostLoops,
-        _data->loopParams.valueOffset);
-
-    const Ts_LoopParams &lp = _data->loopParams;
-    const GfInterval loopedInterval = lp.GetLoopedInterval();
-    const GfInterval protoInterval = lp.GetPrototypeInterval();
-
-    // Handle evaluation in echo regions.
-    if (loopedInterval.Contains(_evalTime)
-        && !protoInterval.Contains(_evalTime))
-    {
-        const TsTime protoSpan = protoInterval.GetSize();
-
-        // Handle evaluation in pre-echo.
-        if (_evalTime < lp.protoStart)
-        {
-            // Figure out which pre-iteration we're in.
-            const TsTime loopOffset = lp.protoStart - _evalTime;
-            const int iterNum = int(std::ceil(loopOffset / protoSpan));
-
-            // Hop forward to the prototype region.
-            _evalTime += iterNum * protoSpan;
-
-            // Adjust for value offset.
-            if (_aspect == Ts_EvalValue)
-            {
-                _valueOffset -= iterNum * lp.valueOffset;
-            }
-        }
-
-        // Handle iteration in post-echo.
-        else
-        {
-            // Figure out which post-iteration we're in.
-            const TsTime loopOffset = _evalTime - lp.protoEnd;
-            const int iterNum = int(loopOffset / protoSpan) + 1;
-
-            // Hop backward to the prototype region.
-            _evalTime -= iterNum * protoSpan;
-
-            // Adjust for value offset.
-            if (_aspect == Ts_EvalValue)
-            {
-                _valueOffset += iterNum * lp.valueOffset;
-            }
-        }
-    }
-
-    // Look for special interpolation and extrapolation cases.
-
-    const std::vector<TsTime> &times = _data->times;
-    const auto firstProtoIt = times.begin() + _firstInnerProtoIndex;
-
-    // Case 1: between last prototype knot and prototype end, after performing
-    // shift out of echo region, if any.
-    if (protoInterval.Contains(_evalTime))
-    {
-        // Use binary search to find first knot at or after prototype end.
-        const auto lbIt = std::lower_bound(
-            firstProtoIt, times.end(), lp.protoEnd);
-
-        // Unconditionally take the preceding knot as the last in the
-        // prototype.  If there is no knot equal or greater, we want the last
-        // knot.  If there is a knot that is greater but not one that is equal,
-        // we want the one before that.  If there is a knot that is exactly at
-        // the end of the prototype, that isn't part of the prototype, and we
-        // want the one before it.  In all cases, it is OK if the last prototype
-        // knot is also the first and only prototype knot.
-        const TsTime lastProtoKnotTime = *(lbIt - 1);
-
-        // Check whether we are evaluating after the last prototype knot.
-        if (_evalTime > lastProtoKnotTime)
-        {
-            _betweenLastProtoAndEnd = true;
-        }
-    }
-
-    // Case 2: pre-extrapolating, and the first knots are copies made by inner
-    // looping.
-    else if (_evalTime < _firstTime)
-    {
-        if (_firstTimeLooped)
-        {
-            // First knot is always a copy of the first prototype knot.
-            _extrapKnot1 = _CopyProtoKnotData(
-                _firstInnerProtoIndex, -lp.numPreLoops);
-
-            if (_data->times.size() > _firstInnerProtoIndex + 1
-                && protoInterval.Contains(
-                    _data->times[_firstInnerProtoIndex + 1]))
-            {
-                // Second knot is a copy of the second prototype knot.
-                _extrapKnot2 = _CopyProtoKnotData(
-                    _firstInnerProtoIndex + 1, -lp.numPreLoops);
-            }
-            else
-            {
-                // There are no knots after the first prototype knot, so the
-                // second is another copy of the first.
-                _extrapKnot2 = _CopyProtoKnotData(
-                    _firstInnerProtoIndex, -lp.numPreLoops + 1);
-            }
-        }
-        // TODO: Handle the "second time looped" case.  There is an issue where
-        // the first knot in the spline is not generated by inner looping, but
-        // the second knot is. In this case, extrapolation using TsExtrapLinear
-        // should compute the linear slope using the first knot and the
-        // generated second knot, but it appears that we are not yet handling
-        // that case.
-    }
-
-    // Case 3: post-extrapolating, and the last knots are copies mad by inner
-    // looping.
-    else if (_evalTime > _lastTime)
-    {
-        if (_lastTimeLooped)
-        {
-            // Last knot is always a copy of the first prototype knot.
-            _extrapKnot1 = _CopyProtoKnotData(
-                _firstInnerProtoIndex, lp.numPostLoops + 1);
-
-            // Find last authored prototype knot, which may also be the first.
-            // See comments in Case 1 above.
-            const auto lastProtoIt = std::lower_bound(
-                firstProtoIt, times.end(), lp.protoEnd) - 1;
-            const size_t lastProtoIndex = lastProtoIt - _data->times.begin();
-
-            // Second-to-last knot is a copy of the last prototype knot.
-            _extrapKnot2 = _CopyProtoKnotData(
-                lastProtoIndex, lp.numPostLoops);
-        }
-        // TODO: Handle "penultimate time looped" case. See the "second time
-        // looped" comment just above. The same logic applies at the end of the
-        // spline.
-    }
-
-    // Case 4: between last knot before looping region and start of looping
-    // region.
-    else if (_evalTime < loopedInterval.GetMin())
-    {
-        // Use binary search to find first authored knot at or after start of
-        // looping region.  This may be a shadowed knot or a prototype knot.
-        const auto lbIt = std::lower_bound(
-            times.begin(), firstProtoIt, loopedInterval.GetMin());
-
-        // If the first knot in the looping region isn't the overall first knot,
-        // take the preceding one as the last pre-unlooped knot.
-        if (lbIt != times.begin())
-        {
-            const TsTime lastPreUnloopedKnotTime = *(lbIt - 1);
-
-            // Check whether we are evaluating after last pre-unlooped knot.
-            if (_evalTime > lastPreUnloopedKnotTime)
-            {
-                _betweenPreUnloopedAndLooped = true;
-            }
-        }
-    }
-
-    // Case 5: between end of looping region and first knot after looping
-    // region.
-    else if (_evalTime > loopedInterval.GetMax())
-    {
-        // Use binary search to find first authored knot strictly after end of
-        // looping region.  (Note upper_bound here instead of lower_bound.)
-        const auto ubIt = std::upper_bound(
-            firstProtoIt + 1, times.end(), loopedInterval.GetMax());
-
-        // If we found such a knot, it's the one we want.
-        if (ubIt != times.end())
-        {
-            const TsTime firstPostUnloopedKnotTime = *ubIt;
-
-            // Check whether we are evaluating before first post-unlooped knot.
-            if (_evalTime < firstPostUnloopedKnotTime)
-            {
-                _betweenLoopedAndPostUnlooped = true;
-            }
-        }
-    }
-
-    TF_DEBUG_MSG(
-        TS_DEBUG_LOOPS,
-        "After resolving inner loops:\n"
-        "  evalTime: %g\n"
-        "  valueOffset: %g\n"
-        "  betweenLastProtoAndEnd: %d\n"
-        "  betweenPreUnloopedAndLooped: %d\n"
-        "  betweenLoopedAndPostUnlooped: %d\n",
-        _evalTime,
-        _valueOffset,
-        _betweenLastProtoAndEnd,
-        _betweenPreUnloopedAndLooped,
-        _betweenLoopedAndPostUnlooped);
+    // Resolve.
+    _ResolveExtrap();
 }
 
 void _LoopResolver::_ResolveExtrap()
@@ -1162,8 +871,9 @@ void _LoopResolver::_ComputeExtrapValueOffset(
     const bool isPre)
 {
     const auto &times = _data->times;
-    const Ts_LoopParams &lp = _data->loopParams;
 
+    // XXX Consider simplifying the setting of firstValue, maybe by simply
+    // always computing the index instead making _firstTime a special case.
     double firstValue;
     if (extrapLoopStart != _firstTime)
     {
@@ -1178,22 +888,15 @@ void _LoopResolver::_ComputeExtrapValueOffset(
         firstValue = isPre ? _data->GetKnotDataAsDouble(index).GetPreValue()
                            : _data->GetKnotDataAsDouble(index).value;
     }
-    else if (!_firstTimeLooped)
+    else
     {
-        // Earliest knot is not from inner loops.  Read its value.
+        // Earliest knot is the first authored knot.  Read its value.
         firstValue = isPre ? _data->GetKnotDataAsDouble(0).GetPreValue()
                            : _data->GetKnotDataAsDouble(0).value;
     }
-    else
-    {
-        // Earliest knot is from inner loops.  Compute its value.
-        const auto firstKnotData =
-            _data->GetKnotDataAsDouble(_firstInnerProtoIndex);
-        firstValue = (isPre ? firstKnotData.GetPreValue()
-                            : firstKnotData.value)
-            - lp.numPreLoops * lp.valueOffset;
-    }
 
+    // XXX Consider simplifying the setting of lastValue, maybe by simply
+    // always computing the index instead making _lastTime a special case.
     double lastValue;
     if (extrapLoopEnd != _lastTime)
     {
@@ -1208,152 +911,15 @@ void _LoopResolver::_ComputeExtrapValueOffset(
         lastValue = isPre ? _data->GetKnotDataAsDouble(index).GetPreValue()
                           : _data->GetKnotDataAsDouble(index).value;
     }
-    else if (!_lastTimeLooped)
-    { 
-        // Latest knot is not from inner loops.  Read its value.
+    else
+    {
+        // Latest knot is the last authored knot.  Read its value.
         const auto lastKnotData = _data->GetKnotDataAsDouble(times.size() - 1);
         lastValue = isPre ? lastKnotData.GetPreValue()
                           : lastKnotData.value;
     }
-    else
-    {
-        // Latest knot is from inner loops.  It is the final echo of the
-        // prototype start knot.  Compute its value.
-        // Note that the value offset affects both the pre-value and value
-        // of the echoed prototype start knot.
-        const auto lastKnotData =
-            _data->GetKnotDataAsDouble(_firstInnerProtoIndex);
-        lastValue = (isPre ? lastKnotData.GetPreValue()
-                           : lastKnotData.value)
-            + (lp.numPostLoops + 1) * lp.valueOffset;
-    }
 
     _extrapValueOffset = lastValue - firstValue;
-}
-
-// Handle some oddball interpolation cases arising from inner loops.
-// Extrapolating loops don't cause these cases, because their prototype region
-// (the set of all authored knots) always includes knots at the start and end,
-// and there are no regions that come before or after the extrapolating loops.
-//
-void _LoopResolver::ReplaceBoundaryKnots(
-    Ts_TypedKnotData<double> *prevData,
-    Ts_TypedKnotData<double> *nextData,
-    bool* generatedPrev /* = nullptr */,
-    bool* generatedNext /* = nullptr */) const
-{
-    const Ts_LoopParams &lp = _data->loopParams;
-
-    if (generatedPrev) {
-        *generatedPrev = false;
-    }
-    if (generatedNext) {
-        *generatedNext = false;
-    }
-
-    // Case 1: between last prototype knot and prototype end, after performing
-    // shift out of echo region, if any.  Make a copy of the first prototype
-    // knot at the end of the prototype region, and use that as nextData.
-    if (_betweenLastProtoAndEnd)
-    {
-        *nextData = _CopyProtoKnotData(
-            _firstInnerProtoIndex, 1);
-        if (generatedNext) {
-            *generatedNext = true;
-        }
-    }
-
-    // Case 2: between last knot before looping region and start of looping
-    // region.  Make a copy of the first prototype knot at the start of the
-    // looping region, and use that as nextData.
-    else if (_betweenPreUnloopedAndLooped)
-    {
-        *nextData = _CopyProtoKnotData(
-            _firstInnerProtoIndex, -lp.numPreLoops);
-        if (generatedNext) {
-            *generatedNext = true;
-        }
-    }
-
-    // Case 3: between end of looping region and first knot after looping
-    // region.  Make a copy of the first prototype knot at the end of the
-    // looping region, and use that as prevData.
-    else if (_betweenLoopedAndPostUnlooped)
-    {
-        *prevData = _CopyProtoKnotData(
-            _firstInnerProtoIndex, lp.numPostLoops + 1);
-        if (generatedPrev) {
-            *generatedPrev = true;
-        }
-    }
-}
-
-void _LoopResolver::ReplacePreExtrapKnots(
-    Ts_TypedKnotData<double>* const nextData,
-    Ts_TypedKnotData<double>* const nextData2,
-    bool* generatedNext /* = nullptr */) const
-{
-    if (!_firstTimeLooped) {
-        if (generatedNext) {
-            *generatedNext = false;
-        }
-        return;
-    }
-
-    *nextData = _extrapKnot1;
-    *nextData2 = _extrapKnot2;
-
-    if (generatedNext) {
-        *generatedNext = true;
-    }
-}
-
-void _LoopResolver::ReplacePostExtrapKnots(
-    Ts_TypedKnotData<double>* const prevData,
-    Ts_TypedKnotData<double>* const prevData2,
-    bool* generatedPrev /* = nullptr */) const
-{
-    if (!_lastTimeLooped) {
-        if (generatedPrev) {
-            *generatedPrev = false;
-        }
-        return;
-    }
-
-    *prevData = _extrapKnot1;
-    *prevData2 = _extrapKnot2;
-
-    if (generatedPrev) {
-        *generatedPrev = true;
-    }
-}
-
-Ts_TypedKnotData<double>
-_LoopResolver::_CopyProtoKnotData(
-    const size_t index,
-    const int shiftIters) const
-{
-    const Ts_LoopParams &lp = _data->loopParams;
-    const TsTime protoSpan = lp.GetPrototypeInterval().GetSize();
-
-    // Copy the knot.
-    Ts_TypedKnotData<double> knotCopy = _data->GetKnotDataAsDouble(index);
-
-    // Shift time.
-    knotCopy.time += shiftIters * protoSpan;
-
-    // Shift value.
-    if (_aspect == Ts_EvalValue)
-    {
-        const double offset = shiftIters * lp.valueOffset;
-        knotCopy.value += offset;
-        if (knotCopy.dualValued)
-        {
-            knotCopy.preValue += offset;
-        }
-    }
-
-    return knotCopy;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1437,9 +1003,7 @@ _EvalMain(
     const auto knotIt = (atKnot ? lbIt : times.end());
     const auto nextIt = (atKnot ? lbIt + 1 : lbIt);
     const bool beforeStart = (nextIt == times.begin());
-    const bool afterEnd =
-        (loopRes.IsBetweenLastProtoAndEnd() ?
-            false : prevIt == times.end() - 1);
+    const bool afterEnd = (prevIt == times.end() - 1);
     const bool atFirst = (knotIt == times.begin());
     const bool atLast = (knotIt == times.end() - 1);
     const bool haveMultipleKnots = (times.size() > 1);
@@ -1575,8 +1139,6 @@ _EvalMain(
             nextData2 = data->GetKnotDataAsDouble((nextIt + 1) - times.begin());
         }
 
-        loopRes.ReplacePreExtrapKnots(&nextData, &nextData2);
-
         // Special-case held evaluation.
         if (aspect == Ts_EvalHeldValue)
         {
@@ -1626,8 +1188,6 @@ _EvalMain(
             prevData2 = data->GetKnotDataAsDouble((prevIt - 1) - times.begin());
         }
 
-        loopRes.ReplacePostExtrapKnots(&prevData, &prevData2);
-
         // Special-case held evaluation.
         if (aspect == Ts_EvalHeldValue)
         {
@@ -1659,9 +1219,6 @@ _EvalMain(
 
     // Otherwise we are between knots.
 
-    // Account for loop-boundary cases.
-    loopRes.ReplaceBoundaryKnots(&prevData, &nextData);
-
     // Interpolate.
     return _Interpolate(prevData, nextData, time, aspect, data->curveType);
 }
@@ -1682,8 +1239,8 @@ Ts_Eval(
         return std::nullopt;
     }
 
-    // If loops are in use, and we're evaluating in an echo region, figure out
-    // time and value shifts, and special interpolation cases.
+    // If extrapolating loops are in use, and we're evaluating in an echo
+    // region, figure out time and value shifts.
     _LoopResolver loopRes(data, timeIn, aspect, location);
 
     // Perform the main evaluation.
@@ -1908,46 +1465,14 @@ _BreakdownMain(
     // Get a handy alias to the times array.
     const std::vector<TsTime> &times = data->times;
 
-    const bool haveInnerLoops = data->HasInnerLoops();
-    const bool haveMultipleKnots =
-        haveInnerLoops || (times.size() > 1);
+    const bool haveMultipleKnots = (times.size() > 1);
 
-    // For now, we're not allowing breakdown on a time that is either masked
-    // by inner looping or is in the extrapolated looping section.
-    //
-    // A breakdown in the region masked by inner looping would have no effect
-    // and a breakdown in an extrapolated looping section would have widespread
-    // effect.
-    //
-    // You can breakdown in an inner looping prototype or in an extrapolated
-    // region that is not looping.
+    // For now, we're not allowing breakdown on a time that is in the
+    // extrapolated looping section, because it would have widespread effect.
+    // You can breakdown in an extrapolated region that is not looping.
+    const GfInterval knotInterval(times.front(), times.back());
 
-    // If we're at a time that's masked by inner looping, do not breakdown.
-    GfInterval protoInterval, loopedInterval;
-    if (haveInnerLoops) {
-        protoInterval = data->loopParams.GetPrototypeInterval();
-        loopedInterval = data->loopParams.GetLoopedInterval();
-        if (loopedInterval.Contains(atTime) &&
-            !protoInterval.Contains(atTime))
-        {
-            *reason = TfStringPrintf(
-                "Cannot breakdown a spline in a region masked by inner looping"
-                " (time=%g).", atTime);
-            if (!testOnly) {
-                TF_WARN(*reason);
-            }
-
-            return false;
-        }
-    }
-
-    GfInterval knotInterval(times.front(), times.back());
-    if (haveInnerLoops) {
-        // Union in the looped interval.
-        knotInterval |= loopedInterval;
-    }
-
-    // Or, if we're in a looped extrapolation region then we cannot breakdown
+    // If we're in a looped extrapolation region then we cannot breakdown
     // without significantly changing the shape of the curve.
     if (haveMultipleKnots
         && ((atTime < knotInterval.GetMin()
@@ -1986,10 +1511,6 @@ _BreakdownMain(
         return false;
     }
 
-    // Track whether the prev and next knots are real knots in the spline or
-    // are generated by looping.
-    bool generatedPrev, generatedNext;
-
     // Use binary search to find first knot at or after the specified time.
     const auto lbIt = std::lower_bound(times.begin(), times.end(), atTime);
 
@@ -2022,8 +1543,7 @@ _BreakdownMain(
     const auto prevIt = (lbIt != times.begin() ? lbIt - 1 : times.end());
     const auto nextIt = lbIt;
     const bool beforeStart = (nextIt == times.begin());
-    const bool afterEnd = (!loopRes.IsBetweenLastProtoAndEnd() &&
-                           nextIt == times.end());
+    const bool afterEnd = (nextIt == times.end());
 
     // Neighboring knot parameters.
     Ts_TypedKnotData<double> knotData, prevData, nextData;
@@ -2052,8 +1572,6 @@ _BreakdownMain(
             nextData2 = data->GetKnotDataAsDouble((nextIt + 1) - times.begin());
         }
 
-        loopRes.ReplacePreExtrapKnots(&nextData, &nextData2, &generatedNext);
-
         if (data->preExtrapolation.mode == TsExtrapValueBlock) {
             // Time is already set. Everything else default initialized.
             // No need to change the next knot.
@@ -2061,8 +1579,7 @@ _BreakdownMain(
             idx = data->SetKnotFromDouble(&knotData, VtDictionary());
             data->UpdateKnotTangentsAtIndex(idx);
             data->UpdateKnotTangentsAtIndex(idx + 1);
-            affectedIntervalOut->SetMax(nextData.time,
-                                        !generatedNext);  // maxClosed
+            affectedIntervalOut->SetMax(nextData.time);
             return true;
         }
 
@@ -2126,8 +1643,7 @@ _BreakdownMain(
         data->UpdateKnotTangentsAtIndex(idx);
         data->UpdateKnotTangentsAtIndex(idx + 1);
 
-        affectedIntervalOut->SetMax(nextData.time,
-                                    !generatedNext);  // maxClosed
+        affectedIntervalOut->SetMax(nextData.time);
 
         return true;
     }
@@ -2143,8 +1659,6 @@ _BreakdownMain(
             prevData2 = data->GetKnotDataAsDouble((prevIt - times.begin()) - 1);
         }
 
-        loopRes.ReplacePostExtrapKnots(&prevData, &prevData2, &generatedPrev);
-
         if (data->postExtrapolation.mode == TsExtrapValueBlock) {
             // Time is already set. Everything else default initialized.
             knotData.nextInterp = TsInterpValueBlock;
@@ -2153,15 +1667,11 @@ _BreakdownMain(
             data->UpdateKnotTangentsAtIndex(idx);
             *affectedIntervalOut = GfInterval(atTime);
 
-            // Ensure that prevData's interpolation type is value-block. Note
-            // that if prevData was generated by looping that changing the
-            // generated data will not change spline's data and the spline shape
-            // will change due to the inserted knot.
+            // Ensure that prevData's interpolation type is value-block.
             prevData.nextInterp = TsInterpValueBlock;
             idx = data->SetKnotFromDouble(&prevData, VtDictionary());
             data->UpdateKnotTangentsAtIndex(idx);
-            affectedIntervalOut->SetMin(prevData.time,
-                                        !generatedPrev);  // minClosed
+            affectedIntervalOut->SetMin(prevData.time);
             
             return true;
         }
@@ -2235,42 +1745,29 @@ _BreakdownMain(
         data->UpdateKnotTangentsAtIndex(idx);
         data->UpdateKnotTangentsAtIndex(idx - 1);
 
-        affectedIntervalOut->SetMin(prevData.time,
-                                    !generatedPrev);  // minClosed
+        affectedIntervalOut->SetMin(prevData.time);
 
         return true;
     }
 
     // Otherwise we are between knots.
 
-    // Account for loop-boundary cases.
-    loopRes.ReplaceBoundaryKnots(&prevData, &nextData,
-                                 &generatedPrev, &generatedNext);
-
-    
     // Interpolate. Note that prevData, knotData, and nextData may be modified
     // in place.
     bool result = _BreakdownBetweenKnots(data, prevData, knotData, nextData);
 
     if (result) {
-        if (!generatedPrev) {
-            data->SetKnotFromDouble(&prevData, VtDictionary());
-        }
+        data->SetKnotFromDouble(&prevData, VtDictionary());
 
         idx = data->SetKnotFromDouble(&knotData, VtDictionary());
 
-        if (!generatedNext) {
-            data->SetKnotFromDouble(&nextData, VtDictionary());
-        }
+        data->SetKnotFromDouble(&nextData, VtDictionary());
 
         data->UpdateKnotTangentsAtIndex(idx - 1);
         data->UpdateKnotTangentsAtIndex(idx);
         data->UpdateKnotTangentsAtIndex(idx + 1);
 
-        *affectedIntervalOut = GfInterval(prevData.time,
-                                          nextData.time,
-                                          !generatedPrev,   // minClosed
-                                          !generatedNext);  // maxClosed
+        *affectedIntervalOut = GfInterval(prevData.time, nextData.time);
     }
 
     return result;
@@ -2295,7 +1792,7 @@ Ts_Breakdown(
     }
 
     // We use the same loop resolver as Ts_Eval so we can breakdown the presence
-    // of looping and special interpolation cases.
+    // of looping.
     _LoopResolver loopRes(data, atTime, Ts_EvalValue, Ts_EvalAtTime);
 
     return _BreakdownMain(data, atTime, testOnly, loopRes, affectedIntervalOut,

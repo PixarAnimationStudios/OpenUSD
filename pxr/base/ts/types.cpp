@@ -40,9 +40,6 @@ TF_REGISTRY_FUNCTION(TfEnum)
 
     TF_ADD_ENUM_NAME(TsSourcePreExtrap, "Pre Extrapolation");
     TF_ADD_ENUM_NAME(TsSourcePreExtrapLoop, "Pre Extrapolation Loop");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopPreEcho, "Pre Inner Loop");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopProto, "Inner Loop Prototype");
-    TF_ADD_ENUM_NAME(TsSourceInnerLoopPostEcho, "Post Inner Loop");
     TF_ADD_ENUM_NAME(TsSourceKnotInterp, "Knot Interpolation");
     TF_ADD_ENUM_NAME(TsSourcePostExtrap, "Post Extrapolation");
     TF_ADD_ENUM_NAME(TsSourcePostExtrapLoop, "Post Extrapolation Loop");
@@ -50,48 +47,6 @@ TF_REGISTRY_FUNCTION(TfEnum)
     TF_ADD_ENUM_NAME(TsTangentAlgorithmNone, "None");
     TF_ADD_ENUM_NAME(TsTangentAlgorithmCustom, "Custom");
     TF_ADD_ENUM_NAME(TsTangentAlgorithmAutoEase, "Auto Ease");
-}
-
-bool Ts_LoopParams::operator==(const Ts_LoopParams &other) const
-{
-    return
-        protoStart == other.protoStart
-        && protoEnd == other.protoEnd
-        && numPreLoops == other.numPreLoops
-        && numPostLoops == other.numPostLoops
-        && valueOffset == other.valueOffset;
-}
-
-bool Ts_LoopParams::operator!=(const Ts_LoopParams &other) const
-{
-    return !(*this == other);
-}
-
-GfInterval Ts_LoopParams::GetPrototypeInterval() const
-{
-    if (protoEnd > protoStart && (numPreLoops > 0 || numPostLoops > 0)) {
-        return GfInterval(
-            protoStart, protoEnd,
-            /* minClosed = */ true, /* maxClosed = */ false);
-    }
-
-    // Return empty interval. The inner loop's parameters indicate that the
-    // inner loop doesn't exist.
-    return GfInterval();
-}
-
-GfInterval Ts_LoopParams::GetLoopedInterval() const
-{
-    if (protoEnd > protoStart && (numPreLoops > 0 || numPostLoops > 0)) {
-        const TsTime protoSpan = protoEnd - protoStart;
-        return GfInterval(
-            protoStart - numPreLoops * protoSpan,
-            protoEnd + numPostLoops * protoSpan);
-    }
-    
-    // Return empty interval. The inner loop's parameters indicate that the
-    // inner loop doesn't exist.
-    return GfInterval();
 }
 
 TsExtrapolation::TsExtrapolation() = default;

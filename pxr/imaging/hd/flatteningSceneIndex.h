@@ -40,8 +40,9 @@ class _PrimLevelWrappingDataSource;
 
 TF_DECLARE_REF_PTRS(HdFlatteningSceneIndex);
 
-///
 /// \class HdFlatteningSceneIndex
+/// \ingroup group_hd_SceneIndexes
+/// \ingroup group_hd_Flattening
 ///
 /// A scene index that observes an input scene index and produces a comparable
 /// scene in which inherited state is represented at leaf prims.
@@ -51,6 +52,8 @@ TF_DECLARE_REF_PTRS(HdFlatteningSceneIndex);
 /// It is also useful to express scene description composition functionality
 /// (e.g., material binding resolution that factors inherited opinions) via
 /// flattened data source provider(s).
+///
+/// \see HdFlattenedDataSourceProvider
 ///
 class HdFlatteningSceneIndex : public HdSingleInputFilteringSceneIndexBase
 {

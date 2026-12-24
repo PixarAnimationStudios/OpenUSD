@@ -1,0 +1,37 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Profiles": {
+                    "Capabilities": {
+                        "usd": {
+                            "docstring": "Root USD capability",
+                            "name": "USD Root",
+                            "style": "core",
+                            "subgraph": "Foundation"
+                        },
+                        "other.root": {
+                            "docstring": "A disjunct vendor root",
+                            "name": "Vendor Root",
+                            "style": "vendor",
+                            "subgraph": "Vendor"
+                        },
+                        "other.feature": {
+                            "predecessors": ["other.root"],
+                            "docstring": "Feature under the vendor root",
+                            "name": "Vendor Feature",
+                            "style": "vendor",
+                            "subgraph": "Vendor"
+                        }
+                    },
+                    "CapabilityStyles": {
+                        "core": "fill:#cce5ff,stroke:#004085",
+                        "vendor": "fill:#ffeeba,stroke:#856404"
+                    }
+                }
+            },
+            "Name": "TestMultipleRoots",
+            "Type": "resource"
+        }
+    ]
+}

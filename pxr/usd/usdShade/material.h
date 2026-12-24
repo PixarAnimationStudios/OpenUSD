@@ -100,7 +100,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use UsdShadeTokens->rightHanded
 /// as the value.
 ///
-class UsdShadeMaterial : public UsdShadeNodeGraph
+class USDSHADE_API_TYPE UsdShadeMaterial
+    : public UsdShadeNodeGraph
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

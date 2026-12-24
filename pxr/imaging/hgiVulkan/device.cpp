@@ -173,10 +173,14 @@ HgiVulkanDevice::HgiVulkanDevice(HgiVulkanInstance* instance)
 
     std::vector<const char*> extensions;
 
+#if !defined(VK_USE_PLATFORM_METAL_EXT)
     // Not available if we're surfaceless (minimal Lavapipe build for example).
-    if (IsSupportedExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+    if (IsSupportedExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)
+        && instance->HasPresentation()){
         extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        _capabilities->supportsNativeWindow = true;
     }
+#endif
 
     // Allow certain buffers/images to have dedicated memory allocations to
     // improve performance on some GPUs.

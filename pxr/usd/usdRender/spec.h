@@ -97,11 +97,11 @@ struct UsdRenderSpec {
 /// For each product, applies the aspectRatioConformPolicy
 /// and computes a final screenWindow and pixelAspectRatio.
 ///
-/// Any other attributes encountered are returned in namespacedSettings.
-/// If a non-empty list of namespaces is provided, only attributes
+/// Any other properties encountered are returned in namespacedSettings.
+/// If a non-empty list of namespaces is provided, only properties
 /// within those namespaces are returned.
 /// If an empty list of namespaces is provided, all custom
-/// (non-schema) attributes are returned.
+/// (non-schema) properties are returned.
 /// The same list of namespaces is used for finding namespacedSettings
 /// in all UsdRender prim types.
 USDRENDER_API
@@ -109,11 +109,11 @@ UsdRenderSpec
 UsdRenderComputeSpec(UsdRenderSettings const& settings,
                      TfTokenVector const& namespaces);
 
-/// Returns a dictionary populated with attributes filtered by the namespaces.
-/// If a non-empty list of namespaces is provided, only authored attributes
+/// Returns a dictionary populated with properties filtered by the namespaces.
+/// If a non-empty list of namespaces is provided, only authored properties
 /// within those namespaces are returned.
 /// If an empty list of namespaces is provided, all custom (non-schema)
-/// attributes are returned.
+/// namespaced properties are returned.
 /// \note Special handling is provided for connectable attributes that are used
 ///       to represent node graph outputs.
 USDRENDER_API

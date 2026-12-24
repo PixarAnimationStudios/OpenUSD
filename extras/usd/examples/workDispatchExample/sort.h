@@ -3,65 +3,46 @@
 //
 // Licensed under the terms set forth in the LICENSE.txt file available at
 // https://openusd.org/license.
-// 
+//
 #ifndef PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_SORT_H
 #define PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_SORT_H
 
-#include <dispatch/dispatch.h>
-#include <typeinfo>
-#include <algorithm>
-#include <iterator>
+#include "workDispatchExample/globalQueue.h"
 
-// QuickSort implementation
-template <typename Iter, typename Fn>
-inline void WorkLibdispatch_QuickSort(
-                                   Iter low, 
-                                   Iter high, 
-                                   dispatch_group_t group, 
-                                   dispatch_queue_t queue,
-                                   const Fn& comp) 
-{ 
-    if (low == high) {
-        return;
-    }
-    auto pivot = *std::next(low, std::distance(low, high)/2);
-    auto mid = std::partition(low, high, 
-        [pivot](const auto& elem) { 
-            return elem < pivot;
-        });
-    auto mid2 = std::partition(mid, high,
-        [pivot](const auto& elem) { 
-            return elem <= pivot;
-        });
- 
-    dispatch_group_async(group, queue, ^{ WorkLibdispatch_QuickSort(
-        low, mid, group, queue, comp);});
-    dispatch_group_async(group, queue, ^{ WorkLibdispatch_QuickSort(
-        mid2, high, group, queue, comp);});
-}
+#include <algorithm>
+#include <cstddef>
+#include <functional>
 
 /// Implements WorkParallelSort with a custom comparison functor.
 ///
+/// Sort chunks concurrently, then merge adjacent sorted chunks.
 template <typename C, typename Compare>
-inline void 
+void 
 WorkImpl_ParallelSort(C* container, const Compare& comp)
 {
-    dispatch_group_t group = dispatch_group_create();
-    dispatch_queue_t queue = 
-        dispatch_queue_create("SortQueue",  DISPATCH_QUEUE_CONCURRENT);
-    dispatch_group_async(group, queue, ^{WorkLibdispatch_QuickSort(
-        container->begin(), container->end(), group, queue, comp);});
-    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
-    dispatch_release(group);
+    // Sorting chunks smaller than this is not worth the overhead.
+    constexpr size_t grainSize = 512;
+
+    const auto first = container->begin();
+    const WorkDispatch_Chunks chunks(container->end() - first, grainSize);
+    WorkDispatch_Apply(chunks.count, [&](size_t i) {
+        std::sort(first + chunks.Begin(i), first + chunks.End(i), comp);
+    });
+    WorkDispatch_ApplyPairwise(
+        chunks.count, [&](size_t i, size_t mid, size_t end) {
+            std::inplace_merge(
+                first + chunks.Begin(i),
+                first + chunks.Begin(mid),
+                first + chunks.Begin(end), comp);
+        });
 }
 
 /// Implements WorkParallelSort
-///
 template <typename C>
-inline void 
+void 
 WorkImpl_ParallelSort(C* container)
 {
     WorkImpl_ParallelSort(container, std::less<>());
 }
 
-#endif
+#endif // PXR_EXTRAS_USD_EXAMPLES_WORK_DISPATCH_EXAMPLE_SORT_H

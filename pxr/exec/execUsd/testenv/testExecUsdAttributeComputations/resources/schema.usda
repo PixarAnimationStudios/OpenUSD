@@ -16,12 +16,6 @@ def "GLOBAL" (
 {
 }
 
-class CustomSchema "CustomSchema" (
-    inherits = </Typed>
-)
-{
-}
-
 class "DispatchingSchema" (
     inherits = </APISchemaBase>
 )

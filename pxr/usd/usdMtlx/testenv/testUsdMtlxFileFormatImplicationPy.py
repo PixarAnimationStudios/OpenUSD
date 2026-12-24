@@ -28,7 +28,7 @@ class TestMtlxCapabilityGraph(unittest.TestCase):
 
 
 class TestFileFormatRegistryQuery(unittest.TestCase):
-    """Verify GetFileFormatImpliedCapabilities for UsdMtlxFileFormat.
+    """Verify GetTypeImpliedCapabilities for UsdMtlxFileFormat.
 
     The registry returns just the set of implied capability names; strengths
     are recorded by the consumer on its ClaimsAPI.
@@ -37,17 +37,17 @@ class TestFileFormatRegistryQuery(unittest.TestCase):
     def test_MtlxFileFormatImpliesFileFormatCapability(self):
         t = Tf.Type.FindByName("UsdMtlxFileFormat")
         self.assertFalse(t.isUnknown)
-        caps = PR.GetFileFormatImpliedCapabilities(t)
+        caps = PR.GetTypeImpliedCapabilities(t)
         self.assertIn("usd.mtlx.fileformat", caps)
 
     def test_UnknownTypeReturnsEmpty(self):
-        caps = PR.GetFileFormatImpliedCapabilities(Tf.Type.Unknown)
+        caps = PR.GetTypeImpliedCapabilities(Tf.Type.Unknown)
         self.assertEqual(caps, set())
 
     def test_ResultIsCached(self):
         t = Tf.Type.FindByName("UsdMtlxFileFormat")
-        caps1 = PR.GetFileFormatImpliedCapabilities(t)
-        caps2 = PR.GetFileFormatImpliedCapabilities(t)
+        caps1 = PR.GetTypeImpliedCapabilities(t)
+        caps2 = PR.GetTypeImpliedCapabilities(t)
         self.assertEqual(caps1, caps2)
 
 

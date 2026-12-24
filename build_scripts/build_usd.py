@@ -74,6 +74,9 @@ def MacOS():
 if MacOS():
     import apple_utils
 
+# Currently-supported C++ standard for use in compiler command lines.
+CPP_STANDARD='c++17'
+
 # WASM specific defines and helpers
 TARGET_WASM='wasm'
 TARGET_WASM64='wasm64'
@@ -812,29 +815,29 @@ BOOST_VERSION_FILES = [
     "include/boost/version.hpp",
     "include/boost-1_80/boost/version.hpp",
     "include/boost-1_82/boost/version.hpp",
-    "include/boost-1_86/boost/version.hpp"
+    "include/boost-1_86/boost/version.hpp",
+    "include/boost-1_92/boost/version.hpp"
 ]
 
 def InstallBoost_Helper(context, force, buildArgs):
-    # In general we use boost 1.80.0 to adhere to VFX Reference Platform CY2023.
+    # In general we use boost 1.85.0 to adhere to VFX Reference Platform CY2025.
     # However, there are some cases where a newer version is required.
+    # - Building with Visual Studio 2026 requires boost 1.91.0 or newer. We
+    #   choose 1.92.0 since it's the newest version available at this time.
+    #   1.86.0 or newer, we choose it for all Visual Studio 2022 versions for
+    #   simplicity.
     # - Building with Visual Studio 2022 with the 14.4x toolchain requires boost
     #   1.86.0 or newer, we choose it for all Visual Studio 2022 versions for
     #   simplicity.
-    # - Building on MacOS requires v1.82.0 or later for C++17 support starting
-    #   with Xcode 15.
     if IsVisualStudio2026OrGreater():
-        BOOST_VERSION = (1, 90, 0)
-        BOOST_SHA256 = "bdc79f179d1a4a60c10fe764172946d0eeafad65e576a8703c4d89d49949973c"
-    if IsVisualStudio2022OrGreater():
+        BOOST_VERSION = (1, 92, 0)
+        BOOST_SHA256 = "c46baee75ed4b558cf6553630d0615a147ed582812917b57e6f0839d1954549f"
+    elif IsVisualStudio2022OrGreater():
         BOOST_VERSION = (1, 86, 0)
         BOOST_SHA256 = "cd20a5694e753683e1dc2ee10e2d1bb11704e65893ebcc6ced234ba68e5d8646"
-    elif MacOS():
-        BOOST_VERSION = (1, 82, 0)
-        BOOST_SHA256 = "f7c9e28d242abcd7a2c1b962039fcdd463ca149d1883c3a950bbcc0ce6f7c6d9"
     else:
-        BOOST_VERSION = (1, 80, 0)
-        BOOST_SHA256 = "e34756f63abe8ac34b35352743f17d061fcc825969a2dd8458264edb38781782"
+        BOOST_VERSION = (1, 85, 0)
+        BOOST_SHA256 = "e712fe7eb1b9ec37ac25102525412fb4d74e638996443944025791f48f29408a"
 
     # Documentation files in the boost archive can have exceptionally
     # long paths. This can lead to errors when extracting boost on Windows,
@@ -906,9 +909,10 @@ def InstallBoost_Helper(context, force, buildArgs):
                         primaryArch, secondaryArch)
 
             if macOSArch:
-                bootstrapCmd += " cxxflags=\"{0} -std=c++17 -stdlib=libc++\" " \
+                bootstrapCmd += " cxxflags=\"{0} -std={1} -stdlib=libc++\" " \
                                 " cflags=\"{0}\" " \
-                                " linkflags=\"{0}\"".format(macOSArch)
+                                " linkflags=\"{0}\"".format(
+                                    macOSArch, CPP_STANDARD)
             bootstrapCmd += " --with-toolset=clang"
 
         Run(bootstrapCmd)
@@ -990,7 +994,8 @@ def InstallBoost_Helper(context, force, buildArgs):
             # https://github.com/boostorg/container/commit/79a75f470e75f35f5f2a91e10fcc67d03b0a2160
             b2_settings.append(f"define=BOOST_UNORDERED_HAVE_PIECEWISE_CONSTRUCT=0")
             if macOSArch:
-                b2_settings.append("cxxflags=\"{0} -std=c++17 -stdlib=libc++\"".format(macOSArch))
+                b2_settings.append("cxxflags=\"{0} -std={1} -stdlib=libc++\""
+                                   .format(macOSArch, CPP_STANDARD))
                 b2_settings.append("cflags=\"{0}\"".format(macOSArch))
                 b2_settings.append("linkflags=\"{0}\"".format(macOSArch))
 
@@ -1089,13 +1094,17 @@ def InstallTBB_Windows(context, force, buildArgs):
 
 def InstallTBB_MacOS(context, force, buildArgs):
     with CurrentWorkingDirectory(DownloadURL(TBB_URL, context, force)):
-        # Ensure that the tbb build system picks the proper architecture.
+        # Ensure that the tbb build system picks the proper architecture
+        # and standard library.
         PatchFile("build/macos.clang.inc",
                 [("-m64",
                   "-m64 -arch {0}".format(apple_utils.TARGET_X86)),
                  ("ifeq ($(arch),$(filter $(arch),armv7 armv7s arm64))",
                   "ifeq ($(arch),$(filter $(arch),armv7 armv7s {0}))"
-                        .format(apple_utils.GetTargetArmArch()))])
+                        .format(apple_utils.GetTargetArmArch())),
+                 ("CPLUS_FLAGS += -DUSE_PTHREAD $(ITT_NOTIFY)",
+                  "CPLUS_FLAGS += -DUSE_PTHREAD $(ITT_NOTIFY) -std={0}"
+                  .format(CPP_STANDARD))])
 
         if (MacOSTargetEmbedded(context) and 
             context.buildTarget != apple_utils.TARGET_IOS):
@@ -1362,8 +1371,9 @@ def InstallOpenEXR(context, force, buildArgs):
                   # Force OpenEXR to build and use a separate Imath library
                   # instead of looking for one externally. This ensures that
                   # OpenEXR and other dependencies use the Imath library
-                  # built via this script.
+                  # built via this script. Same idea for libdeflate.
                   '-DOPENEXR_FORCE_INTERNAL_IMATH=ON',
+                  '-DOPENEXR_FORCE_INTERNAL_DEFLATE=ON',
                   '-DBUILD_TESTING=OFF'] + buildArgs)
 
 OPENEXR = Dependency("OpenEXR", InstallOpenEXR, "include/OpenEXR/ImfVersion.h")
@@ -1614,26 +1624,15 @@ PYOPENGL = PythonDependency("PyOpenGL", GetPyOpenGLInstructions,
 
 def GetPySideInstructions():
     # For licensing reasons, this script cannot install PySide itself.
-    if MacOS():
-        # PySide6 is required for Apple Silicon support, so is the default
-        # across all macOS hardware platforms.
-        return ('PySide6 is not installed. If you have pip '
-                'installed, run "pip install PySide6" '
-                'to install it, then re-run this script.\n'
-                'If PySide6 is already installed, you may need to '
-                'update your PYTHONPATH to indicate where it is '
-                'located.')
-    else:
-        return ('PySide2 or PySide6 are not installed. If you have pip '
-                'installed, run "pip install PySide2" '
-                'to install it, then re-run this script.\n'
-                'If PySide2 is already installed, you may need to '
-                'update your PYTHONPATH to indicate where it is '
-                'located.')
+    return ('PySide6 is not installed. If you have pip '
+            'installed, run "pip install PySide6" '
+            'to install it, then re-run this script.\n'
+            'If PySide6 is already installed, you may need to '
+            'update your PYTHONPATH to indicate where it is '
+            'located.')
 
 PYSIDE = PythonDependency("PySide", GetPySideInstructions,
-                          moduleNames=["PySide2", "PySide6"])
-
+                          moduleNames=["PySide6"])
 
 ############################################################
 # Alembic
@@ -1940,10 +1939,6 @@ def InstallUSD(context, force, buildArgs):
             extraArgs.append('-DPXR_BUILD_PMC_PLUGIN=ON')
         else:
             extraArgs.append('-DPXR_BUILD_PMC_PLUGIN=OFF')
-
-        if Windows() and not context.targetWasm:
-            # Increase the precompiled header buffer limit.
-            extraArgs.append('-DCMAKE_CXX_FLAGS="/Zm150"')
 
         if MacOS():
             if context.buildAppleFramework:
@@ -2377,9 +2372,9 @@ group = parser.add_argument_group(title="TBB Options")
 subgroup = group.add_mutually_exclusive_group()
 subgroup.add_argument("--onetbb", dest="build_onetbb", action="store_true",
                       default=True,
-                      help="Build using oneTBB instead of TBB")
+                      help="Build using oneTBB (default)")
 subgroup.add_argument("--no-onetbb", dest="build_onetbb", action="store_false",
-                      help="Build using TBB (default)")
+                      help="Build using TBB2020 instead of oneTBB")
 
 group = parser.add_argument_group(title="AOMedia Polygonal Mesh Coding Options")
 subgroup = group.add_mutually_exclusive_group()
@@ -2846,19 +2841,16 @@ if PYSIDE in requiredDependencies:
     usdBuildArgs = context.GetBuildArguments(USD)
     given_pysideUic = 'PYSIDEUICBINARY' in " ".join(usdBuildArgs)
 
-    # The USD build will skip building usdview if pyside6-uic or pyside2-uic is
-    # not found, so check for it here to avoid confusing users. This list of 
+    # The USD build will skip building usdview if pyside6-uic is not found,
+    # so check for it here to avoid confusing users. This list of 
     # PySide executable names comes from cmake/modules/FindPySide.cmake
-    pyside6Uic = ["pyside6-uic"]
+    pyside6Uic = ["pyside6-uic", "python3-pyside6-uic"]
     found_pyside6Uic = any([which(p) for p in pyside6Uic])
-    pyside2Uic = ["pyside2-uic"]
-    found_pyside2Uic = any([which(p) for p in pyside2Uic])
-    if not given_pysideUic and not found_pyside2Uic and not found_pyside6Uic:
+    if not given_pysideUic and not found_pyside6Uic:
         PrintError("PySide's user interface compiler was not found -- please"
-                   " install PySide2 or PySide6 and adjust your PATH. (Note"
-                   " that this program may be named {0} depending on your"
-                   " platform)"
-                   .format(" or ".join(set(pyside2Uic+pyside6Uic))))
+                   " install PySide6 and adjust your PATH. (Note that this "
+                   "program may be named {0} depending on your platform)"
+                   .format(" or ".join(set(pyside6Uic))))
         sys.exit(1)
 
 # Summarize
@@ -3086,7 +3078,7 @@ if context.buildPython or context.buildTools:
         requiredInPath="\n    ".join(sorted(requiredInPath))))
 
 if context.buildPrman:
-    Print("See documentation at http://openusd.org/docs/RenderMan-USD-Imaging-Plugin.html "
+    Print("See documentation at https://openusd.org/release/plugins_renderman.html "
           "for setting up the RenderMan plugin.\n")
 
 if context.buildAppleFramework:

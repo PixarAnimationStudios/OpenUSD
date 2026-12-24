@@ -86,7 +86,8 @@ class SdfAssetPath;
 /// So to set an attribute to the value "rightHanded", use ExecIrTokens->rightHanded
 /// as the value.
 ///
-class ExecIrXformable : public UsdTyped
+class EXECIR_API_TYPE ExecIrXformable
+    : public UsdTyped
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

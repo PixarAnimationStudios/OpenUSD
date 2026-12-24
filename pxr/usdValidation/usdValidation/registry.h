@@ -8,11 +8,15 @@
 #define PXR_USD_VALIDATION_USD_VALIDATION_REGISTRY_H
 
 #include "pxr/pxr.h"
+#include "pxr/base/plug/notice.h"
+#include "pxr/base/plug/plugin.h"
 #include "pxr/base/tf/singleton.h"
+#include "pxr/base/tf/weakBase.h"
 #include "pxr/usdValidation/usdValidation/api.h"
 #include "pxr/usdValidation/usdValidation/validator.h"
 #include "pxr/usdValidation/usdValidation/fixer.h"
 
+#include <atomic>
 #include <memory>
 #include <shared_mutex>
 #include <unordered_map>
@@ -117,7 +121,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// metadata is being provided in the plugInfo.json. And DidRegisterValidator
 /// notice is sent for validators registered by explicitly providing metadata,
 /// but not for plugin based registration since plugin validator metadata is
-/// already available to clients at registry initialization time.
+/// already available to clients from the plugInfo before the plugin is loaded.
 ///
 /// Example of validator registration by explicitly providing metadata, when
 /// it's not available in the plugInfo.json:
@@ -132,6 +136,21 @@ PXR_NAMESPACE_OPEN_SCOPE
 ///     registry.RegisterValidator(metadata, layerTask);
 /// }
 /// ```
+///
+/// Plugins registered after registry initialization:
+///
+/// Validator metadata is parsed from the plugInfo of the plugins known to
+/// PlugRegistry when the registry is initialized, and from the plugInfo of
+/// plugins registered later with PlugRegistry::RegisterPlugins when they are
+/// registered. For the latter, a
+/// UsdValidationNotice::DidRegisterPluginValidatorMetadata notice is sent with
+/// the names of the added validators and suites. These plugins
+/// are not loaded until one of its validators or suites is requested, for
+/// example with GetOrLoadValidatorByName.
+///
+/// If a plugin declares a name that is already registered, for example by
+/// RegisterValidator before the plugin was registered, that plugInfo entry is
+/// ignored with a coding error.
 ///
 /// Usage:
 ///
@@ -165,7 +184,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 /// \sa UsdValidationValidator
 /// \sa UsdValidationValidatorSuite
 /// \sa UsdValidationFixer
-class UsdValidationRegistry
+class UsdValidationRegistry : public TfWeakBase
 {
     UsdValidationRegistry(const UsdValidationRegistry &) = delete;
     UsdValidationRegistry &operator=(const UsdValidationRegistry &) = delete;
@@ -195,7 +214,8 @@ public:
     ///
     /// Note that **no** UsdValidationNotice::DidRegisterValidator notice is
     /// sent for plugin-based registration, since plugin validator metadata is
-    /// already available to clients at registry initialization time.
+    /// already available to clients from the plugInfo before the plugin is
+    /// loaded.
     ///
     /// \sa HasValidator
     USDVALIDATION_API
@@ -221,7 +241,8 @@ public:
     ///
     /// Note that **no** UsdValidationNotice::DidRegisterValidator notice is
     /// sent for plugin-based registration, since plugin validator metadata is
-    /// already available to clients at registry initialization time.
+    /// already available to clients from the plugInfo before the plugin is
+    /// loaded.
     ///
     /// \sa HasValidator
     USDVALIDATION_API
@@ -247,7 +268,8 @@ public:
     ///
     /// Note that **no** UsdValidationNotice::DidRegisterValidator notice is
     /// sent for plugin-based registration, since plugin validator metadata is
-    /// already available to clients at registry initialization time.
+    /// already available to clients from the plugInfo before the plugin is
+    /// loaded.
     ///
     /// \sa HasValidator
     USDVALIDATION_API
@@ -274,6 +296,9 @@ public:
     ///
     /// \p fixers can be provided to associate fixers with the validator.
     ///
+    /// If a plugin registered later declares a name already present, its
+    /// plugInfo entry is ignored with a coding error.
+    ///
     /// A UsdValidationNotice::DidRegisterValidator notice is sent globally
     /// after a successful registration of the validator, which clients can
     /// listen to for dynamic discovery of newly registered validators. It is
@@ -283,8 +308,8 @@ public:
     /// since the plugin is still being loaded at that time. Instead use
     /// RegisterPluginValidator APIs from within a plugin's
     /// TF_REGISTRY_FUNCTION, which does not send out any notice, since plugin
-    /// validator metadata is already available to clients at registry
-    /// initialization time.
+    /// validator metadata is already available to clients from the plugInfo
+    /// before the plugin is loaded.
     ///
     /// \sa HasValidator
     USDVALIDATION_API
@@ -310,6 +335,9 @@ public:
     /// error.
     ///
     /// \p fixers can be provided to associate fixers with the validator.
+    ///
+    /// If a plugin registered later declares a name already present, its
+    /// plugInfo entry is ignored with a coding error.
     ///
     /// A UsdValidationNotice::DidRegisterValidator notice is sent globally
     /// after a successful registration of the validator, which clients can
@@ -340,6 +368,9 @@ public:
     ///
     /// \p fixers can be provided to associate fixers with the validator.
     ///
+    /// If a plugin registered later declares a name already present, its
+    /// plugInfo entry is ignored with a coding error.
+    ///
     /// A UsdValidationNotice::DidRegisterValidator notice is sent globally
     /// after a successful registration of the validator, which clients can
     /// listen to for dynamic discovery of newly registered validators.
@@ -360,6 +391,11 @@ public:
     /// Note UsdValidationValidatorMetadata::isSuite must be set to true in the
     /// plugInfo, else the validatorSuite will not be registered.
     ///
+    /// Note a validator suite cannot provide schemaTypes metadata, as its
+    /// contained validators provide their own. A suite which provides
+    /// schemaTypes in the plugInfo is skipped when parsing the plugInfo and
+    /// will not be registered.
+    ///
     /// Note calling RegisterPluginValidatorSuite with a validatorSuiteName
     /// which is already registered will result in a coding error.
     /// HasValidatorSuite can be used to determine if a validator is already
@@ -370,7 +406,8 @@ public:
     ///
     /// Note that **no** UsdValidationNotice::DidRegisterValidatorSuite notice
     /// is sent for plugin-based registration, since plugin validator suite
-    /// metadata is already available to clients at registry initialization time.
+    /// metadata is already available to clients from the plugInfo before the
+    /// plugin is loaded.
     ///
     /// \sa HasValidatorSuite
     USDVALIDATION_API
@@ -389,8 +426,12 @@ public:
     /// immediately available via registry query methods such as
     /// GetAllValidatorMetadata, etc.
     ///
-    /// Note UsdValidationValidatorMetadata::isSuite must be set to true in the
-    /// plugInfo, else the validatorSuite will not be registered.
+    /// Note UsdValidationValidatorMetadata::isSuite must be set to true in
+    /// \p metadata, else the validatorSuite will not be registered.
+    ///
+    /// Note a validator suite cannot provide schemaTypes metadata, as its
+    /// contained validators provide their own. Providing schemaTypes in
+    /// \p metadata results in a coding error.
     ///
     /// Note calling RegisterPluginValidatorSuite with a validatorSuiteName
     /// which is already registered will result in a coding error.
@@ -399,6 +440,9 @@ public:
     ///
     /// Also note any other failure to register a validator results in a coding
     /// error.
+    ///
+    /// If a plugin registered later declares a name already present, its
+    /// plugInfo entry is ignored with a coding error.
     ///
     /// A UsdValidationNotice::DidRegisterValidatorSuite notice is sent globally
     /// after a successful registration of the validator suite, which clients
@@ -409,8 +453,8 @@ public:
     /// or deadlock, since the plugin is still being loaded at that time.
     /// Instead use RegisterPluginValidatorSuite API from within a plugin's
     /// TF_REGISTRY_FUNCTION, which does not send out any notice, since plugin
-    /// validator suite metadata is already available to clients at registry 
-    /// initialization time.
+    /// validator suite metadata is already available to clients from the
+    /// plugInfo before the plugin is loaded.
     ///
     /// \sa HasValidatorSuite
     USDVALIDATION_API
@@ -540,6 +584,11 @@ public:
     /// Returns vector of UsdValidationValidatorMetadata associated with the
     /// Validators which has the \p schemaType.
     ///
+    /// \p schemaType may be either the schema's TfType name (e.g.
+    /// "UsdGeomSphere") or its schema identifier (e.g. "Sphere"), as in the
+    /// schemaTypes validator metadata. Either name returns the same
+    /// validators, whichever name the validators were registered with.
+    ///
     /// This API can be used to curate a vector of validator metadata, that
     /// clients may want to load and use in their validation context.
     ///
@@ -552,7 +601,8 @@ public:
     /// Validators which belong to the \p pluginNames.
     ///
     /// The returned vector is a union of all UsdValidationValidatorMetadata
-    /// associated with the plugins.
+    /// associated with the plugins. Each validator's metadata appears once,
+    /// even if the validator is associated with more than one of them.
     ///
     /// This API can be used to curate a vector of validator metadata, that
     /// clients may want to load and use in their validation context.
@@ -566,7 +616,8 @@ public:
     /// Validators which has at least one of the \p keywords.
     ///
     /// The returned vector is a union of all UsdValidationValidatorMetadata
-    /// associated with the keywords.
+    /// associated with the keywords. Each validator's metadata appears once,
+    /// even if the validator is associated with more than one of them.
     ///
     /// This API can be used to curate a vector of validator metadata, that
     /// clients may want to load and use in their validation context.
@@ -577,10 +628,14 @@ public:
     GetValidatorMetadataForKeywords(const TfTokenVector &keywords) const;
 
     /// Returns vector of UsdValidationValidatorMetadata associated with the
-    /// Validators which has at least one of the \p schameTypes.
+    /// Validators which has at least one of the \p schemaTypes.
     ///
     /// The returned vector is a union of all UsdValidationValidatorMetadata
-    /// associated with the schemaTypes.
+    /// associated with the schemaTypes. Each validator's metadata appears once,
+    /// even if the validator is associated with more than one of them.
+    ///
+    /// Each entry in \p schemaTypes may be either a TfType name or a schema
+    /// identifier, as described in GetValidatorMetadataForSchemaType().
     ///
     /// This API can be used to curate a vector of validator metadata, that
     /// clients may want to load and use in their validation context.
@@ -595,10 +650,19 @@ private:
 
     UsdValidationRegistry();
 
-    // Initialize _validatorNameToMetadata, _keywordToValidatorNames and
-    // _schemaTypeToValidatorNames by parsing all plugInfo.json, find all
-    // Validators.
-    void _PopulateMetadataFromPlugInfo();
+    // Parse the Validators metadata of plugins and add it to
+    // _validatorNameToMetadata, _keywordToValidatorNames,
+    // _schemaTypeToValidatorNames and _pluginNameToValidatorNames. Plugins
+    // already present in _pluginNameToValidatorNames are skipped, so a plugin
+    // may be passed more than once. Returns the names of the validators and
+    // suites whose metadata was added.
+    // Acquires _mutex; must be called without holding it.
+    TfTokenVector
+    _PopulateMetadataFromPlugInfo(const PlugPluginPtrVector &plugins);
+
+    // Parse the Validators metadata of newly registered plugins and send
+    // UsdValidationNotice::DidRegisterPluginValidatorMetadata if any was added.
+    void _DidRegisterPlugins(const PlugNotice::DidRegisterPlugins &notice);
 
     // Templated method to register validator, called by appropriate
     // RegisterValidator methods, providing UsdValidateLayerTaskFn,
@@ -650,7 +714,10 @@ private:
     using _TokenToValidatorNamesMap
         = std::unordered_map<TfToken, TfTokenVector, TfToken::HashFunctor>;
 
-    // Helper to query
+    // Helper to query the metadata of validators associated with any of
+    // \p tokens in \p tokenToValidatorNames. Each validator's metadata is
+    // returned once, in the order it is first found.
+    // _mutex must be acquired before calling this method.
     UsdValidationValidatorMetadataVector _GetValidatorMetadataForToken(
         const _TokenToValidatorNamesMap &tokenToValidatorNames,
         const TfTokenVector &tokens) const;
@@ -688,11 +755,17 @@ private:
 
     // This map stores the mapping from plugin names to validator names.
     // It is populated during the initialization of UsdValidationRegistry
-    // and remains constant thereafter.
+    // and updated as plugins are registered with PlugRegistry later. Each
+    // plugin's entry is set once; an empty entry is equivalent to no entry.
     _TokenToValidatorNamesMap _pluginNameToValidatorNames;
 
     // Mutex to protect access to all data members.
     mutable std::shared_mutex _mutex;
+
+    // Set at the end of the constructor. Metadata added before this is part
+    // of registry initialization, so no DidRegisterPluginValidatorMetadata
+    // notice is sent for it.
+    std::atomic<bool> _initialized { false };
 };
 
 // Specialize and delete the DeleteInstance function to prevent destruction.

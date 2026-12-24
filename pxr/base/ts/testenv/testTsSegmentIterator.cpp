@@ -7,17 +7,12 @@
 
 // Test the internal Ts_SegmentIterator
 
-// Note: Inner looping has been deprecated. Other tests are disabling the
-// compile time deprecation warnings and using the public interface, but
-// since this test is already testing an internal class, we're just going
-// to use the internal, non-warning inner looping methods instead of the
-// public API.
-
 #include "pxr/pxr.h"
 #include "pxr/base/ts/iterator.h"
 #include "pxr/base/ts/spline.h"
 #include "pxr/base/ts/splineData.h"
 
+#include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/enum.h"
 #include "pxr/base/gf/vec2d.h"
 
@@ -86,12 +81,9 @@ public:
     double postExtrapValueOffset = 0.0;
 };
 
-// Our test cases. simpleInnerLoop and simpleSpline are duplicates of the same
-// named splines in the "museum" but the others are unique to this test.
+// Our test cases.
 static TestCase oneKnot;
 static TestCase oneKnotExtrapLoop;
-static TestCase simpleInnerLoop;
-static TestCase simpleInnerLoopDualValued;
 static TestCase twoKnotBezier;
 static TestCase simpleSpline;
 static TestCase simpleSplineDualValued;
@@ -333,8 +325,7 @@ void InitTestCases()
     oneKnotExtrapLoop.spline.SetPostExtrapolation(TsExtrapLoopOscillate);
 
     // ================ TwoKnotBezier ================
-    // Test a spline without any inner looping. This is a clone of
-    // "TwoKnotBezier" from the museum
+    // This is a clone of "TwoKnotBezier" from the museum.
     twoKnotBezier.name = "TwoKnotBezier";
     twoKnotBezier.spline.SetKnots(
         {
@@ -360,106 +351,6 @@ void InitTestCases()
              Ts_SegmentInterp::PostExtrap},
         };
     testSplineNames.insert(twoKnotBezier.name);
-
-    // ================ SimpleInnerLoop ================
-    // This spline is a duplicate of the "SimpleInnerLoop" spline from
-    // the museum. It has an inner loop prototype from 137 to 155 and
-    // a total inner looping region from 119 to 173
-    simpleInnerLoop.name = "SimpleInnerLoop";
-    simpleInnerLoop.spline.SetKnots(
-        {  //  t      v     pre-tan     post-tan       interp
-            K(112,  8.8,  0.0,   0.0,  0.9,  15.0,  TsInterpCurve),
-            K(137,  0.0,  1.3,  -5.3,  1.8,  -5.3,  TsInterpCurve),
-            K(145,  8.5,  1.0,  12.5,  1.2,  12.5,  TsInterpCurve),
-            K(155, 20.2,  0.7, -15.7,  0.8, -15.7,  TsInterpCurve),
-            K(181, 38.2,  2.0,  -9.0,  0.0,   0.0,  TsInterpCurve)
-        });
-    simpleInnerLoop.spline._SetInnerLoopParams(
-        Ts_LoopParams{137, 155, 1, 1, 20.2});
-
-    // The segments are kind of a pain to compute by hand. Other
-    // splines have easier values.
-    Ts_Segment proto1{{137.0, 0.0},
-                      {138.8, -9.54},
-                      {144.0, -4.0},
-                      {145.0, 8.5},
-                      Ts_SegmentInterp::Bezier};
-    Ts_Segment proto2{{145.0, 8.5},
-                      {146.2, 23.5},
-                      {153.7, 27.09},
-                      {155.0, 20.2},
-                      Ts_SegmentInterp::Bezier};
-    GfVec2d offset(18.0, 20.2);
-
-    Ts_Segment pre1 = proto1 - offset;
-    Ts_Segment pre2 = proto2 - offset;
-    Ts_Segment post1 = proto1 + offset;
-    Ts_Segment post2 = proto2 + offset;
-
-    Ts_Segment knots0{{112, 8.8},
-                      {112 + 0.9, 8.8 + 0.9 * 15.0},
-                      {pre1.p0[0] - 1.3, pre1.p0[1] + 1.3 * 5.3},
-                      {pre1.p0[0], pre1.p0[1]},
-                      Ts_SegmentInterp::Bezier};
-    Ts_Segment knots1{{post2.p1[0], post2.p1[1]},
-                      {post2.p1[0] + 1.8, post2.p1[1] - 1.8 * 5.3},
-                      {181.0 - 2.0, 38.2 + 2.0 * 9.0},
-                      {181.0, 38.2},
-                      Ts_SegmentInterp::Bezier};
-    Ts_Segment preExtrap{{-inf, 0.0},   // time, slope
-                         {0.0, 0.0},    // unused
-                         {0.0, 0.0},    // unused
-                         {112, 8.8},
-                         Ts_SegmentInterp::PreExtrap};
-    Ts_Segment postExtrap{{181.0, 38.2},
-                          {0.0, 0.0},     // unused
-                          {0.0, 0.0},     // unused
-                          {+inf, 0.0},    // time, slope
-                          Ts_SegmentInterp::PostExtrap};
-
-    simpleInnerLoop.segments =
-        {preExtrap,   // [0]
-         knots0,      // [1]
-         pre1,        // [2]
-         pre2,        // [3]
-         proto1,      // [4]
-         proto2,      // [5]
-         post1,       // [6]
-         post2,       // [7]
-         knots1,      // [8]
-         postExtrap}; // [9]
-
-    testSplineNames.insert(simpleInnerLoop.name);
-
-    // ================ SimpleInnerLoopDualValued ================
-    simpleInnerLoopDualValued = simpleInnerLoop;
-    simpleInnerLoopDualValued.name = "SimpleInnerLoopDualValued";
-
-    // Make the knots at the loop range endpoints dual-valued
-    TsKnot knotStart;
-    TsKnot knotEnd;
-    simpleInnerLoopDualValued.spline.GetKnot(137.0, &knotStart);
-    simpleInnerLoopDualValued.spline.GetKnot(155.0, &knotEnd);
-    knotStart.SetPreValue(0.0);
-    knotEnd.SetPreValue(20.2);
-    simpleInnerLoopDualValued.spline.SetKnot(knotStart);
-    simpleInnerLoopDualValued.spline.SetKnot(knotEnd);
-
-    // Remove the earliest knot so that the first segment's p1 is
-    // dual valued.
-    simpleInnerLoopDualValued.spline.RemoveKnot(112.0);
-
-    // Remove the first segment
-    Ts_Segment& origSegment = simpleInnerLoopDualValued.segments[0];
-    Ts_Segment& destSegment = simpleInnerLoopDualValued.segments[1];
-    destSegment.p0 = origSegment.p0;
-    destSegment.t0 = origSegment.t0;
-    destSegment.t1 = origSegment.t1;
-    destSegment.interp = origSegment.interp;
-    simpleInnerLoopDualValued.segments.erase(
-        simpleInnerLoopDualValued.segments.begin());
-
-    testSplineNames.insert(simpleInnerLoopDualValued.name);
 
     // ================ simpleSpline ================
     // Living up to its name, all the knots have simple, easy to hand compute values.
@@ -534,11 +425,16 @@ void InitTestCases()
     testSplineNames.insert(simpleSplineDualValued.name);
 
     // ================ LongLoop ================
-    // LongLoop has inner looping that extends before and after the first and
-    // last knot. The first and last knot are also shadowed by the looping.
+    // LongLoop repeats the region [1, 3) of SimpleSpline twice before and
+    // twice after, offsetting values by 2.0 per repeat. The repeats extend
+    // before and after the first and last knot, and replace them.
     longLoop = simpleSpline;
     longLoop.name = "LongLoop";
-    longLoop.spline._SetInnerLoopParams(Ts_LoopParams{1.0, 3.0, 2, 2, 2.0});
+    {
+        TsKnotMap knots = longLoop.spline.GetKnots();
+        TF_AXIOM(knots.RepeatInterval(1.0, 3.0, 2, 2, 2.0));
+        longLoop.spline.SetKnots(knots);
+    }
 
     longLoop.segments =
         {
@@ -667,7 +563,7 @@ void InitTestCases()
     extrapResetDualValued = extrapReset;
     extrapResetDualValued.name = "ExtrapResetDualValued";
 
-    // Set the "middle knot" of the inner loop to dual valued
+    // Set the "middle knot" of the loop to dual valued
     TsKnot knotExtrapResetDV;
     extrapResetDualValued.spline.GetKnot(2.0, &knotExtrapResetDV);
     knotExtrapResetDV.SetPreValue(2.5);
@@ -895,10 +791,9 @@ bool RunStepTest(
 
 // Run a test given testCase with a particular iterator type.  iterInterval is
 // the input time range to pass to the iterator, but sub-iterators like
-// Ts_SegmentPrototypeIterator or Ts_SegmentKnotIterator only ever produce
-// segments for their particular domain. That limited domain is passed in
-// domainInterval so that GenSegments can produce the correctly limited expected
-// results.
+// Ts_SegmentKnotIterator only ever produce segments for their particular
+// domain. That limited domain is passed in domainInterval so that GenSegments
+// can produce the correctly limited expected results.
 template <typename ITER>
 static
 bool DoOneTest(const TestCase& testCase,
@@ -1000,46 +895,6 @@ bool DoOneTest(const TestCase& testCase,
     return result;
 }
 
-// Test Ts_SegmentPrototypeIterator
-static
-bool ProtoTest(const TestCase& testCase,
-               double minTime,
-               double maxTime,
-               Dir dir)
-{
-    const GfInterval iterInterval(minTime, maxTime,
-                                  CLOSED, OPEN);
-
-    // The domain is the inner loop prototype.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    const GfInterval domainInterval = lp.GetPrototypeInterval();
-
-    return DoOneTest<Ts_SegmentPrototypeIterator>(
-        testCase, iterInterval, domainInterval, dir);
-};
-
-// Test Ts_SegmentLoopIterator
-static
-bool LoopTest(const TestCase& testCase,
-              double minTime,
-              double maxTime,
-              Dir dir)
-{
-    const GfInterval iterInterval(minTime, maxTime,
-                                  CLOSED, OPEN);
-
-    // The domain is limited to the inner looped interval.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    GfInterval domainInterval = lp.GetLoopedInterval();
-
-    // GetLoopedInterval() returns a closed interval, but we
-    // need it to be open.
-    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
-
-    return DoOneTest<Ts_SegmentLoopIterator>(
-        testCase, iterInterval, domainInterval, dir);
-};
-
 // Test Ts_SegmentKnotIterator
 static
 bool KnotTest(const TestCase& testCase,
@@ -1051,21 +906,13 @@ bool KnotTest(const TestCase& testCase,
                                   CLOSED, OPEN);
 
     // The domain is the region defined by knots. I.e., without any
-    // extrapolation. Looping may generate knots before and/or after the
-    // explicit knots. Union the looped and explicit intervals.
+    // extrapolation.
     //
-    // Note that both GetLoopedInterval() and GetTimeSpan() return closed
-    // intervals, but we need them to be open.
-    const Ts_LoopParams lp = testCase.spline._GetInnerLoopParams();
-    GfInterval domainInterval = lp.GetLoopedInterval();
-    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
-
+    // Note that GetTimeSpan() returns a closed interval, but we need it to be
+    // open.
     TsKnotMap knots = testCase.spline.GetKnots();
-    GfInterval knotInterval = knots.GetTimeSpan();
-    knotInterval.SetMax(knotInterval.GetMax(), OPEN);
-
-    // Union the intervals to expand them as needed.
-    domainInterval |= knotInterval;
+    GfInterval domainInterval = knots.GetTimeSpan();
+    domainInterval.SetMax(domainInterval.GetMax(), OPEN);
 
     return DoOneTest<Ts_SegmentKnotIterator>(
         testCase, iterInterval, domainInterval, dir);
@@ -1093,57 +940,6 @@ bool TestIterators()
 {
     // Run all the tests!
     bool result =
-        ProtoTest(oneKnot, -5, 5, Fwd) &&
-        ProtoTest(simpleInnerLoop, 137, 155, Fwd) &&
-        ProtoTest(simpleInnerLoop, 137, 155, Rev) &&
-        ProtoTest(simpleInnerLoop, 0, 999, Fwd) &&
-        ProtoTest(simpleInnerLoop, 0, 999, Rev) &&
-        ProtoTest(simpleInnerLoop, 137, 145.00001, Fwd) &&
-        ProtoTest(simpleInnerLoop, 137, 145.00001, Rev) &&
-        ProtoTest(simpleInnerLoop, 137, 145, Fwd) &&
-        ProtoTest(simpleInnerLoop, 137, 145, Rev) &&
-        ProtoTest(simpleInnerLoop, 145, 146, Fwd) &&
-        ProtoTest(simpleInnerLoop, 145, 146, Rev) &&
-        ProtoTest(simpleInnerLoop, 147, 148, Fwd) &&
-        ProtoTest(simpleInnerLoop, 147, 148, Rev) &&
-        ProtoTest(twoKnotBezier, 0, 999, Fwd) &&
-        ProtoTest(twoKnotBezier, 0, 999, Rev) &&
-
-        LoopTest(simpleInnerLoop, 137, 155, Fwd) &&
-        LoopTest(simpleInnerLoop, 137, 155, Rev) &&
-        LoopTest(simpleInnerLoop, 0, 999, Fwd) &&
-        LoopTest(simpleInnerLoop, 0, 999, Rev) &&
-        LoopTest(simpleInnerLoop, 137, 145.00001, Fwd) &&
-        LoopTest(simpleInnerLoop, 137, 145.00001, Rev) &&
-        LoopTest(simpleInnerLoop, 119, 127.00001, Fwd) &&
-        LoopTest(simpleInnerLoop, 119, 127.00001, Rev) &&
-        LoopTest(simpleInnerLoop, 119, 127, Fwd) &&
-        LoopTest(simpleInnerLoop, 119, 127, Rev) &&
-        LoopTest(simpleInnerLoop, 163, 164, Fwd) &&
-        LoopTest(simpleInnerLoop, 163, 164, Rev) &&
-        LoopTest(simpleInnerLoop, 165, 166, Fwd) &&
-        LoopTest(simpleInnerLoop, 165, 166, Rev) &&
-        LoopTest(twoKnotBezier, 0, 999, Fwd) &&
-        LoopTest(twoKnotBezier, 0, 999, Rev) &&
-
-        KnotTest(simpleInnerLoop, 137, 155, Fwd) &&
-        KnotTest(simpleInnerLoop, 137, 155, Rev) &&
-        KnotTest(simpleInnerLoop, 0, 999, Fwd) &&
-        KnotTest(simpleInnerLoop, 0, 999, Rev) &&
-        KnotTest(simpleInnerLoop, 137, 145.00001, Fwd) &&
-        KnotTest(simpleInnerLoop, 137, 145.00001, Rev) &&
-        KnotTest(simpleInnerLoop, 119, 127.00001, Fwd) &&
-        KnotTest(simpleInnerLoop, 119, 127.00001, Rev) &&
-        KnotTest(simpleInnerLoop, 119, 127, Fwd) &&
-        KnotTest(simpleInnerLoop, 119, 127, Rev) &&
-        KnotTest(simpleInnerLoop, 119, 137, Fwd) &&
-        KnotTest(simpleInnerLoop, 119, 137, Rev) &&
-        KnotTest(simpleInnerLoop, 112, 181, Fwd) &&
-        KnotTest(simpleInnerLoop, 112, 181, Rev) &&
-        KnotTest(simpleInnerLoop, 163, 164, Fwd) &&
-        KnotTest(simpleInnerLoop, 163, 164, Rev) &&
-        KnotTest(simpleInnerLoop, 165, 166, Fwd) &&
-        KnotTest(simpleInnerLoop, 165, 166, Rev) &&
         KnotTest(twoKnotBezier, 0, 999, Fwd) &&
         KnotTest(twoKnotBezier, 0, 999, Rev) &&
         KnotTest(simpleSplineDualValued, -5, 10, Fwd) &&
@@ -1151,9 +947,6 @@ bool TestIterators()
 
         FullTest(oneKnot, -5, 5, Fwd) &&
         FullTest(oneKnotExtrapLoop, -5, 5, Fwd) &&
-        FullTest(simpleInnerLoop, 137, 155, Fwd) &&
-        FullTest(simpleInnerLoop, 0, 999, Fwd) &&
-        FullTest(simpleInnerLoopDualValued, 0, 999, Fwd) &&
         FullTest(simpleSpline, -5, 10, Fwd) &&
         FullTest(longLoop, -5, 10, Fwd) &&
         FullTest(longLoop, 0, 999, Fwd) &&

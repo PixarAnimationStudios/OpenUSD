@@ -17,12 +17,15 @@
 #include "pxr/base/tf/smallVector.h"
 
 #include "pxr/usd/sdf/listOp.h"
+#include "pxr/base/tf/diagnostic.h"
 
 #include "pxr/imaging/hd/instancerTopologySchema.h"
 #include "pxr/imaging/hd/mapContainerDataSource.h"
 #include "pxr/imaging/hd/overlayContainerDataSource.h"
 #include "pxr/imaging/hd/primvarSchema.h"
 #include "pxr/imaging/hd/primvarsSchema.h"
+
+#include <limits>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -97,17 +100,25 @@ _GetPrimvarDataSource(HdDataSourceBaseHandle const &ds)
 
 // Helper used to prune the prototypes list for prototypes where all instances
 // are inactive.  Returns a mask where mask[i] is true if all instances of
-// prototype i have their IDs in the inactiveIds metadata. Returns an empty
-// vector when no prototypes are fully inactive (i.e., no filtering needed).
-std::vector<bool>
+// prototype i have their IDs in the inactiveIds metadata. The mask is left
+// empty when no prototypes are fully inactive (i.e., no filtering needed).
+//
+// Returns false (with a warning) if the authored data is invalid: a
+// protoIndex outside [0, numProtos), more instances than fit in an int, or
+// an ids array whose size doesn't match protoIndices. This matches the
+// validation in UsdGeomPointInstancer.
+bool
 _ComputeFullyInactiveProtoMask(
     const UsdGeomPointInstancer &usdPI,
     const VtIntArray &protoIndices,
     size_t numProtos,
-    const UsdImagingDataSourceStageGlobals &stageGlobals)
+    const UsdImagingDataSourceStageGlobals &stageGlobals,
+    std::vector<bool> *mask)
 {
+    mask->clear();
+
     if (!usdPI.GetPrim().HasMetadata(UsdGeomTokens->inactiveIds)) {    
-        return {};
+        return true;
     }
 
     TRACE_FUNCTION();
@@ -121,7 +132,7 @@ _ComputeFullyInactiveProtoMask(
     const std::vector<int64_t> inactiveIdsList =
         inactiveIdsListOp.GetExplicitItems();
     if (inactiveIdsList.empty()) {
-        return {};
+        return true;
     }
 
     const std::set<int64_t> inactiveIds(
@@ -131,13 +142,22 @@ _ComputeFullyInactiveProtoMask(
     // otherwise the array index is the instance ID.
     VtInt64Array instanceIds;
     usdPI.GetIdsAttr().Get(&instanceIds, stageGlobals.GetTime());
+    if (!instanceIds.empty() && instanceIds.size() != protoIndices.size()) {
+        TF_WARN("%s -- ids.size() [%zu] != protoIndices.size() [%zu]",
+                usdPI.GetPrim().GetPath().GetText(),
+                instanceIds.size(), protoIndices.size());
+        return false;
+    }
 
     TfSmallVector<size_t, 32> totalCount(numProtos, 0);
     TfSmallVector<size_t, 32> inactiveCount(numProtos, 0);
     for (size_t i = 0; i < protoIndices.size(); ++i) {
         const int protoIdx = protoIndices[i];
         if (protoIdx < 0 || size_t(protoIdx) >= numProtos) {
-            continue;
+            TF_WARN("%s -- invalid prototype index: %d. Should be in [0, %zu)",
+                    usdPI.GetPrim().GetPath().GetText(),
+                    protoIdx, numProtos);
+            return false;
         }
         ++totalCount[protoIdx];
         const int64_t id = instanceIds.empty() ? int64_t(i) : instanceIds[i];
@@ -146,16 +166,34 @@ _ComputeFullyInactiveProtoMask(
         }
     }
 
-    std::vector<bool> mask(numProtos, false);
+    mask->assign(numProtos, false);
     bool anyInactive = false;
     for (size_t i = 0; i < numProtos; ++i) {
         if (totalCount[i] > 0 && totalCount[i] == inactiveCount[i]) {
-            mask[i] = true;
+            (*mask)[i] = true;
             anyInactive = true;
         }
     }
 
-    return anyInactive ? mask : std::vector<bool>{};
+    if (!anyInactive) {
+        mask->clear();
+    }
+    return true;
+}
+
+// Instance indices are stored as int in the hydra schemas, so an instancer with more
+// instances than int_max can't be represented. (Note, in theory in Usd ids are int64,
+// so we may need to update the hydra schemas down the road).
+bool
+_HasTooManyInstances(const UsdGeomPointInstancer &usdPI, size_t numInstances)
+{
+    if (numInstances > size_t(std::numeric_limits<int>::max())) {
+        TF_WARN("%s -- too many instances [%zu]; the hydra maximum is %d",
+                usdPI.GetPrim().GetPath().GetText(),
+                numInstances, std::numeric_limits<int>::max());
+        return true;
+    }
+    return false;
 }
 
 };
@@ -318,10 +356,14 @@ UsdImagingDataSourcePointInstancerTopology::Get(const TfToken &name)
             _usdPI.GetProtoIndicesAttr().Get(
                 &protoIndices, _stageGlobals.GetTime());
 
-            const std::vector<bool> inactiveMask = _ComputeFullyInactiveProtoMask(
-                _usdPI, protoIndices, protoPaths.size(), _stageGlobals);
-
-            if (inactiveMask.empty()) {
+            // If the data is invalid, the instanceIndices are empty; leave
+            // the prototypes unfiltered.
+            std::vector<bool> inactiveMask;
+            if (_HasTooManyInstances(_usdPI, protoIndices.size()) ||
+                !_ComputeFullyInactiveProtoMask(
+                    _usdPI, protoIndices, protoPaths.size(), _stageGlobals,
+                    &inactiveMask) ||
+                inactiveMask.empty()) {
                 return UsdImagingDataSourceRelationship::New(
                         _usdPI.GetPrototypesRel(), _stageGlobals);
             }
@@ -352,10 +394,33 @@ UsdImagingDataSourcePointInstancerTopology::Get(const TfToken &name)
         VtIntArray protoIndices;
         attr.Get(&protoIndices, _stageGlobals.GetTime());
 
+        // Validate against the prototype count, as UsdGeomPointInstancer does.
+        // If the data is invalid, produce no instances rather than index out
+        // of bounds. The check is fused into the flip loop below to avoid an
+        // extra pass over the (potentially very large) array.
+        SdfPathVector protoPaths;
+        _usdPI.GetPrototypesRel().GetTargets(&protoPaths);
+        const size_t numProtos = protoPaths.size();
+
+        static const auto emptyVector =
+            HdRetainedSmallVectorDataSource::New(0, nullptr);
+
+        if (_HasTooManyInstances(_usdPI, protoIndices.size())) {
+            return emptyVector;
+        }
+
         // We need to flip the protoIndices: [0,1,0] -> 0: [0,2], 1: [1].
         std::vector<VtIntArray> instanceIndices;
         for (size_t i = 0; i < protoIndices.size(); ++i) {
             const int protoIndex = protoIndices[i];
+            // The cast catches both negative values and values >= numProtos.
+            if (size_t(protoIndex) >= numProtos) {
+                TF_WARN("%s -- invalid prototype index: %d. "
+                        "Should be in [0, %zu)",
+                        _usdPI.GetPrim().GetPath().GetText(),
+                        protoIndex, numProtos);
+                return emptyVector;
+            }
             if (size_t(protoIndex) >= instanceIndices.size()) {
                 instanceIndices.resize(protoIndex+1);
             }
@@ -364,8 +429,12 @@ UsdImagingDataSourcePointInstancerTopology::Get(const TfToken &name)
 
         // Remove entries for fully-inactive prototypes to keep this array
         // in sync with the filtered prototypes path array.
-        const std::vector<bool> inactiveMask = _ComputeFullyInactiveProtoMask(
-            _usdPI, protoIndices, instanceIndices.size(), _stageGlobals);
+        std::vector<bool> inactiveMask;
+        if (!_ComputeFullyInactiveProtoMask(
+                _usdPI, protoIndices, instanceIndices.size(), _stageGlobals,
+                &inactiveMask)) {
+            return emptyVector;
+        }
 
         std::vector<HdDataSourceBaseHandle> indicesVec;
         for (size_t i = 0; i < instanceIndices.size(); ++i) {

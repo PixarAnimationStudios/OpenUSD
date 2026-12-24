@@ -14,6 +14,7 @@
 #include "pxr/usd/sdf/layer.h"
 
 #include "pxr/usd/ar/packageUtils.h"
+#include "pxr/usd/ar/resolvedPath.h"
 #include "pxr/usd/ar/resolver.h"
 #include "pxr/base/tf/pathUtils.h"
 #include "pxr/base/trace/trace.h"
@@ -212,8 +213,12 @@ SdfResolveAssetPathRelativeToLayer(
     std::string layerArgs;
     Sdf_SplitIdentifier(computedAssetPath, &strippedArgs, &layerArgs);
 
-    return Sdf_CreateIdentifier(
-        ArGetResolver().Resolve(strippedArgs), layerArgs);
+    ArResolvedPath resolvedPath = ArGetResolver().Resolve(strippedArgs);
+    if (resolvedPath.IsEmpty()) {
+        return resolvedPath;
+    }
+
+    return Sdf_CreateIdentifier(resolvedPath, layerArgs);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

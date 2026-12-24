@@ -46,7 +46,8 @@ class SdfAssetPath;
 /// \see \ref Usd_AutoAppliedAPISchemas
 /// 
 ///
-class UsdLuxVolumeLightAPI : public UsdAPISchemaBase
+class USDLUX_API_TYPE UsdLuxVolumeLightAPI
+    : public UsdAPISchemaBase
 {
 public:
     /// Compile time constant representing what kind of schema this class is.

@@ -113,17 +113,13 @@ PXR_NAMESPACE_CLOSE_SCOPE
 #include "pxr/usd/usdProfiles/profileRegistry.h"
 #include "pxr/usd/usdProfiles/tokens.h"
 #include "pxr/usd/usd/primRange.h"
-#include "pxr/usd/usd/schemaRegistry.h"
-#include "pxr/usd/usd/stage.h"
-#include "pxr/usd/sdf/fileFormat.h"
-#include "pxr/usd/sdf/layer.h"
+#include "pxr/base/tf/diagnostic.h"
 #include "pxr/base/tf/hash.h"
-#include "pxr/base/tf/type.h"
 #include "pxr/base/vt/array.h"
 #include "pxr/base/vt/dictionary.h"
 
-#include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -131,16 +127,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 // Dynamic leaf paths (e.g. per-capability) are built by _ExtendKey at runtime.
 TF_DEFINE_PRIVATE_TOKENS(
     _profilesTokens,
-    (profilesInfo)
     (capabilityUsages)
     (profileCompatibility)
-    ((capabilityUsagesKey,        "profilesInfo:capabilityUsages"))
-    ((profileCompatibilityKey,    "profilesInfo:profileCompatibility"))
+    ((capabilityUsagesKey,        "capabilityUsages"))
+    ((profileCompatibilityKey,    "profileCompatibility"))
 );
 
 // Append a dynamic leaf token to a static prefix.
 // e.g. _ExtendKey(capabilityUsagesKey, "usd.geom.mesh")
-//      -> "profilesInfo:capabilityUsages:usd.geom.mesh"
+//      -> "profiles:capabilityUsages:usd.geom.mesh"
 static TfToken
 _ExtendKey(const TfToken &prefix, const TfToken &leaf)
 {
@@ -157,7 +152,7 @@ UsdProfilesClaimsAPI::_GetProfilesInfoByKey(const TfToken &keyPath, T *val) cons
 {
     VtValue v;
     if (!GetPrim().GetMetadataByDictKey(
-            TfToken("customData"), keyPath, &v)) {
+            UsdProfilesTokens->profiles, keyPath, &v)) {
         return false;
     }
     if (!v.IsHolding<T>()) {
@@ -175,20 +170,14 @@ VtDictionary
 UsdProfilesClaimsAPI::GetProfilesInfo() const
 {
     VtDictionary result;
-    GetPrim().GetMetadataByDictKey(
-        TfToken("customData"),
-        _profilesTokens->profilesInfo,
-        &result);
+    GetPrim().GetMetadata(UsdProfilesTokens->profiles, &result);
     return result;
 }
 
 void
 UsdProfilesClaimsAPI::SetProfilesInfo(const VtDictionary &info) const
 {
-    GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
-        _profilesTokens->profilesInfo,
-        info);
+    GetPrim().SetMetadata(UsdProfilesTokens->profiles, info);
 }
 
 // ---------------------------------------------------------------------- //
@@ -207,17 +196,24 @@ void
 UsdProfilesClaimsAPI::SetCapabilityUsages(const VtDictionary &usages) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _profilesTokens->capabilityUsagesKey,
         usages);
 }
 
+// XXX: A capability usage should name a capability, not a profile. Profiles
+// are bundles of requirements: SatisfiesCapabilities ignores a profile token
+// in the provided set, and CoversCapabilities can't reach a profile from
+// itself, so claiming one makes the prim incompatible with that very
+// profile. When ClaimsAPI validation is added, flag profile tokens in
+// capabilityUsages, whether set here, by SetCapabilityUsages, or authored
+// directly.
 void
 UsdProfilesClaimsAPI::SetCapabilityUsage(const TfToken &capability,
                                    const TfToken &degradationClass) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->capabilityUsagesKey, capability),
         VtValue(degradationClass));
 }
@@ -255,7 +251,7 @@ void
 UsdProfilesClaimsAPI::SetProfileCompatible(const TfToken &profile) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile),
         VtValue(VtArray<TfToken>()));
 }
@@ -266,7 +262,7 @@ UsdProfilesClaimsAPI::SetProfileCompatibleWithExceptions(
     const VtArray<TfToken> &exceptions) const
 {
     GetPrim().SetMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile),
         VtValue(exceptions));
 }
@@ -284,7 +280,7 @@ void
 UsdProfilesClaimsAPI::ClearProfileCompatibility(const TfToken &profile) const
 {
     GetPrim().ClearMetadataByDictKey(
-        TfToken("customData"),
+        UsdProfilesTokens->profiles,
         _ExtendKey(_profilesTokens->profileCompatibilityKey, profile));
 }
 
@@ -292,86 +288,116 @@ UsdProfilesClaimsAPI::ClearProfileCompatibility(const TfToken &profile) const
 // IsCompatibleWith
 // ---------------------------------------------------------------------- //
 
-// Collects implied capability names (no strength) from every applied schema on
-// the prim and every distinct file format among the stage's used layers.
-// Uses std::set internally for dedup across the walk.
-static std::set<TfToken>
-_GatherImpliedCapabilities(const UsdPrim& rootPrim)
+// ---------------------------------------------------------------------- //
+// Usage aggregation
+// ---------------------------------------------------------------------- //
+
+// Rank of a degradation class: hard > soft > enhancement. An
+// unknown class ranks as hard, and a value that isn't a token or string ranks
+// below every class.
+static int
+_UsageStrengthRank(const VtValue& value)
 {
-    std::set<TfToken> implied;
-
-    std::unordered_map<TfType, std::set<TfToken>, TfHash> typeCache;
-
-    for (const UsdPrim& prim : UsdPrimRange(rootPrim)) {
-        for (const TfToken& schemaToken : prim.GetAppliedSchemas()) {
-            // Drop instance suffix for multi-apply schemas.
-            const TfToken typeName =
-                UsdSchemaRegistry::GetTypeNameAndInstance(schemaToken).first;
-            const TfType schemaType = UsdSchemaRegistry::GetTypeFromName(typeName);
-            if (schemaType.IsUnknown()) {
-                continue;
-            }
-
-            auto cacheIt = typeCache.find(schemaType);
-            if (cacheIt == typeCache.end()) {
-                cacheIt = typeCache.emplace(
-                    schemaType,
-                    UsdProfileRegistry::GetSchemaImpliedCapabilities(schemaType)).first;
-            }
-            implied.insert(cacheIt->second.begin(), cacheIt->second.end());
-        }
+    TfToken cls;
+    if (value.IsHolding<TfToken>()) {
+        cls = value.UncheckedGet<TfToken>();
+    } else if (value.IsHolding<std::string>()) {
+        cls = TfToken(value.UncheckedGet<std::string>());
+    } else {
+        return 0;
     }
 
-    if (UsdStagePtr stage = rootPrim.GetStage()) {
-        std::unordered_set<TfType, TfHash> seenFormatTypes;
-        // skipping inputs from value clips.
-        for (const SdfLayerHandle& layer : stage->GetUsedLayers(false)) {
-            if (!layer || layer->IsAnonymous()) {
-                continue;
-            }
-            SdfFileFormatConstPtr fmt = layer->GetFileFormat();
-            if (!fmt) {
-                continue;
-            }
-            TfType formatType = TfType::Find(*fmt);
-            if (formatType.IsUnknown()
-                    || !seenFormatTypes.insert(formatType).second) {
-                continue;
-            }
+    if (cls == UsdProfilesTokens->soft) {
+        return 2;
+    }
+    if (cls == UsdProfilesTokens->enhancement) {
+        return 1;
+    }
+    return 3;
+}
 
-            std::set<TfToken> fmtCaps =
-                UsdProfileRegistry::GetFileFormatImpliedCapabilities(formatType);
-            implied.insert(fmtCaps.begin(), fmtCaps.end());
-        }
+// Merge one usage into \p merged, keeping the stronger class.
+static void
+_MergeUsage(VtDictionary* merged, const std::string& capability,
+                    const VtValue& value)
+{
+    auto it = merged->find(capability);
+    if (it == merged->end()) {
+        (*merged)[capability] = value;
+    } else if (_UsageStrengthRank(value) > _UsageStrengthRank(it->second)) {
+        it->second = value;
+    }
+}
+
+// Computes the capability usages of \p rootPrim, its descendants, and the
+// prototypes of any instances among them. Each prototype is visited once.
+//
+// Each visited prim contributes the classes authored on it, and "hard" for
+// every capability it implies (UsdProfileRegistry::GetPrimImpliedCapabilities)
+// without authoring a class for it. The result is the strongest class each
+// capability gets from any prim. Because this is a pure maximum, writing the
+// result back with PopulateCapabilityUsages() doesn't change what a later
+// call computes for the same prims, whichever prims it is run on first.
+static VtDictionary
+_GatherCapabilityUsages(const UsdPrim& rootPrim)
+{
+    VtDictionary merged;
+    if (!rootPrim) {
+        return merged;
     }
 
-    return implied;
+    const VtValue hard(UsdProfilesTokens->hard);
+    UsdProfileRegistry::PrimCapabilityCache cache;
+    std::unordered_set<UsdPrim, TfHash> visitedPrototypes;
+    std::vector<UsdPrim> prototypeStack;
+
+    // Visit rootPrim's subtree, or a prototype's, queuing the prototype of
+    // every instance found.
+    auto inspectPrimRange = [&](const UsdPrim& traversePrim) {
+        for (const UsdPrim& prim : UsdPrimRange(traversePrim)) {
+            const VtDictionary authored =
+                UsdProfilesClaimsAPI(prim).GetCapabilityUsages();
+            for (const auto& entry : authored) {
+                _MergeUsage(&merged, entry.first, entry.second);
+            }
+
+            // A class authored on the prim overrides the prim's own
+            // implications.
+            for (const TfToken& cap :
+                     UsdProfileRegistry::GetPrimImpliedCapabilities(
+                         prim, &cache)) {
+                const std::string& capStr = cap.GetString();
+                if (authored.find(capStr) == authored.end()) {
+                    _MergeUsage(&merged, capStr, hard);
+                }
+            }
+
+            if (prim.IsInstance()) {
+                UsdPrim proto = prim.GetPrototype();
+                if (proto && visitedPrototypes.insert(proto).second) {
+                    prototypeStack.push_back(proto);
+                }
+            }
+        }
+    };
+
+    inspectPrimRange(rootPrim);
+
+    // Prototypes can contain instances too, so keep going until none are
+    // left.
+    while (!prototypeStack.empty()) {
+        const UsdPrim protoRoot = prototypeStack.back();
+        prototypeStack.pop_back();
+        inspectPrimRange(protoRoot);
+    }
+
+    return merged;
 }
 
 VtDictionary
 UsdProfilesClaimsAPI::ComputeCapabilityUsages() const
 {
-    UsdPrim rootPrim = GetPrim();
-    if (!rootPrim) {
-        return VtDictionary();
-    }
-
-    // Start from whatever the user has already authored on this prim.
-    // Authored strengths are load-bearing: the user has explicitly declared
-    // how the application consumes the capability ("enhancement", "soft", or
-    // "hard"). These survive verbatim.
-    VtDictionary merged = GetCapabilityUsages();
-
-    // Fill in implied capabilities that the user has not declared. Default
-    // strength for an undeclared implication is "hard".
-    for (const TfToken& cap : _GatherImpliedCapabilities(rootPrim)) {
-        const std::string capStr = cap.GetString();
-        if (merged.find(capStr) == merged.end()) {
-            merged[capStr] = VtValue(UsdProfilesTokens->hard);
-        }
-    }
-
-    return merged;
+    return _GatherCapabilityUsages(GetPrim());
 }
 
 VtDictionary
@@ -382,40 +408,108 @@ UsdProfilesClaimsAPI::PopulateCapabilityUsages() const
         return VtDictionary();
     }
 
+    // Instance proxies and prims in prototypes have no specs to author, so
+    // writing would fail. An instance prim itself can be authored: its own
+    // metadata doesn't affect instancing.
     VtDictionary merged = ComputeCapabilityUsages();
-    SetCapabilityUsages(merged);
+    if (rootPrim.IsInstanceProxy() || rootPrim.IsInPrototype()) {
+        TF_WARN("Cannot populate capability usages on <%s>, which is an "
+                "instance proxy or in a prototype.",
+                rootPrim.GetPath().GetText());
+    } else {
+        SetCapabilityUsages(merged);
+    }
     return merged;
+}
+
+// Return the capability tokens of every usage authored on \p api.
+static std::set<TfToken>
+_GetUsageTokens(const UsdProfilesClaimsAPI &api)
+{
+    std::set<TfToken> tokens;
+    for (const auto &entry : api.GetCapabilityUsages()) {
+        tokens.insert(TfToken(entry.first));
+    }
+    return tokens;
 }
 
 UsdProfileRegistry::QueryStatus
 UsdProfilesClaimsAPI::IsCompatibleWith(
     const TfToken &profile,
-    std::set<UsdProfileRegistry::CapabilityResult> *results) const
+    std::set<UsdProfileRegistry::CapabilityResult> *results,
+    bool allowExceptions) const
 {
-    // A compatibility entry must exist for this profile.
-    VtDictionary compat;
-    if (!_GetProfilesInfoByKey(
-            _profilesTokens->profileCompatibilityKey, &compat)
-        || compat.find(profile.GetString()) == compat.end()) {
-        return UsdProfileRegistry::QueryStatus::NoPath;
+    using QS = UsdProfileRegistry::QueryStatus;
+
+    if (results) {
+        results->clear();
     }
 
-    // Collect required capabilities from the usage map.
-    VtDictionary usages = GetCapabilityUsages();
-    if (usages.empty()) {
-        return UsdProfileRegistry::QueryStatus::NoPath;
+    // A compatibility entry must exist for this profile, or for a profile it
+    // reaches: a newer profile builds on the profiles it reaches, so a
+    // declaration for an older one counts for it too. An entry for the
+    // profile itself is used alone. Otherwise the exceptions of every
+    // reached declaration apply; an exception only applies to a capability
+    // the profile doesn't reach, so extra ones are harmless.
+    const TfToken resolvedProfile =
+        UsdProfileRegistry::ResolveCapability(profile);
+    std::set<TfToken> excepted;
+    bool declared = false;
+    for (const TfToken &d : GetCompatibleProfiles()) {
+        const bool same = d == profile
+            || (!resolvedProfile.IsEmpty()
+                && UsdProfileRegistry::ResolveCapability(d) == resolvedProfile);
+        if (same) {
+            const VtArray<TfToken> exceptions = GetProfileExceptions(d);
+            excepted = std::set<TfToken>(exceptions.begin(), exceptions.end());
+            declared = true;
+            break;
+        }
+        const QS reach = UsdProfileRegistry::HasPredecessor(profile, d);
+        if (reach != QS::NoPath && reach != QS::CycleFound) {
+            const VtArray<TfToken> exceptions = GetProfileExceptions(d);
+            excepted.insert(exceptions.begin(), exceptions.end());
+            declared = true;
+        }
     }
-    std::set<TfToken> required;
-    for (const auto &entry : usages) {
-        required.insert(TfToken(entry.first));
+    if (!declared) {
+        return QS::NoPath;
     }
 
-    // Pass the stored exception set for this profile.
-    VtArray<TfToken> exceptions = GetProfileExceptions(profile);
-    std::set<TfToken> excepted(exceptions.begin(), exceptions.end());
+    const std::set<TfToken> required = _GetUsageTokens(*this);
+    if (required.empty()) {
+        return QS::NoPath;
+    }
 
     return UsdProfileRegistry::CoversCapabilities(
-        profile, required, excepted, results);
+        profile, required, excepted, results, allowExceptions);
+}
+
+UsdProfileRegistry::QueryStatus
+UsdProfilesClaimsAPI::IsSupportedBy(
+    const TfToken &profile,
+    std::set<UsdProfileRegistry::CapabilityResult> *results) const
+{
+    if (results) {
+        results->clear();
+    }
+
+    const std::set<TfToken> required = _GetUsageTokens(*this);
+    if (required.empty()) {
+        return UsdProfileRegistry::QueryStatus::NoPath;
+    }
+
+    return UsdProfileRegistry::CoversCapabilities(
+        profile, required, {}, results);
+}
+
+UsdProfileRegistry::QueryStatus
+UsdProfilesClaimsAPI::Satisfies(
+    const TfToken &capability,
+    std::set<UsdProfileRegistry::CapabilityResult> *results) const
+{
+    return UsdProfileRegistry::SatisfiesCapabilities(
+        capability, _GetUsageTokens(*this), results);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE
