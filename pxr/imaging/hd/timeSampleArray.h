@@ -146,13 +146,14 @@ std::pair<T, VtIntArray> HdResampleRawTimeSamples(
     }
 }
 
-// Returns contributing sample times for the interval from startTime to endTime.
-//
-// If there is no sample at the startTime, this will include the sample times
-// just before the start time if it exists. Similarly for the endTime.
-//
-// Return true if the value is changing on the interval from startTime to
-// endTime - or equivalently if we return two times.
+/// Returns contributing sample times for the interval from startTime to
+/// endTime.
+///
+/// If there is no sample at the startTime, this will include the sample times
+/// just before the start time if it exists. Similarly for the endTime.
+///
+/// Return true if the value is changing on the interval from startTime to
+/// endTime - or equivalently if we return two times.
 HD_API
 bool
 HdGetContributingSampleTimesForInterval(

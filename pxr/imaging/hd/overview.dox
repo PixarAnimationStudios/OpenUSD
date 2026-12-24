@@ -4,9 +4,236 @@
 \mainpage  Hd : The Hydra Framework
 \endif
 
-Hd is a framework that enables the communication between multiple scene graphs 
-and multiple renderers.
+\section hd_overview Overview
+
+Hydra is a framework for integrating renderers into applications and pipelines.
+It facilitates this by providing several useful building blocks:
+
+- a shared intermediate representation for scene data, the scene index
+- a scene index plugin system for reusable and customizable implementation
+  of render pipeline functionality, as procedural scene index filters
+- a renderer plugin system and interface for applications to configure,
+  start, montior, and stop renderers
+
+`hd` is the core library in the Hydra framework.  Other Hydra libraries and
+plugins extend this core to integrate specific scene graphs and renderers.
+For example, the `usdImaging` library provides support for OpenUSD's
+scene graph in Hydra, and the `hdStorm` plugin provides integration with
+the Storm renderer.  Applications can provide their own scene data into
+the Hydra intermediate representation, and use Hydra to integrate Storm
+or other renderers.
+
+In between the scene graph frontends and the renderer backends sits
+the intermediate representation known as the scene index.  Much
+of the Hydra codebase concerns working with this representation.
+Hydra provides typed schemas for representing common graphics concepts
+in this representation.  Extensions to Hydra can add schemas.
+
+For renderer implementation, Hydra provides \b Hgi (Hydra Graphics Interface).
+Hgi is a platform abstraction layer for graphics libraries.
+`hgiVulkan`, `hgiMetal`, and `hgiGL` implement Hgi for various backends.
+
+For renderer resource management, including shaders and textures, Hydra
+provides \b Hio (Hydra Resource I/O).  \ref HioImage provides a plugin-based
+abstraction for reading image and texture data.
+
+Hydra has additional libraries, such as `hdsi`, `hdGp`, `hdx`, `hdMtlx`,
+and `hdui`, which provide further capabilities and extensions.  Please
+consult those libraries' documentation for further details.
+
+\remark
+While Hydra ships as part of OpenUSD, and is designed to work well
+with USD as an input scene graph, it does not require the input scene to be
+USD-based.  The Hydra core and scene index intermediate representation
+do not assume or depend on USD.  However, they do make use of a
+number of useful types provided by USD, such as SdfPath, SdfPathTable,
+VtValue, VtArray, and TfToken, as well using the Gf library for common
+concepts such as GfVec3f and GfMatrix4f.
+
+\section hd_topics Key Topics
+
+- \ref group_hd_SceneIndexes
+- \ref group_hd_DataSources
+- \ref group_hd_Schemas
+- \ref group_hd_Flattening
+- \ref group_hd_Diagnostics
+- \ref group_hd_LegacyAndEvolution
 
 See also: \ref Developer_Guides
 
 */
+
+//! \defgroup group_hd_SceneIndexes Hydra Scene Indexes
+// \brief Hierarchical scene representation.
+//
+// Hydra represents scenes using a "scene index", which is a stateful object
+// presenting a hierarchy of prims (primitive objects).  Prims can be
+// queried for their data, which is represented using data sources.
+//
+// \see HdSceneIndexBase
+// \see HdSceneIndexPrim
+
+
+//! \defgroup group_hd_DataSources Hydra Data Sources
+// \brief Representation of data sources for HdSceneIndexPrim.
+//
+// Data sources provide information about prims.
+//
+// HdContainerDataSource provides a map-like container with
+// named keys that each provide their own data source.
+//
+// Container data sources may be nested.  HdDataSourceLocator
+// is a sequence of keys that locates a particular data source
+// within a (potentially nested) HdContainerDataSource.
+//
+// HdDataSourceLocatorSet provides set-algebra for locators and
+// is useful for invalidating portions of an HdContainerDataSource.
+//
+// Data source implementations are recommended to do internal computation
+// lazily where appropriate.  This facilitates efficient sparse access
+// within nested containers.
+//
+// \note Data source implementations must be safe to access from
+// multiple threads.
+//
+// \see HdDataSourceBase
+// \see HdContainerDataSource
+// \see HdDataSourceLocator
+// \see HdDataSourceLocatorSet
+
+
+//! \defgroup group_hd_Schemas Hydra Container Schemas
+// \brief Structured schemas for HdContainerDataSource
+//
+// Hydra Schemas provide structured access to container data sources,
+// which hold dynamically-typed values.
+//
+// In addition to structured view access, schemas may provide
+// convenience methods for constructing new retained container data
+// sources that conform to the schema's structure.
+//
+// Schemas can correspond to difference levels of nested containers.
+// For example, HdPrimvarsSchema provides a collection of primvars,
+// and HdPrimvarSchema provides a schema for the primvars it contains.
+//
+// Key schemas include:
+// - \ref HdMeshSchema
+// - \ref HdMaterialSchema
+// - \ref HdMaterialBindingsSchema
+// - \ref HdPrimvarsSchema
+// - \ref HdVisibilitySchema
+// - \ref HdXformSchema
+//
+// Schemas are defined in `hdSchemaDefs.py`.
+// Schema definitions are converted to code using `hdGenSchema.py`.
+//
+// \remark
+// This is roughly analogous to how OpenUSD uses `schema.usda`
+// files for schema definitions and `usdGenSchema.py` to generate code.
+// As mentioned elsewhere, Hydra is designed to avoid any close,
+// rigid coupling with USD's scenegraph, so it does not use the USD
+// schemas directly.
+//
+// \see HdSchema
+
+
+//! \defgroup group_hd_Flattening Hydra Flattening
+// \brief Hierarchical data flattening utilities.
+//
+// "Flattening" refers to the process of applying inheritance
+// semantics to compute data sources.  The most familiar case is
+// geometric transform (aka "xform") inheritance, where the root
+// of a complex object can provide an xform that applies to all
+// the components of that object.
+//
+// \see HdFlatteningSceneIndex
+// \see HdFlattenedDataSourceProvider
+//
+// \remark
+// Hydra, unlike some scene representations, does not implicitly
+// apply inheritance to all values.  Instead, there are specific schemas
+// whose semantics call for inheritance, and there are specific stages
+// in the Hydra scene index chain where flattening is applied.
+// By the time a renderer observes scene index data, all flattening
+// is expected to have already been applied, and the hierarchical
+// structure of scene index paths is purely notational.
+
+
+//! \defgroup group_hd_Diagnostics Hydra Diagnostics
+// \brief Utilities for examining Hydra state
+
+
+//! \defgroup group_hd_LegacyAndEvolution Hydra 1 Legacy and Hydra 2 Evolution
+// \brief Discussion of Hydra's past and future
+//
+// Hydra is in a state of active evolution.  Hydra 1 provided an API
+// for transporting scene data to renderers, with several concepts
+// tied to rasterization-based techniques.  This API was gradually extended
+// to support concepts for path-tracing in more complex production scenes,
+// which motivated the expanded design for Hydra 2.
+//
+// Currently Hydra contains a mix of Hydra 1 and Hydra 2 concepts,
+// with an emulation layer to connect them, allowing a gradual
+// transition.
+//
+// Concepts specific to emulation include:
+// - \ref HdSceneIndexAdapterSceneDelegate
+// - \ref HdRenderIndexAdapterSceneIndex
+// - \ref HdRenderDelegateAdapterRenderer
+// - \ref HdDataSourceLegacyPrim
+// - \ref HdDirtyBitsTranslator
+// - \ref HdLegacyPrimSceneIndex
+// - \ref HdLegacyRenderControlInterface
+// - \ref HdLegacyGeomSubsetSceneIndex
+// - \ref HdLegacyDisplayStyleSchema
+//
+// Concepts specific to Hydra 1 include:
+// - \ref HdRenderIndex
+// - \ref HdSceneDelegate
+// - \ref HdChangeTracker
+//   - "dirty bits" (replaced in Hydra 2 by HdDataSourceLocatorSet invalidation)
+// - \ref HdSprim
+// - \ref HdBprim
+// - \ref HdRprim
+// - \ref HdRprimCollection
+// - \ref HdBasisCurves
+// - \ref HdCamera
+// - \ref HdCoordSys
+// - \ref HdDirtyList
+// - \ref HdDisplayStyle
+// - \ref HdDrawItem
+// - \ref HdDrawingCoord
+// - \ref HdDriver
+// - \ref HdExtComputation
+// - \ref HdField
+// - \ref HdGeomSubset
+// - \ref HdImplicitSurface
+// - \ref HdInstancer
+// - \ref HdLight
+// - \ref HdMaterial
+// - \ref HdMesh
+// - \ref HdModelDrawMode
+// - \ref HdPoints
+// - \ref HdRepr
+// - \ref HdRenderPass
+// - \ref HdRenderParam
+// - \ref HdRenderSettings
+// - \ref HdSelection
+// - \ref HdSyncRequestVector
+// - \ref HdVolume
+//
+// The plan is that once an end-to-end Hydra 2 render pipeline is available,
+// the Hydra 1 concepts will begin to be marked deprecated and eventually
+// removed.
+
+
+// TODO:
+// We need comprehensive discussions of:
+// - invalidation & caching
+// - observer protocol and best practices
+// - concurrency & thread safety requirements
+// - performance analysis and recommendations
+// - a "Hydra from scratch" tutorial
+// - renderer 2.0 API, when ready
+// - system messages
+// - instancing

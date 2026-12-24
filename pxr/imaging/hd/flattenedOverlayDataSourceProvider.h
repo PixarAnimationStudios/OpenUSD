@@ -14,6 +14,7 @@
 PXR_NAMESPACE_OPEN_SCOPE
 
 /// \class HdFlattenedOverlayDataSourceProvider
+/// \ingroup group_hd_Flattening
 ///
 /// Flattens a data source by using HdOverlayContainerDataSource.
 ///

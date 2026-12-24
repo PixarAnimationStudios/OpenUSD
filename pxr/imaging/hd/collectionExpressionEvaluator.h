@@ -34,8 +34,9 @@ using HdCollectionPredicateLibrary =
 
 ///
 /// \class HdCollectionExpressionEvaluator
+/// \ingroup group_hd_collectionPredicates
 ///
-/// Evaluates SdfPathExpressions with prims from a given HdSceneIndex.
+/// Evaluates a SdfPathExpression with prims from a given HdSceneIndexBase.
 ///
 class HdCollectionExpressionEvaluator
 {

@@ -23,7 +23,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 class HdDependencyForwardingSceneIndex;
 TF_DECLARE_REF_PTRS(HdDependencyForwardingSceneIndex);
 
-
+/// \class HdDependencyForwardingSceneIndex
+/// \ingroup group_hd_SceneIndexes
+///
+/// HdDependencyForwardingSceneIndex observes dependency data sources
+/// emitted by the input scene index and uses that information to implement
+/// invalidation of dependent prims.
+///
+/// \see HdDependenciesSchema
+///
 class HdDependencyForwardingSceneIndex
     : public HdSingleInputFilteringSceneIndexBase
 {

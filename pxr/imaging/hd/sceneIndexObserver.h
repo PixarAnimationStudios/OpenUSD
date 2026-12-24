@@ -24,6 +24,7 @@ TF_DECLARE_WEAK_AND_REF_PTRS(HdSceneIndexBase);
 TF_DECLARE_WEAK_PTRS(HdSceneIndexObserver);
 
 /// \class HdSceneIndexObserver
+/// \ingroup group_hd_SceneIndexes
 ///
 /// Observer of scene data. From the time an observer is registered with
 /// a scene index, the scene index will send it diffs as the scene changes.
@@ -170,11 +171,6 @@ public:
         const HdSceneIndexBase &sender,
         const HdSceneIndexObserver::RenamedPrimEntries &renamedEntries,
         HdSceneIndexObserver *observer);
-
-
-
-
-
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE

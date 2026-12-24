@@ -18,8 +18,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 class HdRetainedSceneIndex;
 TF_DECLARE_REF_PTRS(HdRetainedSceneIndex);
 
-///
 /// \class HdRetainedSceneIndex
+/// \ingroup group_hd_SceneIndexes
 ///
 /// Concrete scene container which can be externally populated and dirtied.
 ///

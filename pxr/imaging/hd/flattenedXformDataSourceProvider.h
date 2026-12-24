@@ -13,6 +13,13 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \class HdFlattenedXformDataSourceProvider
+/// \ingroup group_hd_Flattening
+///
+/// Flattens the `xform` data asource.
+///
+/// \see HdXformSchema
+///
 class HdFlattenedXformDataSourceProvider : public HdFlattenedDataSourceProvider
 {
 public:

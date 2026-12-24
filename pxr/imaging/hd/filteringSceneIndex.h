@@ -25,8 +25,8 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 TF_DECLARE_WEAK_AND_REF_PTRS(HdFilteringSceneIndexBase);
 
-///
 /// \class HdFilteringSceneIndexBase
+/// \ingroup group_hd_SceneIndexes
 ///
 /// An abstract base class for scene indexes that have one or more input scene
 /// indexes which serve as a basis for their own scene.
@@ -34,14 +34,16 @@ TF_DECLARE_WEAK_AND_REF_PTRS(HdFilteringSceneIndexBase);
 class HdFilteringSceneIndexBase : public HdSceneIndexBase
 {
 public:
+    /// Return the ordered list of input scenes.
     virtual std::vector<HdSceneIndexBaseRefPtr> GetInputScenes() const = 0;
 };
 
 ///
 /// \class HdEncapsulatingSceneIndexBase
+/// \ingroup group_hd_SceneIndexes
 ///
 /// A mix-in class for scene indices that implement their behaviour by
-/// creating other scene indices (internally).
+/// creating other scene indices internally.
 ///
 /// Note that this can be combined with the HdFilteringSceneIndexBase.
 ///
@@ -62,7 +64,7 @@ public:
 /// Given a scene index that is both an HdFilteringSceneIndexBase and an
 /// HdEncapsulatingSceneIndexBase, we call the result of GetInputScenes()
 /// the "external" scene indices. Now consider the scene indices that can be
-/// reached by first calling GetEncapsulatingScenes and then recursing
+/// reached by first calling GetEncapsulatedScenes and then recursing
 /// GetInputScenes until we hit an external scene index. We call these scene
 /// indices "internal". If the scene index is not subclassing from
 /// HdFilteringSceneIndexBase, we compute the internal scene indices in the
@@ -73,17 +75,7 @@ public:
 /// recursively calling GetInputScenes or GetEncapsulatedScenes (or a mix of
 /// those).
 ///
-///
-/// Example:
-/// B filtering scene index with inputs {A}
-/// C filtering scene index with inputs {B}
-/// D filtering scene index with inputs {B}
-/// E filtering scene index with inputs {C, D}
-/// F filtering and encapsulating scene index with inputs {B} and
-///                 encapsulated scenes {E}
-/// G filtering scene index with inputs {F}
-///
-/// Nested scene index Graph:
+/// Example nested scene index graph:
 ///
 ///                A
 ///                |
@@ -101,9 +93,18 @@ public:
 ///                |
 ///                G
 ///
+///     B: filtering scene index with inputs {A}
+///     C: filtering scene index with inputs {B}
+///     D: filtering scene index with inputs {B}
+///     E: filtering scene index with inputs {C, D}
+///     F: filtering and encapsulating scene index with inputs {B} and
+///            encapsulated scenes {E}
+///     G: filtering scene index with inputs {F}
+///
 class HdEncapsulatingSceneIndexBase
 {
 public:
+    /// Return a list of the encapsulated scene indexes.
     virtual std::vector<HdSceneIndexBaseRefPtr>
     GetEncapsulatedScenes() const = 0;
 
@@ -114,6 +115,7 @@ TF_DECLARE_WEAK_AND_REF_PTRS(HdSingleInputFilteringSceneIndexBase);
 
 ///
 /// \class HdSingleInputFilteringSceneIndexBase
+/// \ingroup group_hd_SceneIndexes
 ///
 /// An abstract base class for a filtering scene index that observes a single 
 /// input scene index.
@@ -121,6 +123,7 @@ TF_DECLARE_WEAK_AND_REF_PTRS(HdSingleInputFilteringSceneIndexBase);
 class HdSingleInputFilteringSceneIndexBase : public HdFilteringSceneIndexBase
 {
 public:
+    /// Return a list with a single entry for the input scene.
     HD_API
     std::vector<HdSceneIndexBaseRefPtr> GetInputScenes() const final;
 

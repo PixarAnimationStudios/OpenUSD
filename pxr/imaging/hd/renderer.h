@@ -14,7 +14,6 @@ PXR_NAMESPACE_OPEN_SCOPE
 
 class HdLegacyRenderControlInterface;
 
-///
 /// \class HdRenderer
 ///
 /// A Hydra renderer. Typically constructed through a
@@ -22,13 +21,14 @@ class HdLegacyRenderControlInterface;
 /// a subclass of HdRenderer has a constructor taking a scene index
 /// and implements HdSceneIndexObserver behavior.
 ///
-/// It is the Hydra 2.0 replacement of the HdRenderDelegate.
+/// \remark
+/// HdRenderer is the Hydra 2.0 replacement of HdRenderDelegate.
+/// It is still under active design and implementation.
+/// See \ref group_hd_LegacyAndEvolution.
 ///
 class HdRenderer
 {
 public:
-    /// Stub class.
-    /// TODO: Add API here to replace HdLegacyRenderControlInterface.
     virtual ~HdRenderer() = 0;
 
     /// Transitory Hydra-1.0-like API.

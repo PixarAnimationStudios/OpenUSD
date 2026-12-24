@@ -13,6 +13,9 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
+/// \class HdContainerDataSourceEditor
+/// \ingroup group_hd_DataSources
+///
 /// Utility for lazily constructing and composing data source hierarchies.
 ///
 /// \note
@@ -72,6 +75,7 @@ PXR_NAMESPACE_OPEN_SCOPE
 ///         HdSceneIndexObserver::DirtiedPrimEntries{
 ///             { SdfPath("/Foo"), dirtyLocators } });
 /// }
+/// \endcode
 ///
 /// This may be easily accomplished using the utility function
 /// ComputeDirtyLocators(locatorSet).
@@ -85,22 +89,22 @@ public:
         HdContainerDataSourceHandle initialContainer)
     : _initialContainer(initialContainer) {}
 
-    // Replaces data source at given locator and descending locations
-    // (if given a container data source) by given data source.
+    /// Replaces data source at given locator and descending locations
+    /// (if given a container data source) by given data source.
     HD_API
     HdContainerDataSourceEditor &Set(
         const HdDataSourceLocator &locator,
         const HdDataSourceBaseHandle &dataSource);
 
-    // Overlays data source at given location by given data source so that
-    // data sources in the initial container at descending locations can
-    // still come through.
+    /// Overlays data source at given location by given data source so that
+    /// data sources in the initial container at descending locations can
+    /// still come through.
     HD_API
     HdContainerDataSourceEditor &Overlay(
         const HdDataSourceLocator &locator,
         const HdContainerDataSourceHandle &containerDataSource);
 
-    // Returns final container data source with all edits applied.
+    /// Returns final container data source with all edits applied.
     HD_API
     HdContainerDataSourceHandle Finish();
 
