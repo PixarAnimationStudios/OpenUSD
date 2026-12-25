@@ -121,6 +121,16 @@ pxr_build_test(testHdsiPurposeFilteringSceneIndex
    CPPFILES
        testenv/testHdsiPurposeFilteringSceneIndex.cpp
 )
+pxr_build_test(testHdsiMaterialOverrideValueHashing
+   LIBRARIES
+       hd
+       hdsi
+       sdf
+       tf
+
+   CPPFILES
+       testenv/testHdsiMaterialOverrideValueHashing.cpp
+)
 
 pxr_register_test(testHdsiComputeSceneIndexDiff
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiComputeSceneIndexDiff"
@@ -139,4 +149,7 @@ pxr_register_test(testHdsiPrimIdSceneIndex
 )
 pxr_register_test(testHdsiPurposeFilteringSceneIndex
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiPurposeFilteringSceneIndex"
+)
+pxr_register_test(testHdsiMaterialOverrideValueHashing
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiMaterialOverrideValueHashing"
 )
