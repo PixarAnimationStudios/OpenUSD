@@ -84,3 +84,15 @@ if (PXR_ENABLE_ROOT_PXRCONFIG)
         FILES "${PROJECT_BINARY_DIR}/pxrConfig.cmake"
         DESTINATION ".")
 endif()
+
+install(EXPORT pxrTargets NAMESPACE "openusd::"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
+
+configure_package_config_file(
+    "${PROJECT_SOURCE_DIR}/cmake/resources/openusd-config.cmake.in"
+    "${PROJECT_BINARY_DIR}/cmake/openusd-config.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
+
+install(FILES
+    "${PROJECT_BINARY_DIR}/cmake/openusd-config.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
