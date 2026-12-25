@@ -76,6 +76,15 @@ pxr_build_test(testHdsiComputeSceneIndexDiff
    CPPFILES
        testenv/testHdsiComputeSceneIndexDiff.cpp
 )
+pxr_build_test(testHdsiMaterialOverrideResolvingSceneIndex
+   LIBRARIES
+       hd
+       hdsi
+       tf
+
+   CPPFILES
+       testenv/testHdsiMaterialOverrideResolvingSceneIndex.cpp
+)
 pxr_build_test(testHdsiPinnedCurveExpandingSceneIndex
    LIBRARIES
        hd
@@ -124,6 +133,9 @@ pxr_build_test(testHdsiPurposeFilteringSceneIndex
 
 pxr_register_test(testHdsiComputeSceneIndexDiff
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiComputeSceneIndexDiff"
+)
+pxr_register_test(testHdsiMaterialOverrideResolvingSceneIndex
+    COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiMaterialOverrideResolvingSceneIndex"
 )
 pxr_register_test(testHdsiPinnedCurveExpandingSceneIndex
     COMMAND "${CMAKE_INSTALL_PREFIX}/tests/testHdsiPinnedCurveExpandingSceneIndex"
