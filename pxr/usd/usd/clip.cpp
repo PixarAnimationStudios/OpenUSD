@@ -473,7 +473,15 @@ Usd_Clip::GetBracketingTimeSamplesForPath(
     }
 
     TF_AXIOM(numTimes <= bracketingTimes.size());
+#if defined( __GNUC__ ) && !defined( __clang__ )
+#pragma GCC diagnostic push)
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#endif
     std::sort(bracketingTimes.begin(), bracketingTimes.begin() + numTimes);
+#if defined( __GNUC__ ) && !defined( __clang__ )
+#pragma GCC diagnostic pop
+#endif
+
     auto uniqueIt = std::unique(
         bracketingTimes.begin(), bracketingTimes.begin() + numTimes);
     return _GetBracketingTimeSamples(
