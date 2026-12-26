@@ -950,11 +950,16 @@ ShaderStageData::AccumulateTextureBindings(
         //Create the sampler shader section
         const std::string &texName = textures[i].nameInShader;
 
+        // Metal lays out the argument buffer in declaration order. Using
+        // bindIndex as the id matches the slots HgiMetalResourceBindings
+        // writes, because textures are declared in bindIndex order.
         const HgiShaderSectionAttributeVector samplerAttributes = {
-            HgiShaderSectionAttribute{"id", std::to_string(i)}
+            HgiShaderSectionAttribute{"id",
+                                      std::to_string(textures[i].bindIndex)}
         };
         const HgiShaderSectionAttributeVector textureAttributes = {
-            HgiShaderSectionAttribute{"id", std::to_string(i)}
+            HgiShaderSectionAttribute{"id",
+                                      std::to_string(textures[i].bindIndex)}
         };
         
         //Shader section vector on the generator
