@@ -171,6 +171,12 @@ UsdUtils_LocalizationContext::_ProcessLayer(
         SdfPrimSpecHandle curr = dfs.top();
         dfs.pop();
 
+        if (!curr) {
+            TF_WARN("Skipping an invalid prim spec while processing layer @%s@.",
+                    layer->GetIdentifier().c_str());
+            continue;
+        }
+
         // Metadata is processed even on the pseudoroot, which ensures
         // we process layer metadata properly.
         _ProcessMetadata(layer, expressionVariablesIndex, curr);
