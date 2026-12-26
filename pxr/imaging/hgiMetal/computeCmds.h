@@ -8,6 +8,7 @@
 #define PXR_IMAGING_HGI_METAL_COMPUTE_CMDS_H
 
 #include "pxr/pxr.h"
+#include "pxr/base/gf/vec3i.h"
 #include "pxr/base/gf/vec4i.h"
 #include "pxr/imaging/hgiMetal/api.h"
 #include "pxr/imaging/hgi/computeCmds.h"
@@ -91,6 +92,10 @@ private:
     id<MTLComputeCommandEncoder> _encoder;
     bool _secondaryCommandBuffer;
     HgiComputeDispatch _dispatchMethod;
+    // Threadgroup size declared by the compute shader of the bound pipeline
+    // (HgiShaderFunctionComputeDesc::localSize), or (0, 0, 0) if the shader
+    // does not declare one.
+    GfVec3i _localWorkGroupSize;
 };
 
 PXR_NAMESPACE_CLOSE_SCOPE
