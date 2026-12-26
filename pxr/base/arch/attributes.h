@@ -180,7 +180,15 @@ PXR_NAMESPACE_OPEN_SCOPE
 #   define ARCH_UNUSED_ARG   __attribute__ ((unused))
 #   define ARCH_UNUSED_FUNCTION __attribute__((unused))
 #   define ARCH_USED_FUNCTION __attribute__((used))
+
+// Clang targeting the Microsoft C++ ABI (clang-cl, Intel oneAPI icx) lays out
+// multiple empty bases like MSVC does, so it needs the same tag to get the
+// empty base optimization and stay layout compatible with MSVC-built binaries.
+#if defined(_MSC_VER)
+#   define ARCH_EMPTY_BASES __declspec(empty_bases)
+#else
 #   define ARCH_EMPTY_BASES
+#endif
 
 #if defined(ARCH_SANITIZE_ADDRESS)
 #   define ARCH_NO_SANITIZE_ADDRESS_FUNCTION \
