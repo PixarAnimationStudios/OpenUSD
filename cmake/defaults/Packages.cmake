@@ -38,6 +38,13 @@ if (PXR_ALLOW_FETCH_CONTENT)
         # FetchContent due to its setting of `TBB_DIR`.
         FIND_PACKAGE_ARGS 2021.13 COMPONENTS tbb CONFIG
     )
+    FetchContent_Declare(
+        MaterialX
+        URL https://github.com/AcademySoftwareFoundation/MaterialX/archive/v1.39.5.zip
+        URL_HASH SHA256=830b33e96069a69440df175d8ab0951b292893030d825235fbb3b3f846604dda
+        # Satisfied by any MaterialX 1.X version newer than 1.39.5
+        FIND_PACKAGE_ARGS 1.39.5...<2 CONFIG
+    )
 endif()
 
 if(PXR_ENABLE_PYTHON_SUPPORT)
@@ -350,7 +357,18 @@ if (PXR_BUILD_DRACO_PLUGIN)
 endif()
 
 if (PXR_ENABLE_MATERIALX_SUPPORT)
-    find_package(MaterialX REQUIRED)
+    if (PXR_ALLOW_FETCH_CONTENT)
+        block()
+            # TODO: MaterialX should use the `PROJECT_NAME` to define
+            # its config name since `CMAKE_PROJECT_NAME` is locked to the
+            # top level project name. We temporarily set the top level
+            # project name until that change is adopted.
+            set(CMAKE_PROJECT_NAME "MaterialX")
+            FetchContent_MakeAvailable(MaterialX)
+        endblock()
+    else()
+        find_package(MaterialX REQUIRED)
+    endif()
     add_definitions(-DPXR_MATERIALX_SUPPORT_ENABLED)
 endif()
 
