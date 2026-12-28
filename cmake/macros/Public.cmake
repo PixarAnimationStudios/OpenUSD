@@ -1219,6 +1219,12 @@ function(pxr_toplevel_prologue)
                     OUTPUT_NAME ${libName}
             )
             _get_install_dir("lib" libInstallPrefix)
+            if (NOT PXR_VERSIONLESS_SOS)
+                set_target_properties(usd_m
+                    PROPERTIES
+                        VERSION ${PROJECT_VERSION}
+                        SOVERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+            endif()
             install(
                 TARGETS usd_m
                 EXPORT pxrTargets
