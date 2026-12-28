@@ -72,15 +72,3 @@ install(
 install(
     EXPORT pxrTargets
     DESTINATION "lib/cmake/pxr")
-
-if (PXR_ENABLE_ROOT_PXRCONFIG)
-    message(DEPRECATION "Package root `pxrConfig.cmake` is deprecated.")
-    # Deprecated forwarding config that references `lib/cmake/pxr/pxrConfig.cmake
-    # for compatibility
-    configure_file(
-        pxrConfig.forwarding.cmake
-        "${PROJECT_BINARY_DIR}/pxrConfig.cmake" COPYONLY)
-    install(
-        FILES "${PROJECT_BINARY_DIR}/pxrConfig.cmake"
-        DESTINATION ".")
-endif()
