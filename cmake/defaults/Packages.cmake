@@ -310,18 +310,11 @@ if(PXR_ENABLE_OSL_SUPPORT)
     # The OSL package config also locates OpenImageIO, which the OSL targets
     # link transitively, so this works regardless of PXR_BUILD_IMAGING.
     find_package(OSL REQUIRED CONFIG)
-    set(REQUIRES_Imath TRUE)
     add_definitions(-DPXR_OSL_SUPPORT_ENABLED)
 endif()
 
 if (PXR_BUILD_PMC_PLUGIN)
     find_package(Pmc REQUIRED)
-endif()
-
-# Try and find Imath
-# Use ImathConfig.cmake
-if(REQUIRES_Imath)
-    find_package(Imath CONFIG REQUIRED)
 endif()
 
 set(BUILD_SHARED_LIBS "${build_shared_libs}")
