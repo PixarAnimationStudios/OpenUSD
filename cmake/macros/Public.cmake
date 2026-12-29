@@ -923,7 +923,8 @@ function(pxr_register_test TEST_NAME)
             # it can be easily found within the testWrapper
             set(testWrapperCmd ${testWrapperCmd} --post-path=${IMAGE_DIFF_TOOL_PATH})
         else()
-            message(WARN "idiff was not located. Image comparison will be skipped without failure.")
+            message(WARNING "idiff was not located. Image comparison will be "
+                            "skipped without failure.")
         endif()
     endif()
 
