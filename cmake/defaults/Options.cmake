@@ -42,6 +42,7 @@ option(PXR_PREFER_SAFETY_OVER_SPEED
 option(PXR_ENABLE_ROOT_PXRCONFIG
        "(Deprecated) Installs a config in the package root that forwards to `lib/cmake/pxr/pxrConfig.cmake`"
        OFF)
+option(PXR_ALLOW_FETCH_CONTENT "(Experimental) Enable select dependency retrieval via CMake's FetchContent" OFF)
 
 if(APPLE)
     # Cross Compilation detection as defined in CMake docs
