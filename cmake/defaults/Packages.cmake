@@ -188,13 +188,13 @@ if (PXR_BUILD_IMAGING)
     endif()
     if (PXR_BUILD_TESTS)
         if (IMAGE_DIFF_TOOL)
-            message(STATUS "Resolved IMAGE_DIFF_TOOL to $IMAGE_DIFF_TOOL")
+            message(STATUS "Resolved IMAGE_DIFF_TOOL to ${IMAGE_DIFF_TOOL}")
         elseif (TARGET OpenImageIO::idiff)
             message(STATUS "Found idiff in OpenImageIO package")
         else()
-            message(WARN
-                    "Tests were enabled, but OpenImageIO was built "
-                    "without idiff and IMAGE_DIFF_TOOL was unset.")
+            message(WARNING
+                    "Tests were enabled, but no OpenImageIO package "
+                    "with `idiff` was found and IMAGE_DIFF_TOOL was unset.")
         endif()
     endif()
     # --OpenColorIO
