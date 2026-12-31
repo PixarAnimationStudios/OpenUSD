@@ -79,8 +79,14 @@
 // Features
 //
 
-// Only use the GNU STL extensions on Linux when using gcc.
-#if defined(ARCH_OS_LINUX) && defined(ARCH_COMPILER_GCC)
+// Only use the GNU STL extensions on Linux when using libstdc++. Test for the
+// library and not for the compiler: clang also uses libstdc++ by default on
+// Linux, and code built with clang must be ABI compatible with code built with
+// gcc. Including a standard header is what defines __GLIBCXX__.
+#if defined(__cplusplus)
+#include <cstddef>
+#endif
+#if defined(ARCH_OS_LINUX) && defined(__GLIBCXX__)
 #define ARCH_HAS_GNU_STL_EXTENSIONS
 #endif
 
