@@ -1,3 +1,5 @@
+include(CMakePackageConfigHelpers)
+
 pxr_core_prologue()
 
 add_subdirectory(external)
@@ -93,6 +95,12 @@ configure_package_config_file(
     "${PROJECT_BINARY_DIR}/lib/cmake/openusd/openusd-config.cmake"
     INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
 
+write_basic_package_version_file(
+    "${PROJECT_BINARY_DIR}/lib/cmake/openusd/openusd-config-version.cmake"
+    COMPATIBILITY SameMinorVersion
+)
+
 install(FILES
-    "${PROJECT_BINARY_DIR}/lib/cmake/openusd-config.cmake"
+    "${PROJECT_BINARY_DIR}/lib/cmake/openusd/openusd-config.cmake"
+    "${PROJECT_BINARY_DIR}/lib/cmake/openusd/openusd-config-version.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
