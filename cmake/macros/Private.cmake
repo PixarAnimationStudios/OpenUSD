@@ -1451,6 +1451,10 @@ function(_pxr_library NAME)
             ${args_INCLUDE_DIRS}
     )
 
+    if (NOT BUILD_SHARED_LIBS)
+        target_compile_definitions(${NAME} INTERFACE PXR_STATIC)
+    endif()
+
     # If we're building documentation, we need to copy the files we want
     # doxygen to process to a parallel structure in the build directory.
     # Doxygen will be run on these files during the install step ---
